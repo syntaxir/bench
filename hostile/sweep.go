@@ -9,10 +9,10 @@ import (
 // Sweep is the outcome sweep of the hostile part: one run per rung of each case's ladder for each
 // entrant that parses the case's grammar.
 type Sweep struct {
-	// Bin is the runner that Prepare built; Root the SyntaxIR checkout and Harness the harness,
-	// whose grammars the cases name.
-	Bin, Root, Harness string
-	Caps               Caps
+	Runner Runner
+	// Root is the SyntaxIR checkout and Harness the harness, whose grammars the cases name.
+	Root, Harness string
+	Caps          Caps
 	// Dir holds the input of the current rung.
 	Dir string
 	// Emit receives every run as it ends.
@@ -49,7 +49,7 @@ func (s Sweep) Run(cases []Case, entrants []Entrant) error {
 				if stopped[e.ID] {
 					continue
 				}
-				r, err := RunOnce(s.Bin, s.Caps, c, e, grammarPath, path, in)
+				r, err := RunOnce(s.Runner, s.Caps, c, e, grammarPath, path, in)
 				if err != nil {
 					return err
 				}

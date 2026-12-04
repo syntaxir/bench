@@ -61,7 +61,7 @@ func TestRunOnceOutcomes(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.entrant+"/"+tc.c.ID+"/"+tc.capName, func(t *testing.T) {
-			r, err := RunOnce(bin, tc.caps, tc.c, Entrant{ID: tc.entrant}, "g", "in", make([]byte, 10))
+			r, err := RunOnce(Runner{Bin: bin}, tc.caps, tc.c, Entrant{ID: tc.entrant}, "g", "in", make([]byte, 10))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -79,7 +79,7 @@ func TestRunOnceOutcomes(t *testing.T) {
 			}
 		})
 	}
-	r, err := RunOnce(bin, caps, valid, Entrant{ID: "ok"}, "g", "in", make([]byte, 10))
+	r, err := RunOnce(Runner{Bin: bin}, caps, valid, Entrant{ID: "ok"}, "g", "in", make([]byte, 10))
 	if err != nil || r.ParseNs != 1500 || r.Units == nil || *r.Units != 42 || r.PeakBytes <= 0 {
 		t.Errorf("ok run: %+v, %v", r, err)
 	}
@@ -88,7 +88,7 @@ func TestRunOnceOutcomes(t *testing.T) {
 func TestRunOncePassesTheCaseOptions(t *testing.T) {
 	bin := fakeRunner(t)
 	c := Case{ID: "c", Valid: true, Missing: 7, Edit: middle('1', "2")}
-	r, err := RunOnce(bin, DefaultCaps, c, Entrant{ID: "args"}, "g.sxir", "in", []byte("[1,1,1]"))
+	r, err := RunOnce(Runner{Bin: bin}, DefaultCaps, c, Entrant{ID: "args"}, "g.sxir", "in", []byte("[1,1,1]"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -98,12 +98,33 @@ func TestRunOncePassesTheCaseOptions(t *testing.T) {
 	}
 }
 
+func TestRunnerCommand(t *testing.T) {
+	rn := Runner{Bin: "/w/hostilerun.bin", Node: "node", TSScript: "/h/scripts/hostile-ts.mjs", TSDir: "/w/ts"}
+	c := Case{ID: "c", Grammar: "json-recover", Missing: 3, Edit: middle('1', "2")}
+	in := []byte("[1,1,1]")
+	ts := rn.command(c, Entrant{ID: "syntaxir/ts/generated", TS: true}, "/g/json-recover.sxir", "in", in)
+	want := "node --experimental-strip-types /h/scripts/hostile-ts.mjs --module /w/ts/jsonrecoverdoc/parser.ts --input in --missing 3 --edit-start 3 --edit-end 4 --edit-text 2"
+	if got := strings.Join(ts.Args, " "); got != want {
+		t.Errorf("TypeScript run:\n%s\nwant\n%s", got, want)
+	}
+	c.Edit = nil
+	goRun := rn.command(c, Entrant{ID: "syntaxir/go/closure"}, "/g/json-recover.sxir", "in", in)
+	want = "/w/hostilerun.bin -entrant syntaxir/go/closure -grammar /g/json-recover.sxir -input in -missing 3"
+	if got := strings.Join(goRun.Args, " "); got != want {
+		t.Errorf("Go run:\n%s\nwant\n%s", got, want)
+	}
+	ts = rn.command(c, Entrant{ID: "syntaxir/ts/generated", TS: true}, "/g/json-recover.sxir", "in", in)
+	if !strings.Contains(strings.Join(ts.Args, " "), "/w/ts/jsonrecover/parser.ts") {
+		t.Errorf("a parse case runs the parser without Documents: %v", ts.Args)
+	}
+}
+
 func TestRunOnceRefusesHarnessFaults(t *testing.T) {
 	bin := fakeRunner(t)
-	if _, err := RunOnce(bin, DefaultCaps, Case{ID: "c"}, Entrant{ID: "setup"}, "g", "in", []byte{0}); !errors.Is(err, ErrSetup) {
+	if _, err := RunOnce(Runner{Bin: bin}, DefaultCaps, Case{ID: "c"}, Entrant{ID: "setup"}, "g", "in", []byte{0}); !errors.Is(err, ErrSetup) {
 		t.Errorf("setup failure: %v, want ErrSetup", err)
 	}
-	if _, err := RunOnce(bin, DefaultCaps, Case{ID: "c"}, Entrant{ID: "strange"}, "g", "in", []byte{0}); err == nil || !strings.Contains(err.Error(), "unknown end") {
+	if _, err := RunOnce(Runner{Bin: bin}, DefaultCaps, Case{ID: "c"}, Entrant{ID: "strange"}, "g", "in", []byte{0}); err == nil || !strings.Contains(err.Error(), "unknown end") {
 		t.Errorf("unknown end: %v", err)
 	}
 }
@@ -112,7 +133,7 @@ func TestSweepEndsALadderAtARunaway(t *testing.T) {
 	bin := fakeRunner(t)
 	root := t.TempDir()
 	var runs []Run
-	s := Sweep{Bin: bin, Root: root, Harness: root, Caps: Caps{Wall: 200 * time.Millisecond, MemoryBytes: 4 << 30, InputBytes: 8 << 10},
+	s := Sweep{Runner: Runner{Bin: bin}, Root: root, Harness: root, Caps: Caps{Wall: 200 * time.Millisecond, MemoryBytes: 4 << 30, InputBytes: 8 << 10},
 		Dir: t.TempDir(), Emit: func(r Run) error { runs = append(runs, r); return nil }}
 	c := Case{ID: "c", Grammar: "json", Valid: true, Make: func(n int) []byte { return make([]byte, n) }}
 	if err := s.Run([]Case{c}, []Entrant{{ID: "hang"}, {ID: "ok"}, {ID: "panic", Grammars: []string{"xml"}}}); err != nil {

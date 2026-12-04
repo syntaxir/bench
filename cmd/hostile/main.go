@@ -32,6 +32,7 @@ func run() error {
 	work := flag.String("work", "", "the work directory (default: a temporary one, removed at the end)")
 	cases := flag.String("cases", "", "the cases, comma-separated (default: all)")
 	entrants := flag.String("entrants", "", "the entrants, comma-separated (default: all)")
+	node := flag.String("node", "node", "the node command that runs the TypeScript entrant")
 	maxBytes := flag.Int("max", hostile.DefaultCaps.InputBytes, "the largest input of a ladder, at most the input cap")
 	flag.Parse()
 	if *root == "" || *out == "" {
@@ -85,8 +86,8 @@ func run() error {
 		}
 		defer os.RemoveAll(dir)
 	}
-	fmt.Fprintln(os.Stderr, "building the runner against", absRoot)
-	bin, err := hostile.Prepare(harness, absRoot, dir)
+	fmt.Fprintln(os.Stderr, "building the runners against", absRoot)
+	rn, err := hostile.Prepare(harness, absRoot, dir, *node)
 	if err != nil {
 		return err
 	}
@@ -96,7 +97,7 @@ func run() error {
 	}
 	defer f.Close()
 	enc := json.NewEncoder(f)
-	s := hostile.Sweep{Bin: bin, Root: absRoot, Harness: harness, Caps: caps, Dir: dir, Emit: func(r hostile.Run) error {
+	s := hostile.Sweep{Runner: rn, Root: absRoot, Harness: harness, Caps: caps, Dir: dir, Emit: func(r hostile.Run) error {
 		fmt.Fprintf(os.Stderr, "%s %s %d: %s %s %.3fs %d MB %s\n", r.Case, r.Entrant, r.InputBytes, r.Outcome, r.End,
 			float64(r.WallNs)/1e9, r.PeakBytes>>20, r.Message)
 		return enc.Encode(r)

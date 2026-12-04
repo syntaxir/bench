@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"os/exec"
+	"path/filepath"
 	"runtime"
 	"strconv"
 	"strings"
@@ -73,20 +74,51 @@ type runnerResult struct {
 // harness, not an outcome.
 var ErrSetup = errors.New("the runner could not prepare the parse")
 
-// RunOnce runs the runner bin once, in a fresh process, on one input, which the file at inputPath
-// holds, and classifies the outcome. It kills the process when it passes a cap: the wall cap, or the memory cap, which it
-// watches by polling the resident size of the process.
-func RunOnce(bin string, caps Caps, c Case, e Entrant, grammarPath, inputPath string, input []byte) (Run, error) {
-	r := Run{Case: c.ID, Entrant: e.ID, InputBytes: len(input)}
-	args := []string{"-entrant", e.ID, "-grammar", grammarPath, "-input", inputPath}
+// Runner is what runs an entrant in a fresh process: the Go runner that Prepare built, and for the
+// TypeScript entrant node, the script that drives a generated TypeScript parser, and the directory
+// of the parsers that Prepare generated.
+type Runner struct {
+	Bin            string
+	Node, TSScript string
+	TSDir          string
+}
+
+// command returns the command of one run of the entrant on the case's input in inputPath.
+func (rn Runner) command(c Case, e Entrant, grammarPath, inputPath string, input []byte) *exec.Cmd {
+	var args []string
+	if e.TS {
+		module := pkgName(c.Grammar)
+		if c.Edit != nil {
+			module += "doc"
+		}
+		args = []string{"--experimental-strip-types", rn.TSScript, "--module", filepath.Join(rn.TSDir, module, "parser.ts"), "--input", inputPath}
+	} else {
+		args = []string{"-entrant", e.ID, "-grammar", grammarPath, "-input", inputPath}
+	}
+	// The flags of the Go runner, which take one dash, read the same with two, as the script's do.
+	dash := "-"
+	if e.TS {
+		dash = "--"
+	}
 	if c.Missing > 0 {
-		args = append(args, "-missing", strconv.Itoa(c.Missing))
+		args = append(args, dash+"missing", strconv.Itoa(c.Missing))
 	}
 	if c.Edit != nil {
 		ed := c.Edit(input)
-		args = append(args, "-edit-start", strconv.Itoa(ed.Start), "-edit-end", strconv.Itoa(ed.End), "-edit-text", ed.Text)
+		args = append(args, dash+"edit-start", strconv.Itoa(ed.Start), dash+"edit-end", strconv.Itoa(ed.End), dash+"edit-text", ed.Text)
 	}
-	cmd := exec.Command(bin, args...)
+	if e.TS {
+		return exec.Command(rn.Node, args...)
+	}
+	return exec.Command(rn.Bin, args...)
+}
+
+// RunOnce runs the entrant once, in a fresh process, on one input, which the file at inputPath
+// holds, and classifies the outcome. It kills the process when it passes a cap: the wall cap, or
+// the memory cap, which it watches by polling the resident size of the process.
+func RunOnce(rn Runner, caps Caps, c Case, e Entrant, grammarPath, inputPath string, input []byte) (Run, error) {
+	r := Run{Case: c.ID, Entrant: e.ID, InputBytes: len(input)}
+	cmd := rn.command(c, e, grammarPath, inputPath, input)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	start := time.Now()

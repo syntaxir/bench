@@ -48,6 +48,8 @@ type Entrant struct {
 	Grammars []string
 	// Units reports whether it reports compute units.
 	Units bool
+	// TS marks the generated TypeScript parser, which node runs.
+	TS bool
 	// NoEdits marks a SyntaxIR parser built without Documents, which does not run the edit cases.
 	// The standard library's parsers run them as parses of the edited input from scratch.
 	NoEdits bool
@@ -71,8 +73,8 @@ func (e Entrant) Parses(grammar string) bool {
 	return false
 }
 
-// Entrants are the entrants of the hostile part: SyntaxIR on each Go backend with its default
-// limits, the generated parser also without them, and the standard library's parser of each grammar
+// Entrants are the entrants of the hostile part: SyntaxIR on each backend with its default limits,
+// the generated Go parser also without them, and the standard library's parser of each grammar
 // that it has one for.
 var Entrants = []Entrant{
 	{ID: "syntaxir/go/closure", Units: true},
@@ -80,6 +82,7 @@ var Entrants = []Entrant{
 	{ID: "syntaxir/go/vm-iterative", Units: true},
 	{ID: "syntaxir/go/generated", Units: true},
 	{ID: "syntaxir/go/generated-no-limits", NoEdits: true},
+	{ID: "syntaxir/ts/generated", Units: true, TS: true},
 	{ID: "go-stdlib/encoding-json", Grammars: []string{"json", "json-recover"}},
 	{ID: "go-stdlib/json-valid", Grammars: []string{"json", "json-recover"}},
 	{ID: "go-stdlib/encoding-xml", Grammars: []string{"xml"}},
@@ -99,22 +102,25 @@ func EntrantByID(id string) (Entrant, bool) {
 
 const runnerModule = "github.com/syntaxir/bench/hostilerun"
 
-// Prepare builds the runner of the hostile part into work and returns the path of its binary. It
-// copies the hostilerun module of the harness at harness, with a go.work that resolves
-// syntaxir.dev/sxir to the SyntaxIR checkout at root, generates the parsers of Grammars there with
-// that checkout's sxir, with limits and without, writes generated.go to register them, and builds
-// the command.
-func Prepare(harness, root, work string) (string, error) {
+// Prepare builds the runners of the hostile part into work. It copies the hostilerun module of the
+// harness at harness, with a go.work that resolves syntaxir.dev/sxir to the SyntaxIR checkout at
+// root, generates the Go parsers of Grammars there with that checkout's sxir (generatedVariants),
+// writes generated.go to register them, and builds the command. It generates the TypeScript parsers
+// of Grammars, with and without Documents, for node, the program that runs them.
+func Prepare(harness, root, work, node string) (Runner, error) {
+	rn := Runner{Node: node, TSScript: filepath.Join(harness, "scripts", "hostile-ts.mjs"), TSDir: filepath.Join(work, "ts")}
 	dir := filepath.Join(work, "hostilerun")
-	if err := os.RemoveAll(dir); err != nil {
-		return "", err
+	for _, d := range []string{dir, rn.TSDir} {
+		if err := os.RemoveAll(d); err != nil {
+			return rn, err
+		}
 	}
 	if err := copyTree(filepath.Join(harness, "hostilerun"), dir); err != nil {
-		return "", err
+		return rn, err
 	}
 	workFile := fmt.Sprintf("go 1.27.1\n\nuse (\n\t.\n\t%q\n)\n\nreplace syntaxir.dev/sxir v0.0.0 => %q\n", root, root)
 	if err := os.WriteFile(filepath.Join(dir, "go.work"), []byte(workFile), 0o644); err != nil {
-		return "", err
+		return rn, err
 	}
 	env := append(os.Environ(), "GOWORK="+filepath.Join(dir, "go.work"))
 	run := func(args ...string) error {
@@ -125,26 +131,48 @@ func Prepare(harness, root, work string) (string, error) {
 		}
 		return nil
 	}
+	sxir := filepath.Join(work, "sxir.bin")
+	if err := run("build", "-o", sxir, "syntaxir.dev/sxir/cmd/sxir"); err != nil {
+		return rn, err
+	}
+	gen := func(args ...string) error {
+		cmd := exec.Command(sxir, append([]string{"gen"}, args...)...)
+		cmd.Dir = dir
+		if out, err := cmd.CombinedOutput(); err != nil {
+			return fmt.Errorf("sxir gen %s: %w\n%s", strings.Join(args, " "), err, out)
+		}
+		return nil
+	}
 	for _, g := range GrammarNames {
 		src := Grammars[g].Path(root, harness)
 		for _, v := range generatedVariants {
 			pkg := "gen/" + pkgName(g) + v.suffix
-			args := []string{"run", "syntaxir.dev/sxir/cmd/sxir", "gen", "-g", src, "-module", runnerModule + "/" + pkg, "-lib", "import", "-o", pkg}
-			args = append(args, v.flags...)
-			if err := run(args...); err != nil {
-				return "", fmt.Errorf("generating %s: %w", pkg, err)
+			if err := gen(append([]string{"-g", src, "-module", runnerModule + "/" + pkg, "-lib", "import", "-o", pkg}, v.flags...)...); err != nil {
+				return rn, err
+			}
+		}
+		for _, v := range tsVariants {
+			if err := gen(append([]string{"-lang", "ts", "-g", src, "-o", filepath.Join(rn.TSDir, pkgName(g)+v.suffix)}, v.flags...)...); err != nil {
+				return rn, err
 			}
 		}
 	}
 	if err := os.WriteFile(filepath.Join(dir, "generated.go"), []byte(generatedSource()), 0o644); err != nil {
-		return "", err
+		return rn, err
 	}
-	bin := filepath.Join(work, "hostilerun.bin")
-	if err := run("build", "-o", bin, "."); err != nil {
-		return "", err
+	rn.Bin = filepath.Join(work, "hostilerun.bin")
+	if err := run("build", "-o", rn.Bin, "."); err != nil {
+		return rn, err
 	}
-	return bin, nil
+	return rn, nil
 }
+
+// tsVariants are the TypeScript parsers generated from each grammar: the default parser, and the
+// default parser with Documents for the edit cases.
+var tsVariants = []struct {
+	suffix string
+	flags  []string
+}{{"", nil}, {"doc", []string{"-document"}}}
 
 // generatedVariants are the parsers generated from each grammar: the default parser, the parser
 // without limit controls, and the default parser with Documents, which the edit cases use and which
