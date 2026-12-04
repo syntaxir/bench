@@ -36,6 +36,11 @@
 //	                     generators' on the same grammars (wedge)
 //	results-size.txt     the sizes of the generated Go and TypeScript parsers, as the checkout's
 //	                     go run ./bench/metrics collect -parts sizes reports them (size)
+//	results-hostile.jsonl  the board's hostile part: the cancellation runs and the timed runs of the
+//	                     rungs that a hostile sweep completed (-hostile-sweep), one JSON line each
+//	                     (hostile)
+//	results-scaling.jsonl  the board's scaling part: the timed runs, warm for -warm, of the rungs
+//	                     that a scaling sweep completed (-scaling-sweep) (scaling)
 //	settings/STAMP-PROFILE.txt  the settings part (settings.go): each flag of the checkout set
 //	                     against the profile, timed by cmd/profilematrix against the profile's own
 //	                     parsers; only the runs that some flag still takes its last timing from are
@@ -45,7 +50,8 @@
 //	                     the part's file: a rerun of noisy rows or a focused comparison, which leaves
 //	                     the document as it is
 //
-// -parts selects the parts (default all but settings, which -settings and -profiles narrow) and
+// -parts selects the parts (default all but settings, which -settings and -profiles narrow, and the
+// board's hostile and scaling parts, which run with -continuation and their sweeps) and
 // keeps the files of the others. The timed parts (go, gen, ts, matrix, wedge) run in interleaved,
 // rotated rounds with an A/A control arm, a byte-identical copy of the measured binaries, and with
 // -base a base arm built from that revision. The rounds are -rounds (at least 20 for a landing
@@ -86,11 +92,12 @@ import (
 // parts are the parts of a capture, in the order they run; timedParts are the ones that measure
 // time.
 // defaultParts are the parts that a capture runs unless -parts selects others: all but settings,
-// which runs in the windows of a milestone review or of a proposed state change of a flag.
+// which runs in the windows of a milestone review or of a proposed state change of a flag, and the
+// board's fresh-process parts hostile and scaling, which time the rungs of a sweep.
 var (
-	parts        = []string{"go", "gen", "ts", "matrix", "wedge", "size", "settings"}
-	defaultParts = parts[:len(parts)-1]
-	timedParts   = map[string]bool{"go": true, "gen": true, "ts": true, "matrix": true, "wedge": true, "settings": true}
+	parts        = []string{"go", "gen", "ts", "matrix", "wedge", "size", "settings", "hostile", "scaling"}
+	defaultParts = parts[:6]
+	timedParts   = map[string]bool{"go": true, "gen": true, "ts": true, "matrix": true, "wedge": true, "settings": true, "hostile": true, "scaling": true}
 )
 
 // options are the flags of a capture.
@@ -105,6 +112,10 @@ type options struct {
 	continuation     bool
 	benchtime, bench string
 	force            bool
+	// sweeps are the runs of the sweeps of the fresh-process parts, by part; warm is the scaling
+	// part's warm time.
+	sweeps map[string]string
+	warm   time.Duration
 }
 
 func main() {
@@ -147,9 +158,21 @@ func captureCmd(args []string) error {
 	fl.StringVar(&o.profiles, "profiles", "", "the profiles of the settings part, comma-separated (default: every profile)")
 	fl.BoolVar(&o.force, "force", false, "measure without the exclusive lock, window and power guard; the headers mark the results as unlocked and invalid, and release refuses them")
 	fl.StringVar(&o.node, "node", "node", "the Node.js executable for the TypeScript measurements (24 or later)")
+	o.sweeps = map[string]string{}
+	hostileSweep := fl.String("hostile-sweep", "", "the runs of the hostile sweep (cmd/hostile -part sweep) whose rungs the hostile part times")
+	scalingSweep := fl.String("scaling-sweep", "", "the runs of the scaling sweep (cmd/scaling -part sweep) whose rungs the scaling part times")
+	fl.DurationVar(&o.warm, "warm", time.Second, "the scaling part's warm time: each run repeats its parse for this long after the first")
 	fl.BoolVar(&o.continuation, "continuation", false, "run the go, gen, ts and wedge parts by the board's continuation rule, 6 to 20 rounds per unit, instead of a fixed -rounds")
 	fl.Parse(args)
-	fl.Visit(func(f *flag.Flag) { o.roundsSet = o.roundsSet || f.Name == "rounds" })
+	o.sweeps["hostile"], o.sweeps["scaling"] = *hostileSweep, *scalingSweep
+	warmSet := false
+	fl.Visit(func(f *flag.Flag) {
+		o.roundsSet = o.roundsSet || f.Name == "rounds"
+		warmSet = warmSet || f.Name == "warm"
+	})
+	if warmSet && *scalingSweep == "" {
+		return errors.New("-warm sets the warm time of the scaling part, which needs -scaling-sweep")
+	}
 	if fl.NArg() > 0 {
 		return fmt.Errorf("unexpected arguments %q (subcommands: render, pin, release, stale)", fl.Args())
 	}
@@ -282,6 +305,14 @@ func capture(harness, dir string, o options) error {
 	if o.continuation && o.roundsSet {
 		return fmt.Errorf("-continuation decides the rounds; -rounds goes without it")
 	}
+	for p := range freshParts {
+		if selected[p] != (o.sweeps[p] != "") {
+			return fmt.Errorf("the %s part goes with -%s-sweep, and -%s-sweep only with it", p, p, p)
+		}
+		if selected[p] && (!o.continuation || o.base != "") {
+			return fmt.Errorf("the %s part is a board part: it runs with -continuation and without -base", p)
+		}
+	}
 	if o.continuation && (selected["matrix"] || selected["settings"]) {
 		return fmt.Errorf("-continuation applies to the go, gen, ts and wedge parts; the matrix and settings parts take a fixed -rounds")
 	}
@@ -343,7 +374,8 @@ func capture(harness, dir string, o options) error {
 			prov.extra = append(prov.extra, a.summary()...)
 			rejected = rejected || a.rejected
 			if a.rejected {
-				name = strings.TrimSuffix(name, ".txt") + ".rejected.txt"
+				ext := filepath.Ext(name)
+				name = strings.TrimSuffix(name, ext) + ".rejected" + ext
 				fmt.Fprintf(os.Stderr, "%s: the A/A spread exceeds ±%.1f%%: the results are rejected\n", name, aaLimit*100)
 			}
 		}
@@ -454,6 +486,22 @@ func capture(harness, dir string, o options) error {
 		}
 		name := o.resultsName("wedge", "results-wedge.txt")
 		if err := goPart("wedge", name, "Wedge ("+name+")", wedgeSuites, c); err != nil {
+			return err
+		}
+	}
+	for _, p := range []string{"hostile", "scaling"} {
+		if !selected[p] {
+			continue
+		}
+		prov := newProv()
+		prov.rounds = 0 // the continuation rule's rounds-taken line replaces it
+		body, a, err := captureFresh(c, prov, p, o.sweeps[p], o.node, o.warm)
+		if err != nil {
+			return err
+		}
+		prov.measured()
+		a.write(&compare, "Fresh-process runs, "+p+" ("+freshParts[p]+")", "ns")
+		if err := save(freshParts[p], prov, body, a); err != nil {
 			return err
 		}
 	}

@@ -49,8 +49,32 @@ go run ./cmd/timed render                                  # rewrite RESULTS.md,
 `-main` names a local checkout or a Git URL; a URL is cloned into the user's cache directory.
 Without `-head` a local checkout is measured as it is; any other revision is checked out into a
 temporary worktree, which is removed when the run ends, fails or is interrupted. `-parts` selects
-`go`, `gen`, `ts`, `matrix`, `wedge` and `size` (by default) and `settings`; `-bench` and `-grammars` rerun some rows into
-`-rerun` files without rendering. `go doc ./cmd/timed` describes every file of `results/`.
+`go`, `gen`, `ts`, `matrix`, `wedge` and `size` (by default), `settings`, and the board's
+`hostile` and `scaling` parts; `-bench` and `-grammars` rerun some rows into `-rerun` files without
+rendering. `go doc ./cmd/timed` describes every file of `results/`.
+
+## Fresh-process parts of the board
+
+The performance board measures two corpora one fresh process per run, under external caps of
+10 s of wall time, 4 GB of memory and 64 MB of input: the hostile corpus (`hostile/`), inputs
+built to make parsers blow up, and the scaling ladders (`scaling/`), one ordinary input shape per
+grammar from 1 KB upward in doublings. Each runs in two steps. The sweep runs every rung once per
+entrant and records how it ended (completes, controlled stop, runaway or crash), its time, peak
+memory and compute units; it times nothing, so it runs beside other work. The timed part then
+measures the rungs that the sweep completed within 1 s, in rounds of the measured runners and a
+byte-identical control, under the board's continuation rule, and the hostile part first the
+latency of a canceled parse; it runs under the exclusive lock like every timed part.
+
+```bash
+go run ./cmd/hostile -main ../syntaxir -out hostile-sweep.jsonl            # the sweeps
+go run ./cmd/scaling -main ../syntaxir -out scaling-sweep.jsonl
+go run ./cmd/timed -main ../syntaxir -dir capture -continuation -parts hostile,scaling \
+  -hostile-sweep hostile-sweep.jsonl -scaling-sweep scaling-sweep.jsonl -warm 1s
+```
+
+A sweep's header names its corpus and the commits it ran, and the timed part refuses a sweep of
+other commits. A scaling run parses once and then repeats the parse for `-warm`, and its time is
+the mean of the repeats; its peak memory is that of the whole process.
 
 ## Settings
 

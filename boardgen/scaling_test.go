@@ -173,17 +173,3 @@ func TestScalingCards(t *testing.T) {
 		t.Error("a timed run that crashed was accepted")
 	}
 }
-
-// TestReadRuns reads the lines that package freshproc writes.
-func TestReadRuns(t *testing.T) {
-	runs, err := ReadRuns([]byte(`{"case":"a","entrant":"e","inputBytes":1024,"outcome":"completes","wallNs":5,"peakBytes":7,"units":3}
-
-{"case":"a","entrant":"e","inputBytes":2048,"outcome":"runaway","wallNs":10000000000,"peakBytes":7,"cap":"wall"}
-`))
-	if err != nil || len(runs) != 2 || *runs[0].Units != 3 || runs[1].Cap != "wall" {
-		t.Errorf("runs %+v, %v", runs, err)
-	}
-	if _, err := ReadRuns([]byte("{\n")); err == nil {
-		t.Error("a broken line was accepted")
-	}
-}

@@ -1,33 +1,12 @@
 package boardgen
 
 import (
-	"bufio"
-	"bytes"
-	"encoding/json"
 	"fmt"
 	"math"
 
 	"github.com/syntaxir/bench/board"
 	"github.com/syntaxir/bench/freshproc"
 )
-
-// ReadRuns reads the JSON lines of fresh-process runs that package freshproc writes.
-func ReadRuns(data []byte) ([]freshproc.Run, error) {
-	var runs []freshproc.Run
-	sc := bufio.NewScanner(bytes.NewReader(data))
-	sc.Buffer(make([]byte, 0, 1<<16), 1<<24)
-	for line := 1; sc.Scan(); line++ {
-		if len(bytes.TrimSpace(sc.Bytes())) == 0 {
-			continue
-		}
-		var r freshproc.Run
-		if err := json.Unmarshal(sc.Bytes(), &r); err != nil {
-			return nil, fmt.Errorf("line %d: %w", line, err)
-		}
-		runs = append(runs, r)
-	}
-	return runs, sc.Err()
-}
 
 // Bounds are the slope bounds of the verdicts by measure (record 089, Decision 7). Throughput
 // takes the bound of time, whose slope its fit carries.

@@ -5,6 +5,7 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"time"
@@ -123,6 +124,10 @@ func Main(corpus Corpus, args []string) error {
 		return err
 	}
 	defer f.Close()
+	// The header names what the runs measured, so that a board can check that a sweep belongs to
+	// the capture that times its rungs.
+	fmt.Fprintf(f, "# corpus: %s\n# part: %s\n# commit-sha: %s\n# harness-sha: %s\n# started: %s\n",
+		corpus.Name, *part, gitHead(absRoot), gitHead(harness), time.Now().Format(time.RFC3339))
 	enc := json.NewEncoder(f)
 	s := Sweep{Runner: rn, Root: absRoot, Harness: harness, Caps: caps, Dir: dir, Emit: func(r Run) error {
 		cancel := ""
@@ -154,26 +159,79 @@ func Main(corpus Corpus, args []string) error {
 	if err != nil {
 		return err
 	}
+	fmt.Fprintf(f, "# ended: %s\n", time.Now().Format(time.RFC3339))
 	return f.Close()
 }
 
-// readRuns reads a file of runs, one JSON line each.
+// gitHead returns the full commit of the checkout at dir, with " (with uncommitted changes)" when
+// its tracked files differ from it, or "unknown".
+func gitHead(dir string) string {
+	out, err := exec.Command("git", "-C", dir, "rev-parse", "HEAD").Output()
+	if err != nil {
+		return "unknown"
+	}
+	head := strings.TrimSpace(string(out))
+	if st, err := exec.Command("git", "-C", dir, "status", "--porcelain", "--untracked-files=no").Output(); err != nil || len(st) > 0 {
+		head += " (with uncommitted changes)"
+	}
+	return head
+}
+
+// readRuns reads a file of runs (ReadRuns).
 func readRuns(path string) ([]Run, error) {
-	f, err := os.Open(path)
+	data, err := os.ReadFile(path)
 	if err != nil {
 		return nil, err
 	}
-	defer f.Close()
+	runs, err := ReadRuns(data)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", path, err)
+	}
+	return runs, nil
+}
+
+// ReadRuns reads runs, one JSON line each, skipping empty lines and the "# key: value" lines of a
+// header.
+func ReadRuns(data []byte) ([]Run, error) {
 	var runs []Run
-	dec := json.NewDecoder(f)
-	for dec.More() {
+	for i, line := range strings.Split(string(data), "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
 		var r Run
-		if err := dec.Decode(&r); err != nil {
-			return nil, fmt.Errorf("%s: %w", path, err)
+		if err := json.Unmarshal([]byte(line), &r); err != nil {
+			return nil, fmt.Errorf("line %d: %w", i+1, err)
 		}
 		runs = append(runs, r)
 	}
 	return runs, nil
+}
+
+// Capture runs the timed parts of a corpus against the SyntaxIR checkout at root, with the
+// runners built into work: its cancellation runs, if it has any, and the timed runs of the rungs
+// that the sweep completed within TimedLimit, a parse repeated warm for warm after the first above
+// 0. Each run goes to emit. It is how a capture of the board times a corpus.
+func Capture(corpus Corpus, harness, root, work, node string, sweep []Run, warm time.Duration, emit func(Run) error) error {
+	units, err := TimedUnits(sweep, corpus.Cases)
+	if err != nil {
+		return err
+	}
+	rn, err := Prepare(harness, root, work, node)
+	if err != nil {
+		return err
+	}
+	control, err := Control(rn, work)
+	if err != nil {
+		return err
+	}
+	s := Sweep{Runner: rn, Root: root, Harness: harness, Caps: DefaultCaps, Dir: work, Emit: emit}
+	if corpus.Cancellation != nil {
+		if err := s.Cancel(control, *corpus.Cancellation, Entrants); err != nil {
+			return err
+		}
+	}
+	return s.Timed(control, stats.BoardContinuation, units, warm)
 }
 
 // selectUnits keeps the units of the cases and entrants.
