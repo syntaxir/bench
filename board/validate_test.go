@@ -75,6 +75,21 @@ func TestValidateRejects(t *testing.T) {
 		{"estimate as promise", func(b *Board) { b.Promise.ByClass[1].Promise = true }, "(promise true)"},
 		{"promise class missing", func(b *Board) { b.Promise.ByClass = b.Promise.ByClass[:1] }, "no row for the class Polynomial of degree k"},
 		{"unknown marker", func(b *Board) { b.Sizes[0].GzipBytes.Marker = "gone" }, `unknown marker "gone"`},
+		{"ranked other tool", func(b *Board) {
+			r := &b.Leaderboard[0].Rows[1]
+			r.Rank, r.Unranked, r.VersusFastest = rank(2), "", "10.3× the fastest's time"
+		}, "the framework pigeon, which the board does not rank"},
+		{"equivalent on a corpus grammar by evidence alone", func(b *Board) {
+			c := &b.Coverage[1]
+			c.Checks, c.Evidence = nil, "The language's standard implementation."
+		}, "no check over it"},
+		{"rounds above the rule", func(b *Board) { b.Leaderboard[0].Rows[0].TimeNs.Rounds = 21 }, "21 rounds, outside the continuation rule's 6 to 20"},
+		{"rounds below the rule", func(b *Board) { b.Leaderboard[0].Rows[0].TimeNs.Rounds = 5 }, "5 rounds, outside the continuation rule's 6 to 20"},
+		{"method rounds", func(b *Board) { b.Method.MinRounds = 0 }, "method: rounds 0 to 20"},
+		{"timed rung over the limit", func(b *Board) { b.Hostile.Cells[0].Runs[0].SweepNs = 2e9 }, "a timed rung whose sweep parse took 2000000000 ns"},
+		{"timed point without its sweep", func(b *Board) { b.Scaling[0].Series[0].Fits[0].Points[0].SweepNs = 0 }, "a timed rung whose sweep parse took 0 ns"},
+		{"sweep time on a single run", func(b *Board) { b.Hostile.Cells[4].Runs[0].SweepNs = 2e9 }, "a sweep time on a rung that was not timed"},
+		{"no limit of a timed rung", func(b *Board) { b.Method.SingleAboveNs = 0 }, "method: no limit of a timed rung"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			b := fixture()

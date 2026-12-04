@@ -72,7 +72,8 @@ grammar from 1 KB upward in doublings. Each runs in two steps. The sweep runs ev
 entrant and records how it ended (completes, controlled stop, runaway or crash), its time, peak
 memory and compute units; it times nothing, so it runs beside other work. The timed part then
 measures the rungs that the sweep completed within 1 s, in rounds of the measured runners and a
-byte-identical control, under the board's continuation rule, and the hostile part first the
+byte-identical control, under the board's continuation rule; a longer rung is shown as its single
+run, and each timed rung carries the sweep time that admitted it. The hostile part first measures the
 latency of a canceled parse; it runs under the exclusive lock like every timed part.
 
 ```bash
@@ -109,7 +110,11 @@ SyntaxIR's generated Go parser and by each standard-library parser of the gramma
 where they accept and reject differently. They are the evidence of the standard library's
 equivalent cells on JSON and CSV, and the board lists their differences. `build` computes every value, rank,
 verdict and marker of `board.json` and refuses a board that does not validate, or a capture whose
-parts measured different commits, machines or environments, or ran on battery. `publish` checks the
+parts measured different commits, machines or environments, or ran on battery. Validation also
+holds the board's publication rules: only SyntaxIR and the standard library take ranks, and every
+other tool's rows stay unranked until SyntaxIR leads the standard library; another tool's equivalent
+cell on JSON or CSV needs its conformance check; a timed value took between the rule's least and
+most rounds; and no rung whose sweep took longer than 1 s is timed. `publish` checks the
 directory against its manifest, refuses a second board of the same commits, and commits without
 pushing.
 

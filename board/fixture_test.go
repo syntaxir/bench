@@ -37,6 +37,7 @@ func rung(bytes int64, o Outcome, ns, peak float64, units *int64, msg string) Ho
 	r := HostileRun{InputBytes: bytes, Outcome: o, Units: units, Message: msg}
 	if o == OutcomeCompletes && ns <= 1e9 {
 		r.TimeNs, r.PeakBytes = timed(ns, ns*0.98, ns*1.02, 1.0), timed(peak, peak*0.99, peak*1.01, 1.0)
+		r.SweepNs = int64(ns)
 	} else {
 		r.TimeNs, r.PeakBytes = single(ns), single(peak)
 	}
@@ -142,19 +143,19 @@ func fixture() *Board {
 		Scaling: []ScalingCard{{Grammar: "json", Series: []ScalingSeries{
 			{Entrant: gen, Fits: []Fit{
 				{Measure: MeasureThroughput, Bound: 1.10, Verdict: "proportional", Doubling: "2× input → 2.0× time", Slope: f(1.01), WorstDoubling: f(2.06), WorstDoublingFromBytes: 4096, Points: []Point{
-					{InputBytes: 1024, Value: timed(60e6, 59e6, 61e6, 1.0)}, {InputBytes: 2048, Value: timed(63e6, 62e6, 64e6, 1.0)},
-					{InputBytes: 4096, Value: timed(65e6, 64e6, 66e6, 1.0)}, {InputBytes: 8192, Value: timed(66e6, 65e6, 67e6, 1.0)},
-					{InputBytes: 16384, Value: timed(66e6, 65e6, 67e6, 1.0)}, {InputBytes: 32768, Value: timed(67e6, 66e6, 68e6, 1.0)}}},
+					{InputBytes: 1024, SweepNs: 1e6, Value: timed(60e6, 59e6, 61e6, 1.0)}, {InputBytes: 2048, SweepNs: 1e6, Value: timed(63e6, 62e6, 64e6, 1.0)},
+					{InputBytes: 4096, SweepNs: 1e6, Value: timed(65e6, 64e6, 66e6, 1.0)}, {InputBytes: 8192, SweepNs: 1e6, Value: timed(66e6, 65e6, 67e6, 1.0)},
+					{InputBytes: 16384, SweepNs: 1e6, Value: timed(66e6, 65e6, 67e6, 1.0)}, {InputBytes: 32768, SweepNs: 1e6, Value: timed(67e6, 66e6, 68e6, 1.0)}}},
 				{Measure: MeasurePeakMemory, Bound: 1.10, Verdict: "noisy", Doubling: "2× input → 1.7–2.4× peak memory", SlopeNoisy: true, Points: []Point{
-					{InputBytes: 1024, Value: timed(9e6, 8e6, 10e6, 1.0)}, {InputBytes: 32768, Value: timed(11e6, 10e6, 12e6, 1.0)}}},
+					{InputBytes: 1024, SweepNs: 1e6, Value: timed(9e6, 8e6, 10e6, 1.0)}, {InputBytes: 32768, SweepNs: 1e6, Value: timed(11e6, 10e6, 12e6, 1.0)}}},
 				{Measure: MeasureAllocBytes, Bound: 1.05, Verdict: "proportional", Doubling: "2× input → 2.0× allocated bytes", Slope: f(1.00), Points: []Point{
 					{InputBytes: 1024, Value: exact(10240)}, {InputBytes: 2048, Value: exact(20480)}}},
 			}},
 			{Entrant: "go-stdlib/encoding-json", Fits: []Fit{
 				{Measure: MeasureTime, Bound: 1.10, Verdict: "grows-faster", Doubling: "2× input → 2.4× time", Slope: f(1.26), Points: []Point{
-					{InputBytes: 1024, Value: timed(13000, 12900, 13100, 1.0)}, {InputBytes: 2048, Value: single(10e9), Outcome: OutcomeRunaway}}, FromSingleRuns: true},
+					{InputBytes: 1024, SweepNs: 1e6, Value: timed(13000, 12900, 13100, 1.0)}, {InputBytes: 2048, Value: single(10e9), Outcome: OutcomeRunaway}}, FromSingleRuns: true},
 				{Measure: MeasurePeakMemory, Bound: 1.10, Verdict: "undetermined", Doubling: "too few completed sizes for a slope", Points: []Point{
-					{InputBytes: 1024, Value: timed(7e6, 6.9e6, 7.1e6, 1.0)}, {InputBytes: 2048, Value: single(4e9), Outcome: OutcomeRunaway}}, FromSingleRuns: true},
+					{InputBytes: 1024, SweepNs: 1e6, Value: timed(7e6, 6.9e6, 7.1e6, 1.0)}, {InputBytes: 2048, Value: single(4e9), Outcome: OutcomeRunaway}}, FromSingleRuns: true},
 			}},
 			{Entrant: "pigeon/go", Marker: MarkerNotYetMeasured},
 		}}},
@@ -247,7 +248,7 @@ func fixture() *Board {
 			{Grammar: "calc", Entrant: "pigeon/go", GeneratedSourceBytes: marked(MarkerGeneratesNothing), ProgramBytes: marked(MarkerNotYetMeasured), GzipBytes: marked(MarkerNotMeasured)},
 		},
 		Method: Method{MinRounds: 6, MaxRounds: 20, MaxWidth: 0.01, Confidence: 0.95, AALimit: 0.015, EditBound: 0.10, ComplexityBand: 2.2191, PromiseHolds: "A control holds its predicted class when its growth stays within the predicted bound.",
-			Rounds: "Every timed value takes at least 6 rounds and at most 20.",
+			Rounds: "Every timed value takes at least 6 rounds and at most 20.", SingleAboveNs: 1e9,
 			Bounds: map[Measure]float64{MeasureTime: 1.10, MeasureThroughput: 1.10, MeasurePeakMemory: 1.10, MeasureAllocBytes: 1.05, MeasureUnits: 1.05}},
 	}
 }

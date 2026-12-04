@@ -97,6 +97,8 @@ type rung struct {
 	peak    board.Value
 	units   *uint64
 	message string
+	// sweepNs is the parse time of the sweep's run of a timed rung, which admitted it; 0 otherwise.
+	sweepNs int64
 }
 
 // ladderRungs returns the rungs of one case on one entrant up to and including the first that did
@@ -123,7 +125,7 @@ func ladderRungs(c freshproc.Case, e freshproc.Entrant, rungs []int, sweep map[l
 			for _, t := range timed[k]["control"] {
 				cn, cp = append(cn, float64(t.ParseNs)), append(cp, float64(t.PeakBytes))
 			}
-			g.time, g.peak = Timed(hn, cn), Timed(hp, cp)
+			g.time, g.peak, g.sweepNs = Timed(hn, cn), Timed(hp, cp), run.ParseNs
 			if g.time.Value == nil {
 				return nil, fmt.Errorf("%s %s %d: %d timed rounds, too few for an interval", c.ID, e.ID, r, len(hn))
 			}
@@ -147,7 +149,7 @@ func fillCell(cell *board.Cell, c freshproc.Case, e freshproc.Entrant, rungs []i
 	cell.Outcome = board.OutcomeCompletes
 	var times, peaks, units []point
 	for _, r := range rs {
-		hr := board.HostileRun{InputBytes: r.n, Outcome: r.outcome, TimeNs: r.time, PeakBytes: r.peak, Message: r.message}
+		hr := board.HostileRun{InputBytes: r.n, Outcome: r.outcome, TimeNs: r.time, PeakBytes: r.peak, Message: r.message, SweepNs: r.sweepNs}
 		if r.units != nil {
 			u := int64(*r.units)
 			hr.Units = &u

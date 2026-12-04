@@ -77,7 +77,8 @@ func TestHostileCells(t *testing.T) {
 	if s.Outcome != board.OutcomeControlledStop || len(s.Runs) != 3 || s.Runs[2].Message != "nesting limit at 4000" || *s.Runs[2].TimeNs.Value != 3*4096 {
 		t.Errorf("SyntaxIR cell: %+v", s)
 	}
-	if s.Runs[0].TimeNs.Kind != board.KindTimed || s.Runs[1].TimeNs.Kind != board.KindSingle || *s.Runs[1].Units != 4096 {
+	if s.Runs[0].TimeNs.Kind != board.KindTimed || s.Runs[1].TimeNs.Kind != board.KindSingle || *s.Runs[1].Units != 4096 ||
+		s.Runs[0].SweepNs <= 0 || s.Runs[1].SweepNs != 0 {
 		t.Errorf("SyntaxIR runs: %+v", s.Runs)
 	}
 	if s.UnitsGrowth == nil || s.UnitsGrowth.Class != "undetermined" || s.TimeGrowth.Class != "undetermined" || !s.TimeGrowth.FromSingleRuns {

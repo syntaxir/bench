@@ -3,6 +3,7 @@ package board
 import (
 	"bufio"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -119,6 +120,27 @@ func TestPlaceRowCoversTheResults(t *testing.T) {
 				t.Errorf("%s and %s both place %s in %+v", prev, name, p.Entrant, p.Contest)
 			}
 			names[p.Contest][p.Entrant] = name
+		}
+	}
+}
+
+// TestPlacementsHoldOtherTools checks that every placement that takes part in a ranking is a row of
+// a framework that the board ranks, so that the generator never ranks a row that Validate refuses.
+func TestPlacementsHoldOtherTools(t *testing.T) {
+	var ps []Placement
+	for _, p := range wedgeTools {
+		ps = append(ps, p)
+	}
+	for _, e := range backends {
+		ps = append(ps, Placement{Entrant: e})
+	}
+	for _, s := range stdlibRows {
+		ps = append(ps, Placement{Entrant: s.entrant})
+	}
+	for _, p := range ps {
+		framework, _, _ := strings.Cut(p.Entrant, "/")
+		if p.Ranked() && !slices.Contains(RankedFrameworks, framework) {
+			t.Errorf("%s: ranked, but the board ranks only %v", p.Entrant, RankedFrameworks)
 		}
 	}
 }

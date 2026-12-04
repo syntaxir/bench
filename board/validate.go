@@ -34,12 +34,15 @@ func Decode(data []byte) (*Board, error) {
 // the first run that does not complete, and counts that agree with the cells. It reports every
 // violation it finds.
 func (b *Board) Validate() error {
-	v := &validator{}
+	v := &validator{method: b.Method}
 	v.board(b)
 	return errors.Join(v.errs...)
 }
 
-type validator struct{ errs []error }
+type validator struct {
+	method Method
+	errs   []error
+}
 
 func (v *validator) fail(format string, args ...any) {
 	v.errs = append(v.errs, fmt.Errorf(format, args...))
@@ -139,12 +142,31 @@ func (v *validator) value(where string, x Value) {
 		if !(*x.Lo <= *x.Value && *x.Value <= *x.Hi) {
 			v.fail("%s: the value %g outside its interval [%g, %g]", where, *x.Value, *x.Lo, *x.Hi)
 		}
+		if x.Rounds < v.method.MinRounds || x.Rounds > v.method.MaxRounds {
+			v.fail("%s: %d rounds, outside the continuation rule's %d to %d", where, x.Rounds, v.method.MinRounds, v.method.MaxRounds)
+		}
 	case x.Kind == KindExact || x.Kind == KindSingle:
 		if x.Lo != nil || x.Hi != nil || x.AA != nil || x.Noisy || x.Rounds != 0 {
 			v.fail("%s: a value of kind %s with an interval, A/A ratio, noise flag or rounds", where, x.Kind)
 		}
 	default:
 		v.fail("%s: unknown value kind %q", where, x.Kind)
+	}
+}
+
+// rung checks the sweep time of a rung's values: a rung is timed only when its sweep run's parse
+// took at most Method.SingleAboveNs, and a longer one is shown as that single run. The sweep time
+// is given exactly for a rung with a timed value.
+func (v *validator) rung(where string, sweepNs int64, values ...Value) {
+	timed := false
+	for _, x := range values {
+		timed = timed || x.Kind == KindTimed
+	}
+	switch {
+	case timed && (sweepNs <= 0 || sweepNs > v.method.SingleAboveNs):
+		v.fail("%s: a timed rung whose sweep parse took %d ns, not within the %d ns of a timed rung", where, sweepNs, v.method.SingleAboveNs)
+	case !timed && sweepNs != 0:
+		v.fail("%s: a sweep time on a rung that was not timed", where)
 	}
 }
 
@@ -207,6 +229,9 @@ func (v *validator) board(b *Board) {
 		}
 		if c.State == CoverageEquivalent && c.Framework != "syntaxir" && c.Evidence == "" && len(c.Checks) == 0 {
 			v.fail("%s: an equivalent grammar without evidence or a check", where)
+		}
+		if c.State == CoverageEquivalent && c.Framework != "syntaxir" && slices.Contains(CheckedGrammars, c.Grammar) && len(c.Checks) == 0 {
+			v.fail("%s: equivalent on a grammar with a differential corpus, but no check over it", where)
 		}
 		for _, ch := range c.Checks {
 			v.check(where, c, ch, entrants)
@@ -272,6 +297,7 @@ func (v *validator) board(b *Board) {
 				single := false
 				for _, p := range f.Points {
 					v.value(fmt.Sprintf("%s %s at %d", w, f.Measure, p.InputBytes), p.Value)
+					v.rung(fmt.Sprintf("%s %s at %d", w, f.Measure, p.InputBytes), p.SweepNs, p.Value)
 					single = single || p.Value.Kind == KindSingle
 				}
 				if single != f.FromSingleRuns {
@@ -285,6 +311,12 @@ func (v *validator) board(b *Board) {
 
 	for _, c := range b.Promise.Controls {
 		v.growth("promise control "+c.Grammar, c.Measured)
+	}
+	if b.Method.MinRounds < 1 || b.Method.MaxRounds < b.Method.MinRounds {
+		v.fail("method: rounds %d to %d", b.Method.MinRounds, b.Method.MaxRounds)
+	}
+	if b.Method.SingleAboveNs <= 0 {
+		v.fail("method: no limit of a timed rung")
 	}
 	if b.Method.Rounds == "" {
 		v.fail("method: no statement of the continuation rule")
@@ -358,6 +390,9 @@ func (v *validator) rank(w string, r Row, e Entrant, last *int) {
 		if !e.Headline || e.Reference || r.TimeNs.Noisy || r.TimeNs.Kind != KindTimed {
 			v.fail("%s: a rank for a row that is not a measured headline entrant", w)
 		}
+		if e.ID != "" && !slices.Contains(RankedFrameworks, e.Framework) {
+			v.fail("%s: a rank for the framework %s, which the board does not rank (only %s)", w, e.Framework, strings.Join(RankedFrameworks, ", "))
+		}
 		if *r.Rank < 1 || *r.Rank < *last {
 			v.fail("%s: rank %d after rank %d", w, *r.Rank, *last)
 		}
@@ -418,6 +453,7 @@ func (v *validator) hostile(b *Board, entrants, cases, families, grammars map[st
 		for i, r := range c.Runs {
 			v.value(fmt.Sprintf("%s at %d timeNs", w, r.InputBytes), r.TimeNs)
 			v.value(fmt.Sprintf("%s at %d peakBytes", w, r.InputBytes), r.PeakBytes)
+			v.rung(fmt.Sprintf("%s at %d", w, r.InputBytes), r.SweepNs, r.TimeNs, r.PeakBytes)
 			if r.Outcome == OutcomeCompletes {
 				singleTime = singleTime || r.TimeNs.Kind == KindSingle
 				singlePeak = singlePeak || r.PeakBytes.Kind == KindSingle

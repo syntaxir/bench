@@ -114,8 +114,8 @@ func seriesFits(c freshproc.Case, e freshproc.Entrant, rungs []int, sweep map[la
 		if o == board.OutcomeCompletes {
 			o = ""
 		}
-		times = append(times, point{n: r.n, v: r.time, outcome: o})
-		peaks = append(peaks, point{n: r.n, v: r.peak, outcome: o})
+		times = append(times, point{n: r.n, v: r.time, outcome: o, sweepNs: r.sweepNs})
+		peaks = append(peaks, point{n: r.n, v: r.peak, outcome: o, sweepNs: r.sweepNs})
 		if e.Units && r.outcome == board.OutcomeCompletes {
 			if r.units == nil {
 				return nil, fmt.Errorf("%s %s %d: no compute units from an entrant that counts them", c.ID, e.ID, r.n)
@@ -140,6 +140,7 @@ type point struct {
 	n       int64
 	v       board.Value
 	outcome board.Outcome
+	sweepNs int64 // of a timed rung, as rung.sweepNs
 }
 
 // nouns are the words of a measure's cost in a fit's doubling sentence.
@@ -161,7 +162,7 @@ var nouns = map[board.Measure]string{
 func fit(m board.Measure, ps []point) board.Fit {
 	f := board.Fit{Measure: m, Bound: Bounds[m]}
 	for _, p := range ps {
-		f.Points = append(f.Points, board.Point{InputBytes: p.n, Value: p.v, Outcome: p.outcome})
+		f.Points = append(f.Points, board.Point{InputBytes: p.n, Value: p.v, Outcome: p.outcome, SweepNs: p.sweepNs})
 		f.FromSingleRuns = f.FromSingleRuns || p.v.Kind == board.KindSingle
 	}
 	type inc struct {

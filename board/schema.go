@@ -361,6 +361,9 @@ type Point struct {
 	Value      Value `json:"value"`
 	// Outcome is set when the run did not complete (a stopped or killed entrant's last point).
 	Outcome Outcome `json:"outcome,omitempty"`
+	// SweepNs is, for a timed value, the parse time of the sweep's single run of the rung, which
+	// admitted the rung to the timed part: at most Method.SingleAboveNs. It is absent otherwise.
+	SweepNs int64 `json:"sweepNs,omitempty"`
 }
 
 // Fit is a measure on a ladder with its slope and verdict.
@@ -484,6 +487,9 @@ type HostileRun struct {
 	Units     *int64 `json:"units,omitempty"`
 	// Message is the error of a controlled stop or the crash's first line.
 	Message string `json:"message,omitempty"`
+	// SweepNs is, for a timed run, the parse time of the sweep's single run of the rung, which
+	// admitted the rung to the timed part: at most Method.SingleAboveNs. It is absent otherwise.
+	SweepNs int64 `json:"sweepNs,omitempty"`
 }
 
 // ToolSummary is one entrant's bars on the hostile page.
@@ -635,10 +641,23 @@ type Method struct {
 	ComplexityBand float64 `json:"complexityBand"`
 	// PromiseHolds defines, as Markdown, when a complexity control holds its predicted class.
 	PromiseHolds string `json:"promiseHolds"`
+	// SingleAboveNs is the longest parse of a rung's sweep run that the timed part measures again: a
+	// rung whose sweep parse took longer is shown as its single run, never timed (1 s).
+	SingleAboveNs int64 `json:"singleAboveNs"`
 	// Rounds states, as Markdown, the continuation rule of a timed value: the rounds it takes and
 	// the conditions that call for another, which the numbers above bound.
 	Rounds string `json:"rounds"`
 }
+
+// RankedFrameworks are the frameworks whose rows may take a rank. Until SyntaxIR leads the Go
+// standard library on the stdlib rows, the board compares no other tool: the rows of every other
+// framework are unranked, whatever their measurement. Lifting this hold is a change of this list.
+var RankedFrameworks = []string{"syntaxir", "go-stdlib"}
+
+// CheckedGrammars are the grammars with a published differential corpus. Another framework's cell
+// on one of them is equivalent only with a check over that corpus, not on the strength of its
+// evidence text alone.
+var CheckedGrammars = []string{"json", "csv"}
 
 // The classes of the classification table of the specification that a control can predict.
 const (

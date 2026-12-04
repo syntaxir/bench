@@ -280,7 +280,7 @@ func Method() board.Method {
 	}
 	return board.Method{MinRounds: r.MinRounds, MaxRounds: r.MaxRounds, MaxWidth: r.MaxWidth, Confidence: stats.Confidence,
 		AALimit: r.AALimit, Bounds: bounds, EditBound: EditBound, ComplexityBand: math.Round(math.Pow(2, 1.15)*1e4) / 1e4,
-		PromiseHolds: PromiseHolds, Rounds: Rounds(r)}
+		PromiseHolds: PromiseHolds, Rounds: Rounds(r), SingleAboveNs: freshproc.TimedLimit.Nanoseconds()}
 }
 
 // Rounds states the continuation rule r for the method section.
