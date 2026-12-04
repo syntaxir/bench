@@ -111,6 +111,16 @@ const runnerModule = "github.com/syntaxir/bench/parserun"
 // writes generated.go to register them, and builds the command. It generates the TypeScript parsers
 // of Grammars, with and without Documents, for node, the program that runs them.
 func Prepare(harness, root, work, node string) (Runner, error) {
+	// The go command finds the go.work of its directory by the real path of the directory, which
+	// differs from a path through a symbolic link (the system's temporary directory on macOS); with
+	// GOWORK under the linked path it then takes the module for one outside the workspace.
+	if err := os.MkdirAll(work, 0o755); err != nil {
+		return Runner{}, err
+	}
+	work, err := filepath.EvalSymlinks(work)
+	if err != nil {
+		return Runner{}, err
+	}
 	rn := Runner{Node: node, TSScript: filepath.Join(harness, "scripts", "parserun-ts.mjs"), TSDir: filepath.Join(work, "ts")}
 	dir := filepath.Join(work, "parserun")
 	for _, d := range []string{dir, rn.TSDir} {
