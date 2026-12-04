@@ -54,7 +54,7 @@ var (
 	measures       = []Measure{MeasureTime, MeasureThroughput, MeasurePeakMemory, MeasureAllocBytes, MeasureUnits}
 	outcomes       = []Outcome{OutcomeCompletes, OutcomeControlledStop, OutcomeRunaway, OutcomeCrash}
 	growthClasses  = []string{"linear", "polynomial", "exponential", "undetermined"}
-	verdicts       = []string{"proportional", "grows-faster", "noisy"}
+	verdicts       = []string{"proportional", "grows-faster", "noisy", "undetermined"}
 	latencyKinds   = []string{"short", "first-parse", "edit"}
 	sourceKinds    = []string{"generated", "stored", "reference"}
 )

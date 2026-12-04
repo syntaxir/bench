@@ -1,0 +1,189 @@
+package boardgen
+
+import (
+	"encoding/json"
+	"math"
+	"strings"
+	"testing"
+
+	"github.com/syntaxir/bench/board"
+	"github.com/syntaxir/bench/freshproc"
+)
+
+func vals(kind board.ValueKind, xs ...float64) []point {
+	var ps []point
+	for i, x := range xs {
+		x := x
+		ps = append(ps, point{n: 1024 << i, v: board.Value{Value: &x, Kind: kind}})
+	}
+	return ps
+}
+
+// TestFitSlopes checks the slope of the increments: a fixed cost cancels, a linear cost has slope
+// 1, a quadratic one slope 2, and the verdicts and sentences follow the bound.
+func TestFitSlopes(t *testing.T) {
+	lin := func(n float64) float64 { return 5000 + 3*n }
+	quad := func(n float64) float64 { return 5000 + n*n/100 }
+	ladder := func(f func(float64) float64) []point {
+		var xs []float64
+		for i := range 6 {
+			xs = append(xs, f(float64(int64(1024)<<i)))
+		}
+		return vals(board.KindExact, xs...)
+	}
+	f := fit(board.MeasureUnits, ladder(lin))
+	if f.Slope == nil || *f.Slope != 1 || f.Verdict != "proportional" || f.Doubling != "2× input → 2.0× compute units" || f.SlopeNoisy || f.FromSingleRuns {
+		t.Errorf("linear: %+v", f)
+	}
+	if f.WorstDoubling == nil || *f.WorstDoubling != 2 || f.Bound != 1.05 {
+		t.Errorf("linear worst doubling: %+v", f)
+	}
+	f = fit(board.MeasureUnits, ladder(quad))
+	if f.Slope == nil || *f.Slope != 2 || f.Verdict != "grows-faster" || f.Doubling != "2× input → 4.0× compute units" {
+		t.Errorf("quadratic: %+v", f)
+	}
+	// One step that grows faster shows as the worst doubling, at the doubling it ends.
+	ps := ladder(lin)
+	*ps[5].v.Value += 3 * 16384 // the last increment doubles
+	f = fit(board.MeasureUnits, ps)
+	if f.WorstDoubling == nil || *f.WorstDoubling != 4 || f.WorstDoublingFromBytes != 16384 {
+		t.Errorf("worst doubling: %v from %d", f.WorstDoubling, f.WorstDoublingFromBytes)
+	}
+	// Too few increments: undetermined, with no slope.
+	f = fit(board.MeasureUnits, vals(board.KindExact, 1, 2))
+	if f.Slope != nil || f.Verdict != "undetermined" {
+		t.Errorf("two points: %+v", f)
+	}
+}
+
+// TestFitNoise checks that an increment within the noise of its points, or not positive, makes the
+// slope noisy and the sentence a range.
+func TestFitNoise(t *testing.T) {
+	timed := func(m, half float64) point {
+		lo, hi, aa := m-half, m+half, 1.0
+		return point{v: board.Value{Value: &m, Kind: board.KindTimed, Lo: &lo, Hi: &hi, AA: &aa}}
+	}
+	ps := []point{timed(100, 1), timed(200, 1), timed(400, 1), timed(800, 1)}
+	for i := range ps {
+		ps[i].n = 1024 << i
+	}
+	if f := fit(board.MeasurePeakMemory, ps); f.SlopeNoisy || f.Verdict != "proportional" {
+		t.Errorf("clear increments: %+v", f)
+	}
+	ps[1] = timed(200, 150) // overlaps its neighbours
+	ps[1].n = 2048
+	f := fit(board.MeasurePeakMemory, ps)
+	if !f.SlopeNoisy || f.Verdict != "noisy" || !strings.Contains(f.Doubling, "–") || !strings.HasSuffix(f.Doubling, "× peak memory") {
+		t.Errorf("overlapping increments: %+v", f)
+	}
+	f = fit(board.MeasureThroughput, vals(board.KindSingle, 10, 30, 20, 40, 80))
+	if !f.SlopeNoisy || f.Verdict != "noisy" || !f.FromSingleRuns || !strings.HasSuffix(f.Doubling, "× time") {
+		t.Errorf("a falling cost: %+v", f)
+	}
+}
+
+func units(u uint64) *uint64 { return &u }
+
+// TestScalingCards checks the cards of a small ladder: the timed rungs, the single rungs, the
+// stop of a series at a runaway, the units, and the markers of entrants without runs.
+func TestScalingCards(t *testing.T) {
+	c := freshproc.Case{ID: "json-records", Grammar: "json", Valid: true}
+	x := freshproc.Case{ID: "xml-catalog", Grammar: "xml", Valid: true}
+	sxir, _ := freshproc.EntrantByID("syntaxir/go/closure")
+	std, _ := freshproc.EntrantByID("go-stdlib/encoding-json")
+	csv, _ := freshproc.EntrantByID("go-stdlib/encoding-csv")
+	var sweep, timed []freshproc.Run
+	for i, rung := range []int{1024, 2048, 4096, 8192} {
+		ns := int64(1000 + 100*rung)
+		sweep = append(sweep, freshproc.Run{Case: c.ID, Entrant: sxir.ID, InputBytes: rung, Outcome: freshproc.Completes,
+			End: "ok", ParseNs: ns, WallNs: ns * 10, PeakBytes: int64(8<<20 + 40*rung), Units: units(uint64(7 * rung))})
+		if i < 3 {
+			for round := 1; round <= 6; round++ {
+				for _, arm := range []string{"head", "control"} {
+					timed = append(timed, freshproc.Run{Case: c.ID, Entrant: sxir.ID, InputBytes: rung, Arm: arm, Round: round,
+						Outcome: freshproc.Completes, End: "ok", ParseNs: ns + int64(round), PeakBytes: int64(8<<20 + 40*rung + round)})
+				}
+			}
+		}
+		out, wall := freshproc.Completes, ns
+		if rung == 4096 {
+			out, wall = freshproc.Runaway, 10e9
+		}
+		if rung <= 4096 {
+			sweep = append(sweep, freshproc.Run{Case: c.ID, Entrant: std.ID, InputBytes: rung, Outcome: out,
+				End: "ok", ParseNs: ns, WallNs: wall, PeakBytes: int64(9 << 20)})
+		}
+	}
+	cards, err := ScalingCards(Ladder{Cases: []freshproc.Case{c, x}, Entrants: []freshproc.Entrant{sxir, std, csv},
+		Sweep: sweep, Timed: timed, Size: func(_ freshproc.Case, rung int) int64 { return int64(rung - 10) }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(cards) != 2 || cards[0].Grammar != "json" || cards[1].Grammar != "xml" {
+		t.Fatalf("cards: %+v", cards)
+	}
+	ss := cards[0].Series
+	if len(ss) != 3 || ss[2].Marker != board.MarkerNoEquivalent || cards[1].Series[0].Marker != board.MarkerNotYetMeasured {
+		t.Fatalf("series markers: %+v / %+v", ss, cards[1].Series)
+	}
+	if len(ss[0].Fits) != 3 || ss[0].Fits[0].Measure != board.MeasureThroughput || ss[0].Fits[1].Measure != board.MeasurePeakMemory || ss[0].Fits[2].Measure != board.MeasureUnits {
+		t.Fatalf("SyntaxIR fits: %+v", ss[0].Fits)
+	}
+	thr := ss[0].Fits[0]
+	if len(thr.Points) != 4 || thr.Points[0].InputBytes != 1014 || thr.Points[0].Value.Kind != board.KindTimed || thr.Points[3].Value.Kind != board.KindSingle || !thr.FromSingleRuns {
+		t.Errorf("throughput points: %+v", thr.Points)
+	}
+	if v := thr.Points[3].Value; math.Abs(*v.Value-float64(8182)/float64(1000+100*8192)*1e9) > 1e-6 {
+		t.Errorf("throughput of a single run: %v", *v.Value)
+	}
+	if thr.Slope == nil || thr.Verdict != "proportional" {
+		t.Errorf("throughput fit: %+v", thr)
+	}
+	if u := ss[0].Fits[2]; u.Points[1].Value.Kind != board.KindExact || *u.Points[1].Value.Value != 7*2048 {
+		t.Errorf("units: %+v", u.Points)
+	}
+	// The stdlib's series ends at its runaway, whose throughput is its input over its wall time, and
+	// has no units.
+	st := ss[1].Fits
+	if len(st) != 2 || len(st[0].Points) != 3 {
+		t.Fatalf("stdlib fits: %+v", st)
+	}
+	if p := st[0].Points[2]; p.Outcome != board.OutcomeRunaway || p.Value.Kind != board.KindSingle || math.Abs(*p.Value.Value-408.6) > 1e-9 {
+		t.Errorf("stdlib runaway point: %+v (%v)", p, *p.Value.Value)
+	}
+
+	// The cards marshal with their verdicts.
+	data, err := json.Marshal(cards)
+	if err != nil || !strings.Contains(string(data), `"verdict"`) {
+		t.Errorf("marshal: %v", err)
+	}
+
+	// A rung in the timed runs that the sweep does not have, and a timed run that did not complete,
+	// are refused.
+	bad := append([]freshproc.Run{}, timed...)
+	bad[0].InputBytes = 65536
+	if _, err := ScalingCards(Ladder{Cases: []freshproc.Case{c}, Entrants: []freshproc.Entrant{sxir}, Sweep: sweep, Timed: bad,
+		Size: func(_ freshproc.Case, rung int) int64 { return int64(rung) }}); err == nil {
+		t.Error("a timed rung outside the sweep was accepted")
+	}
+	bad = append([]freshproc.Run{}, timed...)
+	bad[0].Outcome = freshproc.Crash
+	if _, err := ScalingCards(Ladder{Cases: []freshproc.Case{c}, Entrants: []freshproc.Entrant{sxir}, Sweep: sweep, Timed: bad,
+		Size: func(_ freshproc.Case, rung int) int64 { return int64(rung) }}); err == nil {
+		t.Error("a timed run that crashed was accepted")
+	}
+}
+
+// TestReadRuns reads the lines that package freshproc writes.
+func TestReadRuns(t *testing.T) {
+	runs, err := ReadRuns([]byte(`{"case":"a","entrant":"e","inputBytes":1024,"outcome":"completes","wallNs":5,"peakBytes":7,"units":3}
+
+{"case":"a","entrant":"e","inputBytes":2048,"outcome":"runaway","wallNs":10000000000,"peakBytes":7,"cap":"wall"}
+`))
+	if err != nil || len(runs) != 2 || *runs[0].Units != 3 || runs[1].Cap != "wall" {
+		t.Errorf("runs %+v, %v", runs, err)
+	}
+	if _, err := ReadRuns([]byte("{\n")); err == nil {
+		t.Error("a broken line was accepted")
+	}
+}

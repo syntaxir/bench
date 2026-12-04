@@ -328,7 +328,8 @@ type Fit struct {
 	// Bound is the slope bound of the verdict: 1.10 for time and peak memory, 1.05 for units and
 	// allocated bytes, 0.10 for an edit against the document's size.
 	Bound float64 `json:"bound"`
-	// Verdict is proportional, grows-faster or noisy.
+	// Verdict is proportional, grows-faster, noisy, or undetermined when fewer than two increments
+	// are positive.
 	Verdict string `json:"verdict"`
 	// Doubling is the verdict in words: "2× input → 2.0× time".
 	Doubling string `json:"doubling"`

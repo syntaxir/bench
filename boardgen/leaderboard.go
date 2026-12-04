@@ -35,14 +35,20 @@ func Timed(head, control []float64) board.Value {
 	return v
 }
 
-// throughput returns the bytes per second of a timed time over inputBytes, its interval the
-// inverse of the time's.
+// throughput returns the bytes per second of a time over inputBytes, the interval of a timed time
+// the inverse of the time's.
 func throughput(t board.Value, inputBytes int64) board.Value {
 	if t.Value == nil {
 		return board.Value{Marker: t.Marker}
 	}
-	per := func(ns float64) *float64 { x := float64(inputBytes) / ns * 1e9; return &x }
-	return board.Value{Value: per(*t.Value), Kind: t.Kind, Lo: per(*t.Hi), Hi: per(*t.Lo), AA: t.AA, Noisy: t.Noisy}
+	per := func(ns *float64) *float64 {
+		if ns == nil {
+			return nil
+		}
+		x := float64(inputBytes) / *ns * 1e9
+		return &x
+	}
+	return board.Value{Value: per(t.Value), Kind: t.Kind, Lo: per(t.Hi), Hi: per(t.Lo), AA: t.AA, Noisy: t.Noisy}
 }
 
 // unmeasured is the value of a measure that the leaderboard's rows do not carry yet.
