@@ -185,3 +185,23 @@ func placeWedge(f []string) (Placement, bool) {
 	p.Contest = ContestKey{g, in, ClassTypedValues}
 	return p, true
 }
+
+// InputOf returns the grammar and the input name of the leaderboard of a timed part's input by its
+// name on the part's "input:" header lines: a workload of the go and ts parts (JSON), or
+// wedge/GRAMMAR/SIZE of the wedge part. It returns false for an input that no contest uses.
+func InputOf(part, name string) (grammar, input string, ok bool) {
+	switch part {
+	case "go", "ts":
+		w, ok := workloads[name]
+		return w.grammar, w.input, ok
+	case "wedge":
+		f := strings.Split(name, "/")
+		if len(f) != 3 || f[0] != "wedge" {
+			return "", "", false
+		}
+		g, ok1 := wedgeGrammars[f[1]]
+		in, ok2 := wedgeSizes[f[2]]
+		return g, in, ok1 && ok2
+	}
+	return "", "", false
+}
