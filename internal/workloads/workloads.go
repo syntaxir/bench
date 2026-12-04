@@ -199,7 +199,12 @@ func ParseInput(s string) (Input, error) {
 
 // Describe returns the size and SHA-256 of the input of the manifest named rel, under name.
 func (m *Manifest) Describe(name, rel string) (Input, error) {
-	data, err := os.ReadFile(m.Path(rel))
+	return DescribeFile(name, m.Path(rel))
+}
+
+// DescribeFile returns the size and SHA-256 of the input file at path, under a name.
+func DescribeFile(name, path string) (Input, error) {
+	data, err := os.ReadFile(path)
 	if err != nil {
 		return Input{}, err
 	}

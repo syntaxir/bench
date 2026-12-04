@@ -67,6 +67,9 @@ type Size struct {
 // 128 KB, the throughput case.
 var Sizes = []Size{{"short", 1 << 10}, {"long", 128 << 10}}
 
+// InputFile is the name of the file of a grammar's input of a size that TestWriteInputs writes.
+func InputFile(grammar, size string) string { return grammar + "-" + size + ".txt" }
+
 // Input returns the largest input of g's generator that is at most size bytes long.
 func (g *Grammar) Input(size int) string {
 	lo, hi := 1, size // every generator makes at least n bytes

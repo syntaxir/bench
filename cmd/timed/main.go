@@ -408,6 +408,11 @@ func capture(harness, dir string, o options) error {
 				prov.extra = append(prov.extra, fmt.Sprintf("document-lines: %d", m.DocumentLines))
 			}
 		}
+		if part == "wedge" {
+			if err := recordWedgeInputs(cfg, prov); err != nil {
+				return err
+			}
+		}
 		body, hashes, err := runGoSuites(cfg, part, suites, prov)
 		if err != nil {
 			return err

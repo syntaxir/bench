@@ -1,6 +1,8 @@
 package wedge
 
 import (
+	"os"
+	"path/filepath"
 	"testing"
 )
 
@@ -92,6 +94,25 @@ func TestInputs(t *testing.T) {
 		for _, s := range Sizes {
 			if n := len(g.Input(s.Bytes)); n > s.Bytes || n <= s.Bytes/2 {
 				t.Errorf("%s %s: %d bytes", g.Name, s.Name, n)
+			}
+		}
+	}
+}
+
+// TestWriteInputs writes the inputs of BenchmarkWedge into the directory WEDGE_INPUTS, one file
+// GRAMMAR-SIZE.txt each, for the provenance of a capture.
+func TestWriteInputs(t *testing.T) {
+	dir := os.Getenv("WEDGE_INPUTS")
+	if dir == "" {
+		t.Skip("set WEDGE_INPUTS to the directory of the inputs")
+	}
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, g := range Grammars {
+		for _, s := range Sizes {
+			if err := os.WriteFile(filepath.Join(dir, InputFile(g.Name, s.Name)), []byte(g.Input(s.Bytes)), 0o644); err != nil {
+				t.Fatal(err)
 			}
 		}
 	}

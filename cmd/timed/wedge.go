@@ -4,6 +4,9 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
+
+	"github.com/syntaxir/bench/internal/workloads"
 )
 
 // wedgeModule is the module of the wedge benchmark of this repository (wedge/), which compares the
@@ -40,4 +43,33 @@ func prepareWedge(c *timedConfig, arm string) error {
 // workspace uses the checkout; the replace gives it the checkout's.
 func wedgeWork(root string) string {
 	return fmt.Sprintf("go 1.27.1\n\nuse (\n\t.\n\t%q\n)\n\nreplace syntaxir.dev/sxir v0.0.0 => %q\n", root, root)
+}
+
+// recordWedgeInputs writes the inputs of the wedge's benchmark from head's copy of the wedge, which
+// prepareWedge generated, and records each as an input line named wedge/GRAMMAR/SIZE.
+func recordWedgeInputs(c *timedConfig, prov *provenance) error {
+	dir := filepath.Join(c.work, "wedge", armHead)
+	out := filepath.Join(c.work, "wedge", "inputs")
+	if err := os.RemoveAll(out); err != nil {
+		return err
+	}
+	env := []string{"GOWORK=" + filepath.Join(dir, "go.work"), "WEDGE_INPUTS=" + out}
+	if _, err := execOut(dir, env, "go", "test", "-count=1", "-run", "^TestWriteInputs$", "."); err != nil {
+		return fmt.Errorf("writing the wedge inputs: %w", err)
+	}
+	files, err := filepath.Glob(filepath.Join(out, "*-*.txt"))
+	if err != nil || len(files) == 0 {
+		return fmt.Errorf("the wedge wrote no inputs into %s", out)
+	}
+	for _, f := range files {
+		base := strings.TrimSuffix(filepath.Base(f), ".txt")
+		i := strings.LastIndex(base, "-") // GRAMMAR-SIZE; a size name has no hyphen
+		g, size := base[:i], base[i+1:]
+		in, err := workloads.DescribeFile("wedge/"+g+"/"+size, f)
+		if err != nil {
+			return err
+		}
+		prov.extra = append(prov.extra, "input: "+in.String())
+	}
+	return nil
 }
