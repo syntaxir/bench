@@ -114,7 +114,7 @@ func fixture() *Board {
 			{Grammar: "json", Framework: "pigeon", State: CoverageUnchecked},
 			{Grammar: "json", Framework: "tree-sitter", State: CoverageNotYetMeasured},
 			{Grammar: "calc", Framework: "syntaxir", State: CoverageEquivalent},
-			{Grammar: "calc", Framework: "go-stdlib", State: CoverageNoEquivalent},
+			{Grammar: "calc", Framework: "go-stdlib", State: CoverageReference},
 			{Grammar: "calc", Framework: "pigeon", State: CoverageUnchecked},
 			{Grammar: "calc", Framework: "tree-sitter", State: CoverageNotWritten},
 			{Grammar: "python", Framework: "syntaxir", State: CoverageEquivalent},
@@ -153,6 +153,8 @@ func fixture() *Board {
 			{Entrant: "go-stdlib/encoding-json", Fits: []Fit{
 				{Measure: MeasureTime, Bound: 1.10, Verdict: "grows-faster", Doubling: "2× input → 2.4× time", Slope: f(1.26), Points: []Point{
 					{InputBytes: 1024, Value: timed(13000, 12900, 13100, 1.0)}, {InputBytes: 2048, Value: single(10e9), Outcome: OutcomeRunaway}}, FromSingleRuns: true},
+				{Measure: MeasurePeakMemory, Bound: 1.10, Verdict: "undetermined", Doubling: "too few completed sizes for a slope", Points: []Point{
+					{InputBytes: 1024, Value: timed(7e6, 6.9e6, 7.1e6, 1.0)}, {InputBytes: 2048, Value: single(4e9), Outcome: OutcomeRunaway}}, FromSingleRuns: true},
 			}},
 			{Entrant: "pigeon/go", Marker: MarkerNotYetMeasured},
 		}}},
@@ -245,6 +247,7 @@ func fixture() *Board {
 			{Grammar: "calc", Entrant: "pigeon/go", GeneratedSourceBytes: marked(MarkerGeneratesNothing), ProgramBytes: marked(MarkerNotYetMeasured), GzipBytes: marked(MarkerNotMeasured)},
 		},
 		Method: Method{MinRounds: 6, MaxRounds: 20, MaxWidth: 0.01, Confidence: 0.95, AALimit: 0.015, EditBound: 0.10, ComplexityBand: 2.2191, PromiseHolds: "A control holds its predicted class when its growth stays within the predicted bound.",
+			Rounds: "Every timed value takes at least 6 rounds and at most 20.",
 			Bounds: map[Measure]float64{MeasureTime: 1.10, MeasureThroughput: 1.10, MeasurePeakMemory: 1.10, MeasureAllocBytes: 1.05, MeasureUnits: 1.05}},
 	}
 }
@@ -265,6 +268,54 @@ func encode(b *Board) ([]byte, error) {
 
 // TestFixture checks that the fixture is valid, covers every enumeration value, and that the
 // committed file is its encoding (go test ./board -update rewrites it).
+// TestFixtureCoversEveryState checks the fixture's claim field by field: every coverage state,
+// verdict, growth class, marker, reason for no rank, outcome, output class, measure and latency
+// kind appears as the value of its own field, not just somewhere in the file, so that the site's
+// pages are built against each of them.
+func TestFixtureCoversEveryState(t *testing.T) {
+	data, err := json.Marshal(fixture())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var tree any
+	if err := json.Unmarshal(data, &tree); err != nil {
+		t.Fatal(err)
+	}
+	seen := map[string]map[string]bool{}
+	var walk func(any)
+	walk = func(x any) {
+		switch x := x.(type) {
+		case map[string]any:
+			for k, v := range x {
+				if s, ok := v.(string); ok {
+					if seen[k] == nil {
+						seen[k] = map[string]bool{}
+					}
+					seen[k][s] = true
+				}
+				walk(v)
+			}
+		case []any:
+			for _, v := range x {
+				walk(v)
+			}
+		}
+	}
+	walk(tree)
+	want := map[string][]string{
+		"state": strs(coverageStates), "verdict": verdicts, "class": growthClasses, "marker": strs(markers),
+		"unranked": strs(unrankedWhy), "outcome": strs(outcomes), "outputClass": strs(outputClasses),
+		"measure": strs(measures), "kind": latencyKinds,
+	}
+	for key, values := range want {
+		for _, v := range values {
+			if !seen[key][v] {
+				t.Errorf("the fixture has no %s %q", key, v)
+			}
+		}
+	}
+}
+
 func TestFixture(t *testing.T) {
 	b := fixture()
 	if err := b.Validate(); err != nil {

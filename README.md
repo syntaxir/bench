@@ -35,6 +35,15 @@ than 1.5% from 1 is rejected; a row whose own A/A ratio is further is noisy and 
 against base needs a 95% interval of the ratio that excludes 1 and an effect larger than the row's
 A/A spread.
 
+The performance board's parts (`-continuation`, and always for `hostile` and `scaling`) take as many
+rounds as each value needs instead of a fixed `-rounds`: every value takes at least 6 rounds and at
+most 20, and after each round from the sixth it takes another while any of three conditions holds:
+the 95% interval of its median is wider than 1% of the median; the ratio of the control's median to
+head's is more than 1.5% from 1; or, in a ranked contest, its interval overlaps a neighbour's where
+the A/A spread does not already tie the two. At 20 rounds it stops whatever holds and is shown as
+measured, with its interval. The header of each part records the rule and the rounds its values took,
+and the board's method section states it (`stats.BoardContinuation`).
+
 ## Running
 
 Go 1.27.1 and Node.js 24 or later (for the TypeScript part):

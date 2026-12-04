@@ -266,6 +266,9 @@ func (v *validator) board(b *Board) {
 				if !oneOf(f.Verdict, verdicts) {
 					v.fail("%s: unknown verdict %q", w, f.Verdict)
 				}
+				if (f.Verdict == "undetermined") != (f.Slope == nil && !f.SlopeNoisy) {
+					v.fail("%s %s: verdict %s with slope %v, noisy %v; only a fit without a slope is undetermined", w, f.Measure, f.Verdict, f.Slope != nil, f.SlopeNoisy)
+				}
 				single := false
 				for _, p := range f.Points {
 					v.value(fmt.Sprintf("%s %s at %d", w, f.Measure, p.InputBytes), p.Value)
@@ -282,6 +285,9 @@ func (v *validator) board(b *Board) {
 
 	for _, c := range b.Promise.Controls {
 		v.growth("promise control "+c.Grammar, c.Measured)
+	}
+	if b.Method.Rounds == "" {
+		v.fail("method: no statement of the continuation rule")
 	}
 	if b.Method.PromiseHolds == "" {
 		v.fail("method: no definition of a control that holds")

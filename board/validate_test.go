@@ -36,6 +36,8 @@ func TestValidateRejects(t *testing.T) {
 		{"ranks decrease", func(b *Board) { b.Leaderboard[1].Rows[1].Rank = rank(0) }, "rank 0"},
 		{"wrong class", func(b *Board) { b.Leaderboard[1].Rows[0].Entrant = "syntaxir/go/generated" }, "in a matching contest"},
 		{"missing coverage", func(b *Board) { b.Coverage = b.Coverage[1:] }, "missing cell"},
+		{"undetermined with a slope", func(b *Board) { b.Scaling[0].Series[1].Fits[1].Slope = f(1.3) }, "only a fit without a slope is undetermined"},
+		{"proportional without a slope", func(b *Board) { b.Scaling[0].Series[0].Fits[2].Slope = nil }, "only a fit without a slope is undetermined"},
 		{"latency without a size", func(b *Board) { b.Latency[2].InputBytes = 0 }, "no input size"},
 		{"equivalent with a decided difference", func(b *Board) { b.Coverage[1].Checks[0].Differences[0].Expect = ConformanceReject }, "which the corpus decides"},
 		{"equivalent without evidence", func(b *Board) { b.Coverage[1].Checks = nil }, "without evidence or a check"},

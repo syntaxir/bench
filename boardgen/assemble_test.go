@@ -161,6 +161,10 @@ func TestBuild(t *testing.T) {
 	if kinds["short"] != 1 || kinds["first-parse"] != 1 || kinds["edit"] != 1 {
 		t.Errorf("latency kinds: %v", kinds)
 	}
+	if !strings.Contains(b.Method.Rounds, "at least 6 rounds and at most 20") || !strings.Contains(b.Method.Rounds, "wider than 1% of the median") ||
+		!strings.Contains(b.Method.Rounds, "more than 1.5% from 1") {
+		t.Errorf("method rounds: %s", b.Method.Rounds)
+	}
 	if b.Promise.Total != 1 || b.Method.ComplexityBand != 2.2191 || b.Method.PromiseHolds == "" {
 		t.Errorf("promise %d, method %+v", b.Promise.Total, b.Method)
 	}

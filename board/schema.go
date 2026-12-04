@@ -635,6 +635,9 @@ type Method struct {
 	ComplexityBand float64 `json:"complexityBand"`
 	// PromiseHolds defines, as Markdown, when a complexity control holds its predicted class.
 	PromiseHolds string `json:"promiseHolds"`
+	// Rounds states, as Markdown, the continuation rule of a timed value: the rounds it takes and
+	// the conditions that call for another, which the numbers above bound.
+	Rounds string `json:"rounds"`
 }
 
 // The classes of the classification table of the specification that a control can predict.

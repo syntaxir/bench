@@ -330,7 +330,7 @@
     {
       "grammar": "calc",
       "framework": "go-stdlib",
-      "state": "no-equivalent-grammar"
+      "state": "reference"
     },
     {
       "grammar": "calc",
@@ -791,6 +791,34 @@
               "bound": 1.1,
               "verdict": "grows-faster",
               "doubling": "2× input → 2.4× time"
+            },
+            {
+              "measure": "peak-memory",
+              "points": [
+                {
+                  "inputBytes": 1024,
+                  "value": {
+                    "value": 7000000,
+                    "kind": "timed",
+                    "lo": 6900000,
+                    "hi": 7100000,
+                    "aa": 1,
+                    "rounds": 6
+                  }
+                },
+                {
+                  "inputBytes": 2048,
+                  "value": {
+                    "value": 4000000000,
+                    "kind": "single"
+                  },
+                  "outcome": "runaway"
+                }
+              ],
+              "fromSingleRuns": true,
+              "bound": 1.1,
+              "verdict": "undetermined",
+              "doubling": "too few completed sizes for a slope"
             }
           ]
         },
@@ -1746,6 +1774,7 @@
     },
     "editBound": 0.1,
     "complexityBand": 2.2191,
-    "promiseHolds": "A control holds its predicted class when its growth stays within the predicted bound."
+    "promiseHolds": "A control holds its predicted class when its growth stays within the predicted bound.",
+    "rounds": "Every timed value takes at least 6 rounds and at most 20."
   }
 }

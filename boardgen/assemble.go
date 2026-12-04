@@ -280,7 +280,18 @@ func Method() board.Method {
 	}
 	return board.Method{MinRounds: r.MinRounds, MaxRounds: r.MaxRounds, MaxWidth: r.MaxWidth, Confidence: stats.Confidence,
 		AALimit: r.AALimit, Bounds: bounds, EditBound: EditBound, ComplexityBand: math.Round(math.Pow(2, 1.15)*1e4) / 1e4,
-		PromiseHolds: PromiseHolds}
+		PromiseHolds: PromiseHolds, Rounds: Rounds(r)}
+}
+
+// Rounds states the continuation rule r for the method section.
+func Rounds(r stats.Continuation) string {
+	return fmt.Sprintf("Every timed value is measured in interleaved rounds, each running head and its byte-identical "+
+		"A/A control once, and takes at least %d rounds and at most %d. After each round from the %dth, it takes "+
+		"another while any of these holds: the 95%% interval of its median is wider than %g%% of the median; the "+
+		"ratio of the control's median to head's is more than %g%% from 1; or, in a ranked contest, its interval "+
+		"overlaps a neighbour's where the A/A spread does not already tie the two. At %d rounds it stops whatever "+
+		"holds, and its value is shown as measured, with its interval and the rounds it took.",
+		r.MinRounds, r.MaxRounds, r.MinRounds, r.MaxWidth*100, r.AALimit*100, r.MaxRounds)
 }
 
 // EditBound is the bound on the slope of the cost of an edit against the document's size.
