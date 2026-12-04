@@ -398,11 +398,27 @@ func (v *validator) hostile(b *Board, entrants, cases, families, grammars map[st
 		growth[key{c.Entrant, growthKey(c.TimeGrowth)}]++
 		outcome[key{c.Entrant, string(c.Outcome)}]++
 	}
+	// The page's entrants are those of its cells; each has a cell for every case, and every framework
+	// of the board has an entrant there, so that no tool is silently dropped.
+	pageEntrants, pageFrameworks := map[string]bool{}, map[string]bool{}
+	for _, c := range h.Cells {
+		pageEntrants[c.Entrant] = true
+		for _, e := range b.Entrants {
+			if e.ID == c.Entrant {
+				pageFrameworks[e.Framework] = true
+			}
+		}
+	}
 	for cs := range cases {
-		for e := range entrants {
+		for e := range pageEntrants {
 			if !seen[[2]string{cs, e}] {
 				v.fail("cell %s/%s: missing", cs, e)
 			}
+		}
+	}
+	for _, f := range b.Frameworks {
+		if len(h.Cases) > 0 && !pageFrameworks[f.ID] {
+			v.fail("hostile: no cell of the framework %s", f.ID)
 		}
 	}
 	for _, s := range h.Summary {

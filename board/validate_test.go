@@ -42,6 +42,15 @@ func TestValidateRejects(t *testing.T) {
 		}, "runs after the first"},
 		{"cell outcome", func(b *Board) { b.Hostile.Cells[2].Outcome = OutcomeCrash }, `the runs say "completes"`},
 		{"missing cell", func(b *Board) { b.Hostile.Cells = b.Hostile.Cells[:len(b.Hostile.Cells)-1] }, "missing"},
+		{"framework without a cell", func(b *Board) {
+			var cells []Cell
+			for _, c := range b.Hostile.Cells {
+				if c.Entrant != "tree-sitter/c" {
+					cells = append(cells, c)
+				}
+			}
+			b.Hostile.Cells = cells
+		}, "no cell of the framework tree-sitter"},
 		{"summary count", func(b *Board) { b.Hostile.Summary[0].ByOutcome[0].Cases = 7 }, "the cells say 1"},
 		{"degree without polynomial", func(b *Board) { b.Hostile.Cells[0].TimeGrowth.Degree = f(1) }, "a degree exactly"},
 		{"stop that completes", func(b *Board) { b.Hostile.Stops[0].Outcome = OutcomeCompletes }, "is not a stop"},
