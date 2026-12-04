@@ -50,6 +50,9 @@ type Entrant struct {
 	Units bool
 	// TS marks the generated TypeScript parser, which node runs.
 	TS bool
+	// NoContext marks a parser that takes no context, which cannot be canceled: the standard
+	// library's, and a SyntaxIR parser generated without limit controls.
+	NoContext bool
 	// NoEdits marks a SyntaxIR parser built without Documents, which does not run the edit cases.
 	// The standard library's parsers run them as parses of the edited input from scratch.
 	NoEdits bool
@@ -81,13 +84,13 @@ var Entrants = []Entrant{
 	{ID: "syntaxir/go/vm-recursive", Units: true},
 	{ID: "syntaxir/go/vm-iterative", Units: true},
 	{ID: "syntaxir/go/generated", Units: true},
-	{ID: "syntaxir/go/generated-no-limits", NoEdits: true},
+	{ID: "syntaxir/go/generated-no-limits", NoEdits: true, NoContext: true},
 	{ID: "syntaxir/ts/generated", Units: true, TS: true},
-	{ID: "go-stdlib/encoding-json", Grammars: []string{"json", "json-recover"}},
-	{ID: "go-stdlib/json-valid", Grammars: []string{"json", "json-recover"}},
-	{ID: "go-stdlib/encoding-xml", Grammars: []string{"xml"}},
-	{ID: "go-stdlib/encoding-csv", Grammars: []string{"csv"}},
-	{ID: "go-stdlib/go-parser", Grammars: []string{"golang"}},
+	{ID: "go-stdlib/encoding-json", Grammars: []string{"json", "json-recover"}, NoContext: true},
+	{ID: "go-stdlib/json-valid", Grammars: []string{"json", "json-recover"}, NoContext: true},
+	{ID: "go-stdlib/encoding-xml", Grammars: []string{"xml"}, NoContext: true},
+	{ID: "go-stdlib/encoding-csv", Grammars: []string{"csv"}, NoContext: true},
+	{ID: "go-stdlib/go-parser", Grammars: []string{"golang"}, NoContext: true},
 }
 
 // EntrantByID returns the entrant with the id, or false.

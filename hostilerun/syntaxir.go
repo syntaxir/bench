@@ -1,12 +1,15 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync/atomic"
+	"time"
 
 	"syntaxir.dev/sxir/pkg/compiler"
 	"syntaxir.dev/sxir/pkg/grammar"
@@ -67,6 +70,9 @@ func generatedEntrant(targets map[string]target, units bool) entrant {
 		if !ok {
 			return nil, fmt.Errorf("no generated parser of the grammar %q", name)
 		}
+		if cfg.cancelAfter > 0 && !units {
+			return nil, errors.New("a parser generated without limit controls takes no context")
+		}
 		return syntaxirRun(t, cfg, units)
 	}
 }
@@ -90,6 +96,19 @@ func syntaxirRun(t target, cfg config, units bool) (parseFunc, error) {
 		}
 		var err error
 		var ns int64
+		// canceled is when the timer canceled the context, in nanoseconds after base; 0 before.
+		var canceled atomic.Int64
+		base := time.Now()
+		if cfg.cancelAfter > 0 {
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			timer := time.AfterFunc(cfg.cancelAfter, func() {
+				canceled.Store(max(time.Since(base).Nanoseconds(), 1))
+				cancel()
+			})
+			defer timer.Stop()
+			timedOpts = append(slices.Clip(timedOpts), sxirruntime.WithContext(ctx))
+		}
 		if cfg.edit == nil {
 			s := string(in)
 			ns = timed(func() { err = t.parse(s, timedOpts...) })
@@ -107,9 +126,15 @@ func syntaxirRun(t target, cfg config, units bool) (parseFunc, error) {
 				}
 			})
 		}
+		returned := time.Since(base).Nanoseconds()
 		r := Result{Ns: ns}
 		if units {
 			r.Units = &n
+		}
+		// A cancel that came after the parse returned is no cancellation of it.
+		if c := canceled.Load(); c > 0 && c <= returned {
+			d := returned - c
+			r.CancelNs = &d
 		}
 		return endOf(r, err)
 	}, nil
@@ -120,6 +145,8 @@ func syntaxirRun(t target, cfg config, units bool) (parseFunc, error) {
 func endOf(r Result, err error) Result {
 	r.End = EndOK
 	switch {
+	case errors.Is(err, context.Canceled):
+		r.End, r.Message = EndCanceled, firstLine(err)
 	case isLimit(err):
 		r.End, r.Message = EndLimit, firstLine(err)
 	case err != nil:

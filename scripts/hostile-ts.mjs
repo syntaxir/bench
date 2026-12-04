@@ -4,9 +4,11 @@
 //   {"ns":123456,"end":"ok|syntax-error|limit","units":789,"message":"..."}
 //
 //   node --experimental-strip-types scripts/hostile-ts.mjs --module DIR/parser.ts --input FILE
-//        [--missing N] [--edit-start S --edit-end E --edit-text T]
+//        [--missing N] [--edit-start S --edit-end E --edit-text T] [--cancel-after-ns D]
 //
-// With an edit, --module is a parser generated with -document: the script opens a Document on the
+// With --cancel-after-ns, the parse gets a cancellation signal that turns aborted D nanoseconds after
+// the parse starts; the parse polls it, and the line carries cancelNs, the time from then to the
+// parse's return. With an edit, --module is a parser generated with -document: the script opens a Document on the
 // input, parses it, and times the edit and the reparse. A thrown exception (a stack overflow, a heap
 // limit) is not caught: the process then ends abnormally, and the harness records a crash.
 import {readFileSync} from "node:fs";
@@ -48,18 +50,29 @@ const isLimit = (error) => limitErrors.has(error.name) || String(error.message ?
 function end(error) {
   if (!error) return {end: "ok"};
   const message = String(error.message ?? error).split("\n")[0];
+  if (error.name === "ParseInterruptionError" && error.kind === "canceled") return {end: "canceled", message};
   return {end: isLimit(error) ? "limit" : "syntax-error", message};
 }
 
-let ns, result;
+// cancelAt is when the signal turns aborted, as process.hrtime.bigint() reads it; null without a
+// cancel.
+let cancelAt = null;
+const cancelAfter = args["cancel-after-ns"] === undefined ? 0n : BigInt(args["cancel-after-ns"]);
+if (cancelAfter > 0n) {
+  options.signal = {get aborted() { return process.hrtime.bigint() >= cancelAt; }, reason: "canceled"};
+}
+
+let ns, result, returned;
 if (args["edit-start"] === undefined) {
   if (typeof mod.parseWithOptions !== "function") {
     console.error("hostile-ts: the module has no parseWithOptions");
     process.exit(65);
   }
   const start = process.hrtime.bigint();
+  if (cancelAfter > 0n) cancelAt = start + cancelAfter;
   result = mod.parseWithOptions(input, options);
-  ns = Number(process.hrtime.bigint() - start);
+  returned = process.hrtime.bigint();
+  ns = Number(returned - start);
 } else {
   if (typeof mod.createDocument !== "function") {
     console.error("hostile-ts: the module has no createDocument");
@@ -77,8 +90,13 @@ if (args["edit-start"] === undefined) {
   }
   const s = Number(args["edit-start"]), e = Number(args["edit-end"]);
   const start = process.hrtime.bigint();
+  if (cancelAfter > 0n) cancelAt = start + cancelAfter;
   const editError = document.edit(s, e, args["edit-text"] ?? "");
-  result = editError ? {error: editError} : document.parse({computeReport: report});
-  ns = Number(process.hrtime.bigint() - start);
+  result = editError ? {error: editError} : document.parse({computeReport: report, signal: options.signal});
+  returned = process.hrtime.bigint();
+  ns = Number(returned - start);
 }
-console.log(JSON.stringify({ns, ...end(result.error), units: report.units}));
+const line = {ns, ...end(result.error), units: report.units};
+// A cancel that comes after the parse returned is no cancellation of it.
+if (cancelAt !== null && cancelAt <= returned) line.cancelNs = Number(returned - cancelAt);
+console.log(JSON.stringify(line));

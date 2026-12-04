@@ -24,13 +24,16 @@ import (
 type Result struct {
 	// Ns is the wall time of the parse call alone, in nanoseconds.
 	Ns int64 `json:"ns"`
-	// End is ok (a result), syntax-error (an ordinary error of the input) or limit (an error from the
-	// entrant's own limit).
+	// End is ok (a result), syntax-error (an ordinary error of the input), limit (an error from the
+	// entrant's own limit) or canceled (the parse returned because its context was canceled).
 	End string `json:"end"`
 	// Units are the compute units of a SyntaxIR parse; absent elsewhere.
 	Units *uint64 `json:"units,omitempty"`
 	// Message is the first line of the error.
 	Message string `json:"message,omitempty"`
+	// CancelNs is, for a cancellation run, the time from the cancel of the parse's context to the
+	// return of the parse; absent when the parse returned before the cancel.
+	CancelNs *int64 `json:"cancelNs,omitempty"`
 }
 
 // Ends of a run that returned.
@@ -38,6 +41,7 @@ const (
 	EndOK          = "ok"
 	EndSyntaxError = "syntax-error"
 	EndLimit       = "limit"
+	EndCanceled    = "canceled"
 )
 
 // parseFunc parses an input once and reports its end. setup has run before; only the call is
@@ -52,6 +56,9 @@ type config struct {
 	// applies the edit and parses again, timing the edit and the second parse; an entrant without
 	// Documents parses the edited input.
 	edit *edit
+	// cancelAfter, when above 0, makes the run a cancellation run: the parse's context is
+	// canceled that long after the parse starts.
+	cancelAfter time.Duration
 }
 
 // edit replaces [start, end) of the input, in code points, with text.
@@ -84,6 +91,7 @@ func main() {
 	editStart := flag.Int("edit-start", -1, "the start of the edit, in code points (-1: no edit)")
 	editEnd := flag.Int("edit-end", -1, "the end of the edit, in code points")
 	editText := flag.String("edit-text", "", "the text of the edit")
+	cancelAfter := flag.Int64("cancel-after-ns", 0, "cancel the parse's context this many nanoseconds after it starts (0: no cancel)")
 	flag.Parse()
 	if *list {
 		for _, k := range sortedKeys(entrants) {
@@ -101,7 +109,7 @@ func main() {
 		fmt.Fprintln(os.Stderr, "hostilerun:", err)
 		os.Exit(64)
 	}
-	cfg := config{missing: *missing}
+	cfg := config{missing: *missing, cancelAfter: time.Duration(*cancelAfter)}
 	if *editStart >= 0 {
 		if *editEnd < *editStart || *editEnd > len(in) {
 			fmt.Fprintf(os.Stderr, "hostilerun: edit [%d, %d) outside the input of %d bytes\n", *editStart, *editEnd, len(in))

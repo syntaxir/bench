@@ -24,6 +24,7 @@ silent) exit 0 ;;
 signal) kill -SEGV $$ ;;
 hang) exec sleep 30 ;;
 args) echo "{\"ns\":1,\"end\":\"ok\",\"message\":\"$*\"}" ;;
+cancel) echo '{"ns":120000000,"end":"canceled","message":"context canceled","cancelNs":2500}' ;;
 setup) echo 'hostilerun: no such grammar' >&2; exit 65 ;;
 esac
 `
@@ -102,20 +103,55 @@ func TestRunnerCommand(t *testing.T) {
 	rn := Runner{Bin: "/w/hostilerun.bin", Node: "node", TSScript: "/h/scripts/hostile-ts.mjs", TSDir: "/w/ts"}
 	c := Case{ID: "c", Grammar: "json-recover", Missing: 3, Edit: middle('1', "2")}
 	in := []byte("[1,1,1]")
-	ts := rn.command(c, Entrant{ID: "syntaxir/ts/generated", TS: true}, "/g/json-recover.sxir", "in", in)
+	ts := rn.command(c, Entrant{ID: "syntaxir/ts/generated", TS: true}, "/g/json-recover.sxir", "in", in, 0)
 	want := "node --experimental-strip-types /h/scripts/hostile-ts.mjs --module /w/ts/jsonrecoverdoc/parser.ts --input in --missing 3 --edit-start 3 --edit-end 4 --edit-text 2"
 	if got := strings.Join(ts.Args, " "); got != want {
 		t.Errorf("TypeScript run:\n%s\nwant\n%s", got, want)
 	}
 	c.Edit = nil
-	goRun := rn.command(c, Entrant{ID: "syntaxir/go/closure"}, "/g/json-recover.sxir", "in", in)
+	goRun := rn.command(c, Entrant{ID: "syntaxir/go/closure"}, "/g/json-recover.sxir", "in", in, 0)
 	want = "/w/hostilerun.bin -entrant syntaxir/go/closure -grammar /g/json-recover.sxir -input in -missing 3"
 	if got := strings.Join(goRun.Args, " "); got != want {
 		t.Errorf("Go run:\n%s\nwant\n%s", got, want)
 	}
-	ts = rn.command(c, Entrant{ID: "syntaxir/ts/generated", TS: true}, "/g/json-recover.sxir", "in", in)
+	ts = rn.command(c, Entrant{ID: "syntaxir/ts/generated", TS: true}, "/g/json-recover.sxir", "in", in, 0)
 	if !strings.Contains(strings.Join(ts.Args, " "), "/w/ts/jsonrecover/parser.ts") {
 		t.Errorf("a parse case runs the parser without Documents: %v", ts.Args)
+	}
+}
+
+func TestRunCancel(t *testing.T) {
+	bin := fakeRunner(t)
+	c := Case{ID: "c", Valid: true}
+	r, err := RunCancel(Runner{Bin: bin}, DefaultCaps, c, Entrant{ID: "cancel"}, "g", "in", []byte("x"), 100*time.Millisecond)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.Outcome != ControlledStop || r.End != "canceled" || r.CancelNs == nil || *r.CancelNs != 2500 || r.CancelAfterNs != 100e6 {
+		t.Errorf("cancellation run: %+v", r)
+	}
+	r, err = RunCancel(Runner{Bin: bin}, DefaultCaps, c, Entrant{ID: "args"}, "g", "in", []byte("x"), 100*time.Millisecond)
+	if err != nil || !strings.HasSuffix(r.Message, "-cancel-after-ns 100000000") {
+		t.Errorf("arguments %q, %v", r.Message, err)
+	}
+	if _, err := RunCancel(Runner{Bin: bin}, DefaultCaps, c, Entrant{ID: "std", NoContext: true}, "g", "in", []byte("x"), time.Millisecond); err == nil {
+		t.Error("a cancellation run of a parser without a context")
+	}
+}
+
+func TestDefaultCancellation(t *testing.T) {
+	c, ok := CaseByID(DefaultCancellation.Case)
+	if !ok || !c.Valid || c.Edit != nil || DefaultCancellation.Runs < 6 || DefaultCancellation.InputBytes > DefaultCaps.InputBytes {
+		t.Errorf("cancellation %+v on case %+v", DefaultCancellation, c)
+	}
+	var cancelable int
+	for _, e := range Entrants {
+		if !e.NoContext && e.Runs(c) {
+			cancelable++
+		}
+	}
+	if cancelable != 5 {
+		t.Errorf("%d entrants take a context on %s, want the five SyntaxIR backends with limits", cancelable, c.ID)
 	}
 }
 

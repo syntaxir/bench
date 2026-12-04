@@ -60,14 +60,20 @@ type Run struct {
 	Cap string `json:"cap,omitempty"`
 	// Message is the runner's error message, or how the process ended.
 	Message string `json:"message,omitempty"`
+	// CancelAfterNs is, for a cancellation run, when the runner canceled the parse's context after
+	// the parse started; CancelNs the time from that cancel to the parse's return, absent when the
+	// parse returned first.
+	CancelAfterNs int64  `json:"cancelAfterNs,omitempty"`
+	CancelNs      *int64 `json:"cancelNs,omitempty"`
 }
 
 // runnerResult is the line that hostilerun prints.
 type runnerResult struct {
-	Ns      int64   `json:"ns"`
-	End     string  `json:"end"`
-	Units   *uint64 `json:"units"`
-	Message string  `json:"message"`
+	Ns       int64   `json:"ns"`
+	End      string  `json:"end"`
+	Units    *uint64 `json:"units"`
+	Message  string  `json:"message"`
+	CancelNs *int64  `json:"cancelNs"`
 }
 
 // ErrSetup is returned by RunOnce when the runner could not prepare the parse: a fault of the
@@ -84,7 +90,7 @@ type Runner struct {
 }
 
 // command returns the command of one run of the entrant on the case's input in inputPath.
-func (rn Runner) command(c Case, e Entrant, grammarPath, inputPath string, input []byte) *exec.Cmd {
+func (rn Runner) command(c Case, e Entrant, grammarPath, inputPath string, input []byte, cancelAfter time.Duration) *exec.Cmd {
 	var args []string
 	if e.TS {
 		module := pkgName(c.Grammar)
@@ -107,6 +113,9 @@ func (rn Runner) command(c Case, e Entrant, grammarPath, inputPath string, input
 		ed := c.Edit(input)
 		args = append(args, dash+"edit-start", strconv.Itoa(ed.Start), dash+"edit-end", strconv.Itoa(ed.End), dash+"edit-text", ed.Text)
 	}
+	if cancelAfter > 0 {
+		args = append(args, dash+"cancel-after-ns", strconv.FormatInt(cancelAfter.Nanoseconds(), 10))
+	}
 	if e.TS {
 		return exec.Command(rn.Node, args...)
 	}
@@ -117,8 +126,23 @@ func (rn Runner) command(c Case, e Entrant, grammarPath, inputPath string, input
 // holds, and classifies the outcome. It kills the process when it passes a cap: the wall cap, or
 // the memory cap, which it watches by polling the resident size of the process.
 func RunOnce(rn Runner, caps Caps, c Case, e Entrant, grammarPath, inputPath string, input []byte) (Run, error) {
+	return runOnce(rn, caps, c, e, grammarPath, inputPath, input, 0)
+}
+
+// RunCancel is RunOnce for a cancellation run: the runner cancels the parse's context cancelAfter
+// after the parse starts, and the run records the time from the cancel to the parse's return.
+func RunCancel(rn Runner, caps Caps, c Case, e Entrant, grammarPath, inputPath string, input []byte, cancelAfter time.Duration) (Run, error) {
+	if e.NoContext {
+		return Run{}, fmt.Errorf("%s takes no context", e.ID)
+	}
+	r, err := runOnce(rn, caps, c, e, grammarPath, inputPath, input, cancelAfter)
+	r.CancelAfterNs = cancelAfter.Nanoseconds()
+	return r, err
+}
+
+func runOnce(rn Runner, caps Caps, c Case, e Entrant, grammarPath, inputPath string, input []byte, cancelAfter time.Duration) (Run, error) {
 	r := Run{Case: c.ID, Entrant: e.ID, InputBytes: len(input)}
-	cmd := rn.command(c, e, grammarPath, inputPath, input)
+	cmd := rn.command(c, e, grammarPath, inputPath, input, cancelAfter)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	start := time.Now()
@@ -151,9 +175,9 @@ func RunOnce(rn Runner, caps Caps, c Case, e Entrant, grammarPath, inputPath str
 		r.Message = crashMessage(cmd, stderr.Bytes())
 		return r, nil
 	}
-	r.End, r.ParseNs, r.Units, r.Message = res.End, res.Ns, res.Units, res.Message
+	r.End, r.ParseNs, r.Units, r.Message, r.CancelNs = res.End, res.Ns, res.Units, res.Message, res.CancelNs
 	switch res.End {
-	case "limit":
+	case "limit", "canceled":
 		r.Outcome = ControlledStop
 	case "ok", "syntax-error":
 		r.Outcome = Completes
