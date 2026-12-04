@@ -404,6 +404,9 @@ func capture(harness, dir string, o options) error {
 			if err := prov.recordInputs(m, names, rels); err != nil {
 				return err
 			}
+			if m.DocumentLines > 0 {
+				prov.extra = append(prov.extra, fmt.Sprintf("document-lines: %d", m.DocumentLines))
+			}
 		}
 		body, hashes, err := runGoSuites(cfg, part, suites, prov)
 		if err != nil {

@@ -28,6 +28,7 @@ func manifest(t *testing.T, text string) string {
 
 const valid = `{
   "version": 1,
+  "documentLines": 100000,
   "go": [{"name": "A", "grammar": "g/a.sxir", "input": "ts/a.txt"}, {"name": "R", "grammar": "g/a.sxir", "input": "matrix/x/b.txt", "partial": true}],
   "ts": [{"name": "A", "grammar": "g/a.sxir", "input": "ts/a.txt"}],
   "matrix": [
@@ -49,6 +50,9 @@ func TestLoad(t *testing.T) {
 	}
 	if len(m.TS) != 1 || m.TS[0].Name != "A" || m.Path(m.TS[0].Input) != filepath.Join(dir, "ts", "a.txt") {
 		t.Errorf("TS = %+v", m.TS)
+	}
+	if m.DocumentLines != 100000 {
+		t.Errorf("document lines %d", m.DocumentLines)
 	}
 	if len(m.Go) != 2 || m.Go[0].Partial || !m.Go[1].Partial || m.Path(m.Go[1].Input) != filepath.Join(dir, "matrix", "x", "b.txt") {
 		t.Errorf("Go = %+v", m.Go)

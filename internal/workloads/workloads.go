@@ -30,6 +30,9 @@ type Manifest struct {
 	// Go are the workloads of the checkout's Go benchmarks (BenchmarkParse and the benchmarks that
 	// share its table), by the names of their rows. A checkout that predates them exports none.
 	Go []Go `json:"go"`
+	// DocumentLines is the size in lines of the documents of the checkout's Document edit
+	// benchmark; 0 from a checkout that predates it.
+	DocumentLines int `json:"documentLines"`
 	// TS are the workloads measured on the generated TypeScript parsers.
 	TS []TS `json:"ts"`
 	// Matrix are the rows of the language-grammar matrix.

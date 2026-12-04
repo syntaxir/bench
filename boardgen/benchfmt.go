@@ -15,6 +15,9 @@ import (
 // Series are the values of one benchmark row in one arm, one per round, in the order of the file.
 type Series struct {
 	Ns, Bytes, Allocs []float64
+	// P50Ns and P99Ns are the median and the 99th percentile of the operations of a row that
+	// reports its distribution (p50-ns/op, p99-ns/op).
+	P50Ns, P99Ns []float64
 }
 
 var procs = regexp.MustCompile(`-[0-9]+$`)
@@ -57,6 +60,10 @@ func ReadBenchfmt(data []byte) map[string]map[string]*Series {
 				s.Bytes = append(s.Bytes, v)
 			case "allocs/op":
 				s.Allocs = append(s.Allocs, v)
+			case "p50-ns/op":
+				s.P50Ns = append(s.P50Ns, v)
+			case "p99-ns/op":
+				s.P99Ns = append(s.P99Ns, v)
 			}
 		}
 	}
