@@ -72,6 +72,11 @@ type Run struct {
 	// then the mean of the Iterations repeats.
 	WarmNs     int64 `json:"warmNs,omitempty"`
 	Iterations int   `json:"iterations,omitempty"`
+	// FirstNs, P50Ns and P99Ns are, for a warm run, the time of its first parse, cold, and the median
+	// and the 99th percentile of the repeats.
+	FirstNs int64 `json:"firstNs,omitempty"`
+	P50Ns   int64 `json:"p50Ns,omitempty"`
+	P99Ns   int64 `json:"p99Ns,omitempty"`
 }
 
 // runnerResult is the line that parserun prints.
@@ -82,6 +87,9 @@ type runnerResult struct {
 	Message    string  `json:"message"`
 	CancelNs   *int64  `json:"cancelNs"`
 	Iterations int     `json:"iterations"`
+	FirstNs    int64   `json:"firstNs"`
+	P50Ns      int64   `json:"p50Ns"`
+	P99Ns      int64   `json:"p99Ns"`
 }
 
 // mode is how a run parses besides its case: once, canceled after cancelAfter, or warm, repeated
@@ -201,6 +209,7 @@ func runOnce(rn Runner, caps Caps, c Case, e Entrant, grammarPath, inputPath str
 		return r, nil
 	}
 	r.End, r.ParseNs, r.Units, r.Message, r.CancelNs, r.Iterations = res.End, res.Ns, res.Units, res.Message, res.CancelNs, res.Iterations
+	r.FirstNs, r.P50Ns, r.P99Ns = res.FirstNs, res.P50Ns, res.P99Ns
 	switch res.End {
 	case "limit", "canceled":
 		r.Outcome = ControlledStop

@@ -16,7 +16,7 @@ func fakeRunner(t *testing.T) string {
 	script := `#!/bin/sh
 case "$2" in
 ok) echo '{"ns":1500,"end":"ok","units":42}' ;;
-warm) echo "{\"ns\":800,\"end\":\"ok\",\"iterations\":1234,\"message\":\"$*\"}" ;;
+warm) echo "{\"ns\":800,\"end\":\"ok\",\"iterations\":1234,\"firstNs\":5000,\"p50Ns\":790,\"p99Ns\":1500,\"message\":\"$*\"}" ;;
 jitter) echo "{\"ns\":$(( $$ % 997 + 1000 )),\"end\":\"ok\"}" ;;
 syntax) echo '{"ns":900,"end":"syntax-error","message":"unexpected token"}' ;;
 limit) echo '{"ns":700,"end":"limit","message":"limit exceeded: Depth"}' ;;
@@ -136,7 +136,7 @@ func TestRunWarm(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if r.Outcome != Completes || r.ParseNs != 800 || r.Iterations != 1234 || r.WarmNs != 300e6 {
+	if r.Outcome != Completes || r.ParseNs != 800 || r.Iterations != 1234 || r.WarmNs != 300e6 || r.FirstNs != 5000 || r.P50Ns != 790 || r.P99Ns != 1500 {
 		t.Errorf("warm run %+v", r)
 	}
 	if !strings.Contains(r.Message, "-warm-ns 300000000") {

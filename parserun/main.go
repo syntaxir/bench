@@ -18,6 +18,7 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"slices"
 	"time"
 )
 
@@ -35,6 +36,11 @@ type Result struct {
 	// Iterations is, for a warm run, the number of repeated parses that Ns is the mean of; absent
 	// for a single parse.
 	Iterations int `json:"iterations,omitempty"`
+	// FirstNs, P50Ns and P99Ns are, for a warm run, the time of the first parse, cold, and the
+	// median and the 99th percentile of the repeats (nearest rank); absent for a single parse.
+	FirstNs int64 `json:"firstNs,omitempty"`
+	P50Ns   int64 `json:"p50Ns,omitempty"`
+	P99Ns   int64 `json:"p99Ns,omitempty"`
 	// CancelNs is, for a cancellation run, the time from the cancel of the parse's context to the
 	// return of the parse; absent when the parse returned before the cancel.
 	CancelNs *int64 `json:"cancelNs,omitempty"`
@@ -141,11 +147,14 @@ func main() {
 
 // repeat parses the input again until the repeats have taken at least d of wall time, and returns
 // first with Ns the mean of the repeats' own times, which leave out any setup of a parse (an edit's
-// Document), and Iterations their number. The first parse, cold, is not among them. A repeat that
-// ends otherwise than the first is a fault of the entrant, which ends the run as a crash.
+// Document), Iterations their number, P50Ns and P99Ns their median and 99th percentile (of the first
+// 1<<20), and FirstNs the time of the first parse, cold, which is not among them. A repeat that ends
+// otherwise than the first is a fault of the entrant, which ends the run as a crash.
 func repeat(parse parseFunc, in []byte, first Result, d time.Duration) Result {
 	var sum int64
 	n := 0
+	// One time per repeat, in a slice that does not grow inside the loop.
+	times := make([]int64, 0, 1<<20)
 	start := time.Now()
 	for n == 0 || time.Since(start) < d {
 		r := parse(in)
@@ -155,9 +164,21 @@ func repeat(parse parseFunc, in []byte, first Result, d time.Duration) Result {
 		}
 		sum += r.Ns
 		n++
+		if len(times) < cap(times) {
+			times = append(times, r.Ns)
+		}
 	}
+	slices.Sort(times)
+	first.FirstNs = first.Ns
 	first.Ns, first.Iterations = sum/int64(n), n
+	first.P50Ns, first.P99Ns = percentile(times, 50), percentile(times, 99)
 	return first
+}
+
+// percentile returns the p-th percentile of sorted values by the nearest rank.
+func percentile(sorted []int64, p int) int64 {
+	i := (len(sorted)*p+99)/100 - 1
+	return sorted[max(i, 0)]
 }
 
 // timed runs f and returns its wall time.

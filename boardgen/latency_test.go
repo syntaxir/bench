@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/syntaxir/bench/board"
+	"github.com/syntaxir/bench/freshproc"
 )
 
 // TestEditLatencies reads the percentiles of the Document edit rows into the latency section.
@@ -36,5 +37,41 @@ func TestEditLatencies(t *testing.T) {
 	rows["BenchmarkDocumentEdit/JSON/same-length/closure"] = rows["BenchmarkDocumentEdit/CSV/same-length/generated-typed"]
 	if _, err := EditLatencies(rows, 100000); err == nil {
 		t.Error("an unknown grammar was placed")
+	}
+}
+
+// TestWarmLatencies takes the short and first-parse rows from the smallest timed rung.
+func TestWarmLatencies(t *testing.T) {
+	c := freshproc.Case{ID: "json-records", Grammar: "json", Valid: true}
+	e, _ := freshproc.EntrantByID("syntaxir/go/closure")
+	var sweep, timed []freshproc.Run
+	for _, rung := range []int{1024, 2048} {
+		sweep = append(sweep, freshproc.Run{Case: c.ID, Entrant: e.ID, InputBytes: rung, Outcome: freshproc.Completes, ParseNs: 10})
+		for round := 1; round <= 6; round++ {
+			for _, arm := range []string{"head", "control"} {
+				x := int64(rung + round)
+				timed = append(timed, freshproc.Run{Case: c.ID, Entrant: e.ID, InputBytes: rung, Arm: arm, Round: round, Outcome: freshproc.Completes,
+					ParseNs: x, FirstNs: 50 * x, P50Ns: x, P99Ns: 3 * x})
+			}
+		}
+	}
+	ls, err := WarmLatencies(Ladder{Cases: []freshproc.Case{c}, Entrants: []freshproc.Entrant{e}, Sweep: sweep, Timed: timed,
+		Size: func(_ freshproc.Case, rung int) int64 { return int64(rung - 1) }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(ls) != 2 || ls[0].Kind != "short" || ls[1].Kind != "first-parse" || ls[0].InputBytes != 1023 {
+		t.Fatalf("rows: %+v", ls)
+	}
+	if v := *ls[0].P99Ns.Value; v < 3*1025 || v > 3*1030 {
+		t.Errorf("short p99 %v", v)
+	}
+	if v := *ls[1].MedianNs.Value; v < 50*1025 || v > 50*1030 || ls[1].P99Ns.Marker != board.MarkerNotMeasured {
+		t.Errorf("first parse: %+v", ls[1])
+	}
+	timed[0].FirstNs = 0
+	if _, err := WarmLatencies(Ladder{Cases: []freshproc.Case{c}, Entrants: []freshproc.Entrant{e}, Sweep: sweep, Timed: timed,
+		Size: func(_ freshproc.Case, rung int) int64 { return int64(rung) }}); err == nil {
+		t.Error("a cold timed run was accepted")
 	}
 }

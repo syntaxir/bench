@@ -59,3 +59,46 @@ func EditLatencies(rows map[string]map[string]*Series, documentLines int) ([]boa
 	}
 	return out, nil
 }
+
+// WarmLatencies builds the short and first-parse rows of the latency section from the scaling
+// part's timed runs at the smallest rung of each case, the short input: per entrant, the first parse
+// of each fresh process (first-parse: the timed median over the processes, with no 99th percentile,
+// which so few processes cannot give) and the repeats after it (short: the timed medians of the
+// repeats' median and 99th percentile), head against control.
+func WarmLatencies(l Ladder) ([]board.Latency, error) {
+	_, timed, err := indexRuns(l)
+	if err != nil {
+		return nil, err
+	}
+	var out []board.Latency
+	for _, c := range l.Cases {
+		for _, e := range l.Entrants {
+			smallest := 0
+			for k := range timed {
+				if k.cas == c.ID && k.entrant == e.ID && (smallest == 0 || k.rung < smallest) {
+					smallest = k.rung
+				}
+			}
+			if smallest == 0 {
+				continue
+			}
+			arms := timed[ladderKey{c.ID, e.ID, smallest}]
+			var hf, cf, h50, c50, h99, c99 []float64
+			for _, r := range arms["head"] {
+				if r.FirstNs == 0 {
+					return nil, fmt.Errorf("%s %s %d: a timed run that is not warm", c.ID, e.ID, smallest)
+				}
+				hf, h50, h99 = append(hf, float64(r.FirstNs)), append(h50, float64(r.P50Ns)), append(h99, float64(r.P99Ns))
+			}
+			for _, r := range arms["control"] {
+				cf, c50, c99 = append(cf, float64(r.FirstNs)), append(c50, float64(r.P50Ns)), append(c99, float64(r.P99Ns))
+			}
+			n := l.Size(c, smallest)
+			out = append(out,
+				board.Latency{Kind: "short", Grammar: c.Grammar, InputBytes: n, Entrant: e.ID, MedianNs: Timed(h50, c50), P99Ns: Timed(h99, c99)},
+				board.Latency{Kind: "first-parse", Grammar: c.Grammar, InputBytes: n, Entrant: e.ID, MedianNs: Timed(hf, cf),
+					P99Ns: board.Value{Marker: board.MarkerNotMeasured}})
+		}
+	}
+	return out, nil
+}

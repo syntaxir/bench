@@ -10,7 +10,8 @@
 // the parse starts; the parse polls it, and the line carries cancelNs, the time from then to the
 // parse's return. With an edit, --module is a parser generated with -document: the script opens a Document on the
 // input, parses it, and times the edit and the reparse. With --warm-ns, the run then repeats its
-// timed part for W nanoseconds and reports the mean of the repeats, with their number as iterations. A thrown exception (a stack overflow, a heap
+// timed part for W nanoseconds and reports the mean of the repeats, with their number as iterations,
+// the first parse's time as firstNs and the repeats' median and 99th percentile as p50Ns and p99Ns. A thrown exception (a stack overflow, a heap
 // limit) is not caught: the process then ends abnormally, and the harness records a crash.
 import {readFileSync} from "node:fs";
 import {resolve} from "node:path";
@@ -105,11 +106,13 @@ let {ns, result, returned} = once();
 // The units of the first parse: the repeats of a warm run, the same parse, do not change them.
 const units = report.units;
 let iterations;
+let warmStats;
 // With --warm-ns, the parse is repeated, warm, until the repeats have taken that long, and ns is the
 // mean of the repeats' own times; the first parse, cold, is not among them.
 const firstEnd = end(result.error).end;
 if (warm > 0n && (firstEnd === "ok" || firstEnd === "syntax-error")) {
   let sum = 0, n = 0;
+  const times = [];
   const start = process.hrtime.bigint();
   while (n === 0 || process.hrtime.bigint() - start < warm) {
     const r = once();
@@ -119,12 +122,17 @@ if (warm > 0n && (firstEnd === "ok" || firstEnd === "syntax-error")) {
     }
     sum += r.ns;
     n++;
+    if (times.length < 1 << 20) times.push(r.ns);
   }
+  times.sort((a, b) => a - b);
+  // The nearest rank, as the Go runner takes it.
+  const percentile = (p) => times[Math.max(Math.ceil(times.length * p / 100) - 1, 0)];
+  warmStats = {firstNs: ns, p50Ns: percentile(50), p99Ns: percentile(99)};
   ns = Math.round(sum / n);
   iterations = n;
 }
 const line = {ns, ...end(result.error), units};
-if (iterations !== undefined) line.iterations = iterations;
+if (iterations !== undefined) Object.assign(line, {iterations}, warmStats);
 // A cancel that comes after the parse returned is no cancellation of it.
 if (cancelAt !== null && cancelAt <= returned) line.cancelNs = Number(returned - cancelAt);
 console.log(JSON.stringify(line));
