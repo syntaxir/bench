@@ -297,7 +297,7 @@ func TestProvenanceHeader(t *testing.T) {
 	p.binaries[armHead] = "bench=00"
 	h := string(p.header())
 	for _, k := range []string{"date", "commit", "go", "cores", "load", "load-after", "os", "gomaxprocs", "gogc",
-		"gomemlimit", "goexperiment", "power", "thermal", "benchtime", "rounds", "arms", "binary-head", "source", "harness", "lock", "commit-sha", "harness-sha"} {
+		"gomemlimit", "goexperiment", "power", "thermal", "benchtime", "rounds", "arms", "binary-head", "source", "harness", "lock", "commit-sha", "harness-sha", "memory", "started"} {
 		if !strings.Contains(h, "# "+k+": ") {
 			t.Errorf("header lacks %s:\n%s", k, h)
 		}
@@ -329,6 +329,10 @@ func TestProvenanceHeader(t *testing.T) {
 	p.loadStart, p.loadEnd = "1.00 2.00 3.00", "1.00 2.00 3.00"
 	if h := string(p.header()); !strings.Contains(h, "# load-after: 1.00 2.00 3.00 (unchanged: ") {
 		t.Errorf("an unchanged load is not marked:\n%s", h)
+	}
+	p.measured()
+	if h := string(p.header()); !strings.Contains(h, "# ended: ") {
+		t.Errorf("a measured part has no end:\n%s", h)
 	}
 	p.loadEnd = "4.00 2.50 3.10"
 	if h := string(p.header()); !strings.Contains(h, "# load-after: 4.00 2.50 3.10\n") || !strings.Contains(h, "# load: 1.00 2.00 3.00\n") {

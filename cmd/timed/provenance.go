@@ -42,12 +42,16 @@ type provenance struct {
 	powerStart powerReading // the power when the part began
 	powerEnd   *powerReading
 	powerCheck string // the verdict of the guard over the part, set by measured
+
+	// started and ended bound the part's measurement: from before its first sample to after its
+	// last (ended is set by measured).
+	started, ended time.Time
 }
 
 // newProvenance records what is known before a capture runs.
 func newProvenance(commit, lock string, rounds int, benchtime string, arms []string, baseRev string) *provenance {
 	return &provenance{commit: commit, rounds: rounds, benchtime: benchtime, arms: arms, baseRev: baseRev,
-		lock: lock, loadStart: loadAverage(), binaries: map[string]string{}, powerStart: readPower()}
+		lock: lock, loadStart: loadAverage(), binaries: map[string]string{}, powerStart: readPower(), started: time.Now()}
 }
 
 // recordInputs adds a header line per input of the manifest, by name and path: its size and
@@ -67,6 +71,7 @@ func (p *provenance) recordInputs(m *workloads.Manifest, names, rels []string) e
 // analysis and saving, as those after the run, and the power guard's verdict over the part.
 func (p *provenance) measured() {
 	p.loadEnd = loadAverage()
+	p.ended = time.Now()
 	end := readPower()
 	p.powerEnd = &end
 	if p.guard != nil {
@@ -101,6 +106,11 @@ func (p *provenance) header() []byte {
 	line("harness-sha", p.harnessSHA)
 	line("go", strings.TrimSpace(string(goVersion)))
 	line("cores", strconv.Itoa(runtime.NumCPU()))
+	line("memory", cmdLine("sysctl", "-n", "hw.memsize"))
+	line("started", p.started.Format(time.RFC3339))
+	if !p.ended.IsZero() {
+		line("ended", p.ended.Format(time.RFC3339))
+	}
 	end := p.loadEnd
 	if end == "" {
 		end = loadAverage()
