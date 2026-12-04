@@ -48,7 +48,7 @@ var sha1Hex = regexp.MustCompile(`^[0-9a-f]{40}$`)
 
 var (
 	outputClasses  = []OutputClass{ClassMatching, ClassSyntaxTree, ClassTypedValues}
-	coverageStates = []CoverageState{CoverageEquivalent, CoverageUnchecked, CoverageNotYetMeasured, CoverageNotWritten, CoverageNoEquivalent}
+	coverageStates = []CoverageState{CoverageEquivalent, CoverageUnchecked, CoverageReference, CoverageNotYetMeasured, CoverageNotWritten, CoverageNoEquivalent}
 	markers        = []Marker{MarkerNotYetMeasured, MarkerNotMeasured, MarkerNoEquivalent, MarkerNotWritten, MarkerNotReproducible, MarkerNotHonoured, MarkerGeneratesNothing}
 	unrankedWhy    = []Unranked{UnrankedVariant, UnrankedReference, UnrankedNoisy, UnrankedUnchecked, UnrankedMarked}
 	measures       = []Measure{MeasureTime, MeasureThroughput, MeasurePeakMemory, MeasureAllocBytes, MeasureUnits}

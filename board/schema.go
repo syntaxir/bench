@@ -183,7 +183,10 @@ const (
 	CoverageEquivalent CoverageState = "equivalent"
 	// CoverageUnchecked is a grammar measured by the existing harness whose equivalence has not
 	// passed the checks of record 089's Decision 6 yet: the existing wedge grammars.
-	CoverageUnchecked      CoverageState = "equivalence-not-checked"
+	CoverageUnchecked CoverageState = "equivalence-not-checked"
+	// CoverageReference is a tool that parses a related language or gives another output, such as
+	// the standard library's go/parser on arithmetic (Go expressions); its rows are reference rows.
+	CoverageReference      CoverageState = "reference"
 	CoverageNotYetMeasured CoverageState = "not-yet-measured"
 	CoverageNotWritten     CoverageState = "grammar-not-written"
 	CoverageNoEquivalent   CoverageState = "no-equivalent-grammar"
