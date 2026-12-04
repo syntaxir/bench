@@ -135,7 +135,11 @@ func Main(corpus Corpus, args []string) error {
 	}}
 	switch *part {
 	case "cancel":
-		err = s.Cancel(*corpus.Cancellation, es)
+		control, cerr := Control(rn, dir)
+		if cerr != nil {
+			return cerr
+		}
+		err = s.Cancel(control, *corpus.Cancellation, es)
 	case "timed":
 		control, cerr := Control(rn, dir)
 		if cerr != nil {

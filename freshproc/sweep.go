@@ -73,13 +73,15 @@ type Cancellation struct {
 	Case       Case
 	InputBytes int
 	After      time.Duration
-	// Runs is the number of runs per entrant.
+	// Runs is the number of rounds: runs per entrant in each arm.
 	Runs int
 }
 
-// Cancel runs the cancellation runs of every entrant that takes a context; the others have no
-// cancellation runs, and the board marks them not honoured.
-func (s Sweep) Cancel(cc Cancellation, entrants []Entrant) error {
+// Cancel runs the cancellation runs of every entrant that takes a context, in Runs rounds of the
+// timed method: each round runs every entrant once in the head arm and once in the control arm,
+// a byte-identical copy of the runners, the entrants and the arms in an order that rotates every
+// round. The others have no cancellation runs, and the board marks them not honoured.
+func (s Sweep) Cancel(control Runner, cc Cancellation, entrants []Entrant) error {
 	c := cc.Case
 	if _, ok := Grammars[c.Grammar]; !ok {
 		return fmt.Errorf("%s: unknown grammar %q", c.ID, c.Grammar)
@@ -98,12 +100,20 @@ func (s Sweep) Cancel(cc Cancellation, entrants []Entrant) error {
 			if e.NoContext || !e.Runs(c) {
 				continue
 			}
-			r, err := RunCancel(s.Runner, s.Caps, c, e, grammarPath, path, in, cc.After)
-			if err != nil {
-				return err
-			}
-			if err := s.Emit(r); err != nil {
-				return err
+			arms := []struct {
+				name string
+				rn   Runner
+			}{{ArmHead, s.Runner}, {ArmControl, control}}
+			for a := range arms {
+				arm := arms[(i+k+a)%2]
+				r, err := RunCancel(arm.rn, s.Caps, c, e, grammarPath, path, in, cc.After)
+				if err != nil {
+					return err
+				}
+				r.Arm, r.Round = arm.name, i+1
+				if err := s.Emit(r); err != nil {
+					return err
+				}
 			}
 		}
 	}

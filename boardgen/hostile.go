@@ -286,3 +286,58 @@ func Stops(cells []board.Cell, caseID string, inputBytes int64) []board.Stop {
 	}
 	return out
 }
+
+// Cancellations returns the cancellation latency of every entrant, in the order given, from the
+// cancellation runs of cc: the timed median of the head arm's latencies against the control's. The
+// marker is no-equivalent-grammar for an entrant that does not parse the case's grammar,
+// not-honoured for one that takes no context or whose parse did not return before a cap after the
+// cancel, and not-yet-measured for one without runs. A parse that returned before its cancel fails:
+// the case is too short to measure a cancellation.
+func Cancellations(runs []freshproc.Run, cc freshproc.Cancellation, entrants []freshproc.Entrant) ([]board.Cancellation, error) {
+	byEntrant := map[string][]freshproc.Run{}
+	for _, r := range runs {
+		if r.CancelAfterNs == 0 || r.Case != cc.Case.ID {
+			return nil, fmt.Errorf("%s %s: not a cancellation run of %s", r.Case, r.Entrant, cc.Case.ID)
+		}
+		byEntrant[r.Entrant] = append(byEntrant[r.Entrant], r)
+	}
+	var out []board.Cancellation
+	for _, e := range entrants {
+		c := board.Cancellation{Entrant: e.ID, Case: cc.Case.ID}
+		rs := byEntrant[e.ID]
+		var head, control []float64
+		honoured := true
+		for _, r := range rs {
+			if r.CancelNs == nil {
+				if r.Outcome == freshproc.Completes || r.Outcome == freshproc.ControlledStop {
+					return nil, fmt.Errorf("%s on %s, %s arm, round %d: the parse returned before its cancel", e.ID, r.Case, r.Arm, r.Round)
+				}
+				honoured = false
+				continue
+			}
+			switch r.Arm {
+			case freshproc.ArmHead:
+				head = append(head, float64(*r.CancelNs))
+			case freshproc.ArmControl:
+				control = append(control, float64(*r.CancelNs))
+			default:
+				return nil, fmt.Errorf("%s on %s: a cancellation run of arm %q", e.ID, r.Case, r.Arm)
+			}
+		}
+		switch {
+		case !e.Runs(cc.Case):
+			c.LatencyNs = board.Value{Marker: board.MarkerNoEquivalent}
+		case e.NoContext || !honoured:
+			c.LatencyNs = board.Value{Marker: board.MarkerNotHonoured}
+		case len(rs) == 0:
+			c.LatencyNs = board.Value{Marker: board.MarkerNotYetMeasured}
+		default:
+			c.LatencyNs = Timed(head, control)
+			if c.LatencyNs.Value == nil {
+				return nil, fmt.Errorf("%s on %s: %d head runs, too few for an interval", e.ID, cc.Case.ID, len(head))
+			}
+		}
+		out = append(out, c)
+	}
+	return out, nil
+}

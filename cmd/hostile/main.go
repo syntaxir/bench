@@ -1,8 +1,8 @@
 // Command hostile runs the hostile part of the performance board, in a fresh process per run under
 // the external caps, and writes one JSON line per run. -part sweep (the default) is the outcome
 // sweep: every case of the hostile corpus at every rung of its ladder, once per entrant. -part
-// cancel is the cancellation runs: one long parse, canceled a fixed time after it starts, several
-// times per entrant that takes a context. -part timed is the timed runs: every rung of a sweep's
+// cancel is the cancellation runs: one long parse, canceled a fixed time after it starts, in rounds
+// of a head and a control run per entrant that takes a context. -part timed is the timed runs: every rung of a sweep's
 // runs (-sweep) that completed within freshproc.TimedLimit, measured again, one parse per run, in
 // rounds of a head arm and a control arm, a byte-identical copy of the runners, until the board's
 // continuation rule (stats.BoardContinuation) ends the rounds of each rung.

@@ -176,7 +176,8 @@ func CaseByID(id string) (freshproc.Case, bool) {
 }
 
 // DefaultCancellation cancels a Go selector chain of 1 MB, which takes some hundreds of
-// milliseconds on every SyntaxIR backend, 100 ms after it starts, 20 times per entrant.
+// milliseconds on every SyntaxIR backend, 100 ms after it starts, in 20 rounds of a head and a
+// control run per entrant.
 var DefaultCancellation = freshproc.Cancellation{Case: mustCase("go-selector-chain"), InputBytes: 1 << 20, After: 100 * time.Millisecond, Runs: 20}
 
 func mustCase(id string) freshproc.Case {

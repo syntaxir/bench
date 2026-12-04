@@ -104,3 +104,48 @@ func TestHostileCells(t *testing.T) {
 		t.Errorf("stops below the stopping rung: %+v", got)
 	}
 }
+
+// TestCancellations checks the latency of an entrant that honours the cancel, and the markers.
+func TestCancellations(t *testing.T) {
+	cc := freshproc.Cancellation{Case: freshproc.Case{ID: "go-chain", Grammar: "golang"}, InputBytes: 1 << 20, Runs: 6}
+	ids := []string{"syntaxir/go/closure", "syntaxir/go/vm-recursive", "syntaxir/go/generated/limits-off", "go-stdlib/go-parser", "go-stdlib/encoding-json", "syntaxir/go/vm-iterative"}
+	var es []freshproc.Entrant
+	for _, id := range ids {
+		e, ok := freshproc.EntrantByID(id)
+		if !ok {
+			t.Fatal(id)
+		}
+		es = append(es, e)
+	}
+	var runs []freshproc.Run
+	for round := 1; round <= 6; round++ {
+		for _, arm := range []string{freshproc.ArmHead, freshproc.ArmControl} {
+			ns := int64(400000 + round)
+			runs = append(runs, freshproc.Run{Case: cc.Case.ID, Entrant: ids[0], Arm: arm, Round: round, Outcome: freshproc.Completes,
+				End: "canceled", CancelAfterNs: 1e8, CancelNs: &ns})
+			r := freshproc.Run{Case: cc.Case.ID, Entrant: ids[1], Arm: arm, Round: round, Outcome: freshproc.Completes, CancelAfterNs: 1e8, CancelNs: &ns}
+			if round == 3 {
+				r.Outcome, r.CancelNs = freshproc.Runaway, nil
+			}
+			runs = append(runs, r)
+		}
+	}
+	got, err := Cancellations(runs, cc, es)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []board.Marker{"", board.MarkerNotHonoured, board.MarkerNotHonoured, board.MarkerNotHonoured, board.MarkerNoEquivalent, board.MarkerNotYetMeasured}
+	for i, c := range got {
+		if c.LatencyNs.Marker != want[i] {
+			t.Errorf("%s: marker %q, want %q", c.Entrant, c.LatencyNs.Marker, want[i])
+		}
+	}
+	if v := got[0].LatencyNs; v.Kind != board.KindTimed || v.AA == nil || *v.Value < 400001 || *v.Value > 400006 {
+		t.Errorf("latency: %+v", v)
+	}
+	early := append([]freshproc.Run{}, runs...)
+	early[0].CancelNs = nil
+	if _, err := Cancellations(early, cc, es); err == nil {
+		t.Error("a parse that returned before its cancel was accepted")
+	}
+}
