@@ -24,7 +24,7 @@ var tsModes = []struct{ name, entry string }{
 
 // captureTS generates a TypeScript parser for every workload of head's manifest in every arm (head's
 // and base's with their own sxir, control's as a copy of head's), measures each entry point in the
-// rounds of c in fresh Node processes (scripts/ts-parse.mjs of this repository), the arms in rotated
+// rounds of c (or of its continuation rule) in fresh Node processes (scripts/ts-parse.mjs of this repository), the arms in rotated
 // order, and returns the results in benchfmt with the arm of each run. Every arm parses head's inputs.
 func captureTS(c *timedConfig, prov *provenance, node string) ([]byte, error) {
 	version, err := execOut(c.root, nil, node, "--version")
@@ -35,8 +35,10 @@ func captureTS(c *timedConfig, prov *provenance, node string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	prov.extra = append(prov.extra, "node: "+strings.TrimSpace(version), "v8: "+strings.TrimSpace(v8),
-		"count: "+fmt.Sprint(c.rounds))
+	prov.extra = append(prov.extra, "node: "+strings.TrimSpace(version), "v8: "+strings.TrimSpace(v8))
+	if c.rule == nil {
+		prov.extra = append(prov.extra, "count: "+fmt.Sprint(c.rounds))
+	}
 	m, err := c.manifest()
 	if err != nil {
 		return nil, err
@@ -103,10 +105,15 @@ func captureTS(c *timedConfig, prov *provenance, node string) ([]byte, error) {
 	var b bytes.Buffer
 	// Alternate the runs of the rounds so that drift of the machine affects every workload and arm alike.
 	script := filepath.Join(c.harness, "scripts", "ts-parse.mjs")
-	for round := 1; round <= c.rounds; round++ {
+	names := make([]string, len(units))
+	for i, u := range units {
+		names[i] = "TS/" + u.m.name + "/" + u.w.Name
+	}
+	rs := newRounds(c, "ts", names)
+	for round := 1; ; round++ {
 		for i, u := range units {
 			w, mode := u.w, u.m
-			{
+			if rs.runs(i) {
 				for _, arm := range rotated(c.arms(), round+i) {
 					if arm == armBase && notInBase[w.Name] {
 						continue
@@ -123,12 +130,17 @@ func captureTS(c *timedConfig, prov *provenance, node string) ([]byte, error) {
 						return nil, fmt.Errorf("%s %s in %s: unexpected output %q", mode.name, w.Name, arm, line)
 					}
 					line = "BenchmarkTS/" + strings.TrimPrefix(line, "BenchmarkTSParse/")
-					fmt.Fprintf(os.Stderr, "round %d/%d %s %s\n", round, c.rounds, arm, line)
+					fmt.Fprintf(os.Stderr, "round %d/%d %s %s\n", round, rs.max(), arm, line)
 					fmt.Fprintf(&b, "arm: %s\nround: %d\n%s\n", arm, round, line)
+					rs.record(i, arm, []string{line})
 				}
 			}
 		}
+		if !rs.endRound(round) {
+			break
+		}
 	}
+	rs.annotate(prov)
 	return b.Bytes(), nil
 }
 

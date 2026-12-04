@@ -46,10 +46,12 @@
 //	                     the document as it is
 //
 // -parts selects the parts (default all but settings, which -settings and -profiles narrow) and
-// keeps the files of the others. The timed parts (go,
-// gen, ts, matrix, wedge) run in interleaved, rotated rounds (-rounds, at least 20 for a landing
-// claim) with an A/A control arm, a byte-identical copy of the measured binaries, and with -base a
-// base arm built from that revision. A timed part whose geomean A/A ratio is more than 1.5% from 1
+// keeps the files of the others. The timed parts (go, gen, ts, matrix, wedge) run in interleaved,
+// rotated rounds with an A/A control arm, a byte-identical copy of the measured binaries, and with
+// -base a base arm built from that revision. The rounds are -rounds (at least 20 for a landing
+// claim), or with -continuation, for the board, the board's continuation rule: 6 to 20 rounds per
+// unit, more while a row's interval is wide, its A/A ratio off or its interval overlaps a ranked
+// neighbour's (board.PlaceRow), with the rule and the rounds each unit took in the header. A timed part whose geomean A/A ratio is more than 1.5% from 1
 // is rejected: its results go to a .rejected.txt file instead, and the command fails without
 // rendering the document. The timed parts run only under the exclusive benchmark lock in a declared
 // measurement window of the machine, on AC power with at least BENCHLOCK_MIN_CHARGE percent (default
@@ -77,6 +79,8 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"github.com/syntaxir/bench/stats"
 )
 
 // parts are the parts of a capture, in the order they run; timedParts are the ones that measure
@@ -97,6 +101,8 @@ type options struct {
 	settings         string
 	profiles         string
 	rounds           int
+	roundsSet        bool // -rounds was given
+	continuation     bool
 	benchtime, bench string
 	force            bool
 }
@@ -141,7 +147,9 @@ func captureCmd(args []string) error {
 	fl.StringVar(&o.profiles, "profiles", "", "the profiles of the settings part, comma-separated (default: every profile)")
 	fl.BoolVar(&o.force, "force", false, "measure without the exclusive lock, window and power guard; the headers mark the results as unlocked and invalid, and release refuses them")
 	fl.StringVar(&o.node, "node", "node", "the Node.js executable for the TypeScript measurements (24 or later)")
+	fl.BoolVar(&o.continuation, "continuation", false, "run the go, gen, ts and wedge parts by the board's continuation rule, 6 to 20 rounds per unit, instead of a fixed -rounds")
 	fl.Parse(args)
+	fl.Visit(func(f *flag.Flag) { o.roundsSet = o.roundsSet || f.Name == "rounds" })
 	if fl.NArg() > 0 {
 		return fmt.Errorf("unexpected arguments %q (subcommands: render, pin, release, stale)", fl.Args())
 	}
@@ -271,6 +279,12 @@ func capture(harness, dir string, o options) error {
 	if o.rounds < 1 {
 		return fmt.Errorf("-rounds must be positive")
 	}
+	if o.continuation && o.roundsSet {
+		return fmt.Errorf("-continuation decides the rounds; -rounds goes without it")
+	}
+	if o.continuation && (selected["matrix"] || selected["settings"]) {
+		return fmt.Errorf("-continuation applies to the go, gen, ts and wedge parts; the matrix and settings parts take a fixed -rounds")
+	}
 	if selected["settings"] && o.grammars != "" {
 		return fmt.Errorf("-grammars selects rows of the matrix part; the settings part times every row")
 	}
@@ -312,6 +326,10 @@ func capture(harness, dir string, o options) error {
 	commit := describeCommit(root)
 	c := &timedConfig{harness: harness, root: root, baseRoot: checkouts.base, work: work, rounds: o.rounds,
 		benchtime: o.benchtime, bench: o.bench, grammars: o.grammars}
+	if o.continuation {
+		rule := stats.BoardContinuation
+		c.rule = &rule
+	}
 	if checkouts.base != "" {
 		c.baseRev = o.base + " (" + gitOutput(checkouts.base, "rev-parse", "--short", "HEAD") + ")"
 	}
@@ -337,9 +355,9 @@ func capture(harness, dir string, o options) error {
 		p.source, p.harness, p.guard = source, harnessCommit, guard
 		return p
 	}
-	goPart := func(name, title string, suites []goSuite, cfg *timedConfig) error {
+	goPart := func(part, name, title string, suites []goSuite, cfg *timedConfig) error {
 		prov := newProv()
-		body, hashes, err := runGoSuites(cfg, suites)
+		body, hashes, err := runGoSuites(cfg, part, suites, prov)
 		if err != nil {
 			return err
 		}
@@ -363,14 +381,14 @@ func capture(harness, dir string, o options) error {
 	}
 	if selected["go"] {
 		name := o.resultsName("go", "results.txt")
-		if err := goPart(name, "Go benchmarks ("+name+")", goSuites, c); err != nil {
+		if err := goPart("go", name, "Go benchmarks ("+name+")", goSuites, c); err != nil {
 			return err
 		}
 	}
 	if selected["gen"] {
 		g := *c
 		g.bench = "."
-		if err := goPart("results-gen.txt", "Generation and run-time compile (results-gen.txt)", genSuites, &g); err != nil {
+		if err := goPart("gen", "results-gen.txt", "Generation and run-time compile (results-gen.txt)", genSuites, &g); err != nil {
 			return err
 		}
 	}
@@ -419,7 +437,7 @@ func capture(harness, dir string, o options) error {
 			}
 		}
 		name := o.resultsName("wedge", "results-wedge.txt")
-		if err := goPart(name, "Wedge ("+name+")", wedgeSuites, c); err != nil {
+		if err := goPart("wedge", name, "Wedge ("+name+")", wedgeSuites, c); err != nil {
 			return err
 		}
 	}

@@ -42,12 +42,15 @@ const aaLimit = 0.015
 
 // timedConfig is what a timed capture runs.
 type timedConfig struct {
-	harness   string // the root of this repository
-	root      string // the checkout of SyntaxIR measured as head
-	baseRoot  string // a checkout of the base revision; empty without -base
-	baseRev   string
-	work      string
-	rounds    int
+	harness  string // the root of this repository
+	root     string // the checkout of SyntaxIR measured as head
+	baseRoot string // a checkout of the base revision; empty without -base
+	baseRev  string
+	work     string
+	rounds   int
+	// rule, when set, replaces the fixed rounds of the go, gen, ts and wedge parts by the
+	// continuation rule.
+	rule      *stats.Continuation
 	benchtime string
 	bench     string // the -bench pattern
 	grammars  string // the -grammars of the matrix part, comma-separated
@@ -259,10 +262,11 @@ func goUnits(c *timedConfig, suites []goSuite, bins map[string]map[string]string
 	return units, nil
 }
 
-// runGoSuites runs the units of the suites in every arm for the rounds of c, and returns the results
+// runGoSuites runs the units of the suites in every arm for the rounds of c, recording the rounds in
+// prov when the continuation rule decides them, and returns the results
 // in benchfmt: the configuration of go test (goos, goarch, cpu) once, then each run's results after
 // its pkg, arm and round. It also returns the SHA-256 of each arm's binaries.
-func runGoSuites(c *timedConfig, suites []goSuite) (body []byte, hashes map[string]string, err error) {
+func runGoSuites(c *timedConfig, part string, suites []goSuite, prov *provenance) (body []byte, hashes map[string]string, err error) {
 	bins, err := testBinaries(c, suites)
 	if err != nil {
 		return nil, nil, err
@@ -290,10 +294,18 @@ func runGoSuites(c *timedConfig, suites []goSuite) (body []byte, hashes map[stri
 	}
 	var b bytes.Buffer
 	configured := false
-	for round := 1; round <= c.rounds; round++ {
+	names := make([]string, len(units))
+	for i, u := range units {
+		names[i] = u.suite.importPath() + " " + u.name
+	}
+	rs := newRounds(c, part, names)
+	for round := 1; ; round++ {
 		for i, u := range units {
+			if !rs.runs(i) {
+				continue
+			}
 			for _, arm := range rotated(c.arms(), round+i) {
-				fmt.Fprintf(os.Stderr, "round %d/%d %s %s\n", round, c.rounds, arm, u.name)
+				fmt.Fprintf(os.Stderr, "round %d/%d %s %s\n", round, rs.max(), arm, u.name)
 				cmd := exec.Command(bins[arm][u.suite.pkg], "-test.run", "^$", "-test.bench", u.pattern,
 					"-test.benchmem", "-test.count", "1", "-test.benchtime", c.benchtime, "-test.timeout", "0")
 				cmd.Dir = c.suiteDir(arm, u.suite)
@@ -328,9 +340,14 @@ func runGoSuites(c *timedConfig, suites []goSuite) (body []byte, hashes map[stri
 				for _, l := range lines {
 					fmt.Fprintln(&b, l)
 				}
+				rs.record(i, arm, lines)
 			}
 		}
+		if !rs.endRound(round) {
+			break
+		}
 	}
+	rs.annotate(prov)
 	return b.Bytes(), hashes, nil
 }
 
