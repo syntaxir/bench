@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/syntaxir/bench/board"
+	"github.com/syntaxir/bench/conformance"
 	"github.com/syntaxir/bench/freshproc"
 	"github.com/syntaxir/bench/hostile"
 	"github.com/syntaxir/bench/scaling"
@@ -57,7 +58,7 @@ func TestBuild(t *testing.T) {
 		t.Fatal(err)
 	}
 	commit := strings.Fields(strings.Split(string(size), "\n")[1])[2]
-	goPart := rawHeader(commit, "# input: JSON 262000 sha256:aa", "# input: CSV 140000 sha256:cc", "# document-lines: 100000") + rounds(map[string]int{
+	goPart := rawHeader(commit, "# input: JSON 262000 sha256:aa", "# input: CSV 140000 sha256:cc", "# input: document/CSV 4200000 sha256:ee", "# document-lines: 100000") + rounds(map[string]int{
 		"BenchmarkParse/JSON/generated/codepoints": 900000, "BenchmarkParse/JSON/generated_ast": 1000000,
 		"BenchmarkParse/JSON/closure/codepoints": 2000000, "BenchmarkParse/JSON/encoding_json": 3000000,
 		"BenchmarkRecognize/JSON/json_Valid": 400000, "BenchmarkRecognize/JSON/generated": 500000,
@@ -109,11 +110,18 @@ func TestBuild(t *testing.T) {
 		Random: PromiseRandom{Seeds: 10, Generated: 10, Linear: 4, LinearPassed: 4}})
 	classes, _ := json.Marshal(map[string]Classification{"json": {Class: "linear"}, "csv": {Class: "polynomial", Degree: 3},
 		"xml": {Class: "unknown"}, "golang": {Class: "unknown"}, "json-recover": {Class: "unknown"}})
+	conf, _ := json.Marshal(conformance.Result{Schema: conformance.Schema, Checks: []board.ConformanceCheck{
+		{Grammar: "json", Entrant: "go-stdlib/encoding-json", Against: "syntaxir/go/generated", Corpus: "JSONTestSuite (test_parsing)",
+			Source: "https://github.com/nst/JSONTestSuite", Revision: conformance.JSONRevision, Licence: "MIT", Cases: 2, Agree: 1,
+			Differences: []board.ConformanceDifference{{Case: "i_number_huge_exp", Expect: board.ConformanceEither, Entrant: board.ConformanceReject, Against: board.ConformanceAccept}}},
+		{Grammar: "csv", Entrant: "go-stdlib/encoding-csv", Against: "syntaxir/go/generated", Corpus: "RFC 4180 edge set",
+			Source: "https://github.com/syntaxir/bench/blob/abc/conformance/csv.go", Revision: "abc", Licence: "Apache-2.0", Cases: 2, Agree: 2, Differences: []board.ConformanceDifference{}},
+	}})
 	c := Capture{
 		Timed: map[string][]byte{"go": []byte(goPart), "ts": []byte(tsPart), "wedge": []byte(wedgePart),
 			"hostile": freshFile(rawHeader(commit), htimed), "scaling": freshFile(rawHeader(commit), stimed)},
 		HostileSweep: freshFile("# corpus: hostile\n", hsweep), ScalingSweep: freshFile("# corpus: scaling\n", ssweep),
-		Size: size, Promise: promise, Classes: classes, Parsing: []byte(parsingSpec), Proof: []byte(proofSpec),
+		Size: size, Promise: promise, Classes: classes, Conformance: conf, Parsing: []byte(parsingSpec), Proof: []byte(proofSpec),
 		WedgeGoMod: []byte("require (\n\tgithub.com/alecthomas/participle/v2 v2.1.4\n\tgithub.com/mna/pigeon v1.3.0\n)\n"),
 		Repos:      Repositories{SyntaxIR: "https://github.com/syntaxir/syntaxir", Harness: "https://github.com/syntaxir/bench"},
 		Rerun:      "go run ./cmd/timed -main SYNTAXIR -continuation -parts go,ts,wedge,hostile,scaling",
@@ -155,6 +163,16 @@ func TestBuild(t *testing.T) {
 	}
 	if b.Promise.Total != 1 || b.Method.ComplexityBand != 2.2191 || b.Method.PromiseHolds == "" {
 		t.Errorf("promise %d, method %+v", b.Promise.Total, b.Method)
+	}
+
+	var jsonStd *board.Coverage
+	for i := range b.Coverage {
+		if b.Coverage[i].Grammar == "json" && b.Coverage[i].Framework == "go-stdlib" {
+			jsonStd = &b.Coverage[i]
+		}
+	}
+	if jsonStd == nil || len(jsonStd.Checks) != 1 || len(jsonStd.Checks[0].Differences) != 1 {
+		t.Errorf("json/go-stdlib: %+v", jsonStd)
 	}
 
 	bad := c

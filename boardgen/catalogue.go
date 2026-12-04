@@ -215,9 +215,9 @@ func GrammarOf(id string) (board.Grammar, error) {
 // framework does not list has no equivalent grammar there.
 var coverage = map[string]map[string]board.Coverage{
 	"go-stdlib": {
-		"json":           {State: board.CoverageEquivalent, Evidence: stdlibEvidence},
-		"csv":            {State: board.CoverageEquivalent, Evidence: stdlibEvidence},
-		"golang":         {State: board.CoverageEquivalent, Evidence: stdlibEvidence},
+		"json":           {State: board.CoverageEquivalent, Evidence: conformanceEvidence},
+		"csv":            {State: board.CoverageEquivalent, Evidence: conformanceEvidence},
+		"golang":         {State: board.CoverageEquivalent, Evidence: workloadEvidence},
 		"xml":            {State: board.CoverageReference},
 		"calc-operators": {State: board.CoverageReference},
 		"calc-leftrec":   {State: board.CoverageReference},
@@ -226,12 +226,33 @@ var coverage = map[string]map[string]board.Coverage{
 	"participle": {"calc": {State: board.CoverageUnchecked}, "filter": {State: board.CoverageUnchecked}, "json": {State: board.CoverageUnchecked}},
 }
 
-const stdlibEvidence = "The language's standard implementation; SyntaxIR's bench checks that it accepts every workload input."
+// The evidence of the standard library's equivalent cells: a conformance corpus run through it and
+// SyntaxIR, whose checks the cell carries; or, for Go, where no such corpus is at hand, the workload
+// inputs that it parses.
+const (
+	conformanceEvidence = "The language's standard implementation. A conformance corpus is run through it and SyntaxIR's generated parser; the checks give the corpus and every case where the two decide differently."
+	workloadEvidence    = "The language's standard implementation; SyntaxIR's bench checks that it accepts every workload input."
+)
 
-// Coverage returns the coverage matrix of the grammars by the frameworks, grammars first. SyntaxIR
-// covers every grammar of the board, its own.
-func Coverage(grammars []board.Grammar, frameworks []board.Framework) []board.Coverage {
+// decidedDifference reports whether a check differs on a case that its corpus decides.
+func decidedDifference(checks []board.ConformanceCheck) bool {
+	for _, ch := range checks {
+		for _, d := range ch.Differences {
+			if d.Expect != board.ConformanceEither {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// Coverage returns the coverage matrix of the grammars by the frameworks, grammars first, with the
+// differential checks on the cells whose evidence is a conformance corpus. SyntaxIR covers every
+// grammar of the board, its own. A cell that needs checks and has none, and a check of no such cell,
+// are errors.
+func Coverage(grammars []board.Grammar, frameworks []board.Framework, checks []board.ConformanceCheck) ([]board.Coverage, error) {
 	var out []board.Coverage
+	used := make([]bool, len(checks))
 	for _, g := range grammars {
 		for _, f := range frameworks {
 			c := board.Coverage{State: board.CoverageEquivalent}
@@ -242,8 +263,29 @@ func Coverage(grammars []board.Grammar, frameworks []board.Framework) []board.Co
 				}
 			}
 			c.Grammar, c.Framework = g.ID, f.ID
+			if c.Evidence == conformanceEvidence {
+				for i, ch := range checks {
+					if ch.Grammar == g.ID && strings.HasPrefix(ch.Entrant, f.ID+"/") {
+						c.Checks, used[i] = append(c.Checks, ch), true
+					}
+				}
+				if len(c.Checks) == 0 {
+					return nil, fmt.Errorf("coverage %s/%s: no conformance check", g.ID, f.ID)
+				}
+				// A difference on a case that the corpus decides fails the check: the parser is then
+				// shown as a reference, unranked, with its differences. A difference on a case that the
+				// language leaves open is listed and keeps the cell equivalent.
+				if decidedDifference(c.Checks) {
+					c.State = board.CoverageReference
+				}
+			}
 			out = append(out, c)
 		}
 	}
-	return out
+	for i, ch := range checks {
+		if !used[i] {
+			return nil, fmt.Errorf("conformance check of %s on %s: no cell takes it", ch.Entrant, ch.Grammar)
+		}
+	}
+	return out, nil
 }

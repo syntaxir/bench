@@ -13,12 +13,13 @@ import (
 
 	"github.com/syntaxir/bench/board"
 	"github.com/syntaxir/bench/boardgen"
+	"github.com/syntaxir/bench/conformance"
 	"github.com/syntaxir/bench/freshproc"
 )
 
 // The performance board is built from one capture in three steps (record 089 of SyntaxIR):
 //
-//	go run ./cmd/timed board exact -main ../syntaxir -dir CAPTURE   # classes.json, promise.json
+//	go run ./cmd/timed board exact -main ../syntaxir -dir CAPTURE   # classes.json, promise.json, conformance.json
 //	go run ./cmd/timed board build -main ../syntaxir -dir CAPTURE -out BOARD
 //	go run ./cmd/timed board publish -dir BOARD                     # a signed commit on board
 //
@@ -26,7 +27,8 @@ import (
 // (results.txt, results-ts.txt, results-wedge.txt, results-size.txt, results-hostile.jsonl,
 // results-scaling.jsonl) and the sweeps that the hostile and scaling parts timed
 // (sweep-hostile.jsonl, sweep-scaling.jsonl). exact adds the deterministic files, which any machine
-// computes alike: the classifier's classes of the corpus grammars and the promise export. build
+// computes alike: the classifier's classes of the corpus grammars, the promise export and the
+// standard library's differential checks against SyntaxIR. build
 // writes BOARD: board.json, RESULTS.md and figures.json, every raw file under results/, and
 // manifest.json. publish commits BOARD to the board branch and prints the pin.
 
@@ -35,7 +37,7 @@ var captureFiles = []struct{ key, name string }{
 	{"go", "results.txt"}, {"ts", "results-ts.txt"}, {"wedge", "results-wedge.txt"}, {"size", "results-size.txt"},
 	{"hostile", "results-hostile.jsonl"}, {"scaling", "results-scaling.jsonl"},
 	{"sweep-hostile", "sweep-hostile.jsonl"}, {"sweep-scaling", "sweep-scaling.jsonl"},
-	{"classes", "classes.json"}, {"promise", "promise.json"},
+	{"classes", "classes.json"}, {"promise", "promise.json"}, {"conformance", "conformance.json"},
 }
 
 // syntaxirRepository is the public address of SyntaxIR's repository.
@@ -75,7 +77,9 @@ func captureCommit(dir, root string) (string, error) {
 
 // boardExact writes the deterministic files of a capture from the SyntaxIR checkout at the
 // capture's commit: classes.json, the class of each grammar of the fresh-process corpora by sxir
-// lint -classify, and promise.json, by SyntaxIR's TestExportPromise over -grammars random grammars.
+// lint -classify; promise.json, by SyntaxIR's TestExportPromise over -grammars random grammars; and
+// conformance.json, the conformance corpora run through the standard library's parsers and SyntaxIR's
+// generated parser (package conformance), by the harness at the capture's harness commit.
 func boardExact(args []string) error {
 	fl := flag.NewFlagSet("board exact", flag.ExitOnError)
 	mainDir := fl.String("main", "", "the SyntaxIR checkout, clean at the capture's commit (required)")
@@ -106,6 +110,17 @@ func boardExact(args []string) error {
 	harness, err := harnessRoot()
 	if err != nil {
 		return err
+	}
+	results, err := os.ReadFile(filepath.Join(out, "results.txt"))
+	if err != nil {
+		return err
+	}
+	harnessSHA := boardgen.ReadHeader(results).One("harness-sha")
+	if head := gitOutput(harness, "rev-parse", "HEAD"); head != harnessSHA {
+		return fmt.Errorf("the harness is at %s, the capture's at %q", head, harnessSHA)
+	}
+	if st := gitOutput(harness, "status", "--porcelain", "--untracked-files=no"); st != "" {
+		return fmt.Errorf("the harness has uncommitted changes:\n%s", st)
 	}
 	work, err := os.MkdirTemp("", "board-exact-")
 	if err != nil {
@@ -147,6 +162,30 @@ func boardExact(args []string) error {
 		return fmt.Errorf("the promise export wrote no promise.json: %w", err)
 	}
 	fmt.Fprintln(os.Stderr, "wrote", filepath.Join(out, "promise.json"))
+
+	rn, err := freshproc.Prepare(harness, root, filepath.Join(work, "conformance"), "node")
+	if err != nil {
+		return fmt.Errorf("preparing the conformance runs: %w", err)
+	}
+	corpora, err := conformance.Corpora(harnessSHA)
+	if err != nil {
+		return err
+	}
+	res, err := conformance.Run(rn, corpora, func(g string) string { return freshproc.Grammars[g].Path(root, harness) },
+		filepath.Join(work, "conformance", "inputs"))
+	if err != nil {
+		return err
+	}
+	if data, err = board.Encode(res); err != nil {
+		return err
+	}
+	if err := os.WriteFile(filepath.Join(out, "conformance.json"), data, 0o644); err != nil {
+		return err
+	}
+	for _, c := range res.Checks {
+		fmt.Fprintf(os.Stderr, "conformance: %s %s against %s: %d of %d agree\n", c.Grammar, c.Entrant, c.Against, c.Agree, c.Cases)
+	}
+	fmt.Fprintln(os.Stderr, "wrote", filepath.Join(out, "conformance.json"))
 	return nil
 }
 
@@ -206,7 +245,7 @@ func boardBuild(args []string) error {
 	c := boardgen.Capture{
 		Timed:        map[string][]byte{},
 		HostileSweep: files["sweep-hostile"], ScalingSweep: files["sweep-scaling"],
-		Size: files["size"], Promise: files["promise"], Classes: files["classes"],
+		Size: files["size"], Promise: files["promise"], Classes: files["classes"], Conformance: files["conformance"],
 		Parsing: parsing, Proof: proof, WedgeGoMod: gomod,
 		Repos: boardgen.Repositories{SyntaxIR: syntaxirRepository, Harness: board.PinRepository},
 		Rerun: "go run ./cmd/timed -main SYNTAXIR -continuation -parts go,ts,wedge,size,hostile,scaling " +

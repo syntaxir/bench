@@ -36,6 +36,16 @@ func TestValidateRejects(t *testing.T) {
 		{"ranks decrease", func(b *Board) { b.Leaderboard[1].Rows[1].Rank = rank(0) }, "rank 0"},
 		{"wrong class", func(b *Board) { b.Leaderboard[1].Rows[0].Entrant = "syntaxir/go/generated" }, "in a matching contest"},
 		{"missing coverage", func(b *Board) { b.Coverage = b.Coverage[1:] }, "missing cell"},
+		{"latency without a size", func(b *Board) { b.Latency[2].InputBytes = 0 }, "no input size"},
+		{"equivalent with a decided difference", func(b *Board) { b.Coverage[1].Checks[0].Differences[0].Expect = ConformanceReject }, "which the corpus decides"},
+		{"equivalent without evidence", func(b *Board) { b.Coverage[1].Checks = nil }, "without evidence or a check"},
+		{"check counts", func(b *Board) { b.Coverage[1].Checks[0].Agree = 3 }, "3 agree and 1 differences"},
+		{"check of another framework", func(b *Board) { b.Coverage[1].Checks[0].Entrant = "pigeon/go" }, "not the cell's framework"},
+		{"check without a source", func(b *Board) { b.Coverage[1].Checks[0].Licence = "" }, "source, revision and licence"},
+		{"difference that agrees", func(b *Board) {
+			d := &b.Coverage[1].Checks[0].Differences[0]
+			d.Against = d.Entrant
+		}, "difference \"i_number_huge_exp\""},
 		{"run after a stop", func(b *Board) {
 			c := &b.Hostile.Cells[0]
 			c.Runs = append(c.Runs, HostileRun{InputBytes: 4096, Outcome: OutcomeCompletes})

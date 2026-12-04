@@ -18,6 +18,7 @@ figures of that release.
 | `cmd/timed` | The harness: runs the benchmarks of a checkout by the timed measurement method, saves the results and renders `RESULTS.md` and `figures.json` |
 | `cmd/profilematrix` | Measures what generation options do to the generated parsers of the language grammars |
 | `wedge/` | The wedge benchmark: SyntaxIR's generated parsers against other Go parser generators on the same grammars, a module of its own |
+| `conformance/` | The differential corpora of the board's coverage matrix: JSONTestSuite's parsing files and an RFC 4180 edge set, run through the standard library's parsers and SyntaxIR's |
 | `scripts/ts-parse.mjs` | Times a generated TypeScript parser under Node, one fresh process per measurement |
 | `results/` | The saved results, each file with the provenance of its run |
 | `RESULTS.md`, `figures.json`, `SETTINGS.md` | Generated from `results/`; never edited by hand |
@@ -86,14 +87,18 @@ timed parts `go`, `ts`, `wedge`, `size`, `hostile` and `scaling` of one SyntaxIR
 two sweeps as `sweep-hostile.jsonl` and `sweep-scaling.jsonl`; then:
 
 ```bash
-go run ./cmd/timed board exact -main ../syntaxir -dir capture          # classes.json, promise.json
+go run ./cmd/timed board exact -main ../syntaxir -dir capture          # classes.json, promise.json, conformance.json
 go run ./cmd/timed board build -main ../syntaxir -dir capture -out board-dir
 go run ./cmd/timed board publish -dir board-dir                        # commit on board; prints the pin
 ```
 
 `exact` adds the files that do not depend on the machine: the classifier's class of each grammar
 of the corpora, and SyntaxIR's export of its complexity controls and random-grammar check, both at
-the capture's commit (the checkout must be clean there). `build` computes every value, rank,
+the capture's commit (the checkout must be clean there); and the conformance checks, run by the
+harness at the capture's harness commit: every case of each corpus parsed in a fresh process by
+SyntaxIR's generated Go parser and by each standard-library parser of the grammar, with the cases
+where they accept and reject differently. They are the evidence of the standard library's
+equivalent cells on JSON and CSV, and the board lists their differences. `build` computes every value, rank,
 verdict and marker of `board.json` and refuses a board that does not validate, or a capture whose
 parts measured different commits, machines or environments, or ran on battery. `publish` checks the
 directory against its manifest, refuses a second board of the same commits, and commits without
@@ -170,5 +175,6 @@ The root module uses the standard library only.
 | [SyntaxIR](https://github.com/syntaxir/syntaxir), measured and generating the parsers of `wedge/sxir` | Apache-2.0 |
 | [pigeon](https://github.com/mna/pigeon) v1.3.0, generating the parsers of `wedge/pigeon` | BSD-3-Clause |
 | [participle](https://github.com/alecthomas/participle) v2.1.4, used by `wedge/participle` | MIT |
+| [JSONTestSuite](https://github.com/nst/JSONTestSuite) at 1ef36fa, its `test_parsing` files in `conformance/jsontestsuite` | MIT ([`conformance/jsontestsuite/LICENSE`](conformance/jsontestsuite/LICENSE)) |
 
 The versions of the wedge's tools are pinned in `wedge/go.mod`.

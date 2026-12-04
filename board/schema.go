@@ -199,7 +199,48 @@ type Coverage struct {
 	State     CoverageState `json:"state"`
 	// Evidence links the differential corpus and the folded-rule list of an equivalent grammar.
 	Evidence string `json:"evidence,omitempty"`
+	// Checks are the differential checks of the cell's entrants against SyntaxIR: for the standard
+	// library on json and csv, a conformance corpus run through both. Their differences are shown
+	// with the cell and with the entrants' rows.
+	Checks []ConformanceCheck `json:"checks,omitempty"`
 }
+
+// ConformanceCheck is one entrant against a SyntaxIR entrant over one differential corpus: how many
+// cases the two decide alike (accept or reject), and the cases where they differ.
+type ConformanceCheck struct {
+	Grammar string `json:"grammar"`
+	Entrant string `json:"entrant"`
+	Against string `json:"against"`
+	// Corpus, Source, Revision and Licence say where the cases come from.
+	Corpus      string                  `json:"corpus"`
+	Source      string                  `json:"source"`
+	Revision    string                  `json:"revision"`
+	Licence     string                  `json:"licence"`
+	Cases       int                     `json:"cases"`
+	Agree       int                     `json:"agree"`
+	Differences []ConformanceDifference `json:"differences"`
+}
+
+// ConformanceDifference is a case where the two entrants of a check decide differently.
+type ConformanceDifference struct {
+	Case string `json:"case"`
+	// Expect is what the corpus says: accept, reject, or either where the language leaves it open.
+	Expect string `json:"expect"`
+	// Entrant and Against are the verdicts: accept, reject, runaway or crash.
+	Entrant        string `json:"entrant"`
+	Against        string `json:"against"`
+	EntrantMessage string `json:"entrantMessage,omitempty"`
+	AgainstMessage string `json:"againstMessage,omitempty"`
+}
+
+// The expectations of a conformance case and the verdicts of a run.
+const (
+	ConformanceAccept  = "accept"
+	ConformanceReject  = "reject"
+	ConformanceEither  = "either"
+	ConformanceRunaway = "runaway"
+	ConformanceCrash   = "crash"
+)
 
 // Marker says why a value is absent.
 type Marker string

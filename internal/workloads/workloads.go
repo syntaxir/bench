@@ -31,8 +31,10 @@ type Manifest struct {
 	// share its table), by the names of their rows. A checkout that predates them exports none.
 	Go []Go `json:"go"`
 	// DocumentLines is the size in lines of the documents of the checkout's Document edit
-	// benchmark; 0 from a checkout that predates it.
-	DocumentLines int `json:"documentLines"`
+	// benchmark; 0 from a checkout that predates it. Documents are those documents by the names of
+	// the benchmark's rows; none from a checkout that predates them.
+	DocumentLines int        `json:"documentLines"`
+	Documents     []Document `json:"documents"`
 	// TS are the workloads measured on the generated TypeScript parsers.
 	TS []TS `json:"ts"`
 	// Matrix are the rows of the language-grammar matrix.
@@ -52,6 +54,14 @@ type Go struct {
 	Input   string `json:"input"`   // relative to the manifest's directory
 	// Partial says that the input has syntax errors that the parse recovers from.
 	Partial bool `json:"partial,omitempty"`
+}
+
+// Document is a document of the Document edit benchmark: its grammar and the text that each row of
+// the name opens before its edits.
+type Document struct {
+	Name    string `json:"name"`
+	Grammar string `json:"grammar"` // relative to the root of the checkout
+	Input   string `json:"input"`   // relative to the manifest's directory
 }
 
 // TS is a workload of a generated TypeScript parser: a grammar of the checkout and an input.

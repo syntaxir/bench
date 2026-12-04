@@ -20,7 +20,11 @@ func TestEditLatencies(t *testing.T) {
 		}
 	}
 	rows := ReadBenchfmt([]byte(b.String()))
-	ls, err := EditLatencies(rows, 100000)
+	docs := map[string]int64{"CSV": 4200000}
+	if _, err := EditLatencies(rows, 100000, nil); err == nil || !strings.Contains(err.Error(), "no input line document/CSV") {
+		t.Errorf("a row without its document's size: %v", err)
+	}
+	ls, err := EditLatencies(rows, 100000, docs)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -28,14 +32,14 @@ func TestEditLatencies(t *testing.T) {
 		t.Fatalf("latencies: %+v", ls)
 	}
 	l := ls[0]
-	if l.Kind != "edit" || l.Grammar != "csv" || l.EditKind != "same-length" || l.Entrant != "syntaxir/go/generated" || l.DocumentLines != 100000 {
+	if l.Kind != "edit" || l.Grammar != "csv" || l.EditKind != "same-length" || l.Entrant != "syntaxir/go/generated" || l.DocumentLines != 100000 || l.InputBytes != 4200000 {
 		t.Errorf("row: %+v", l)
 	}
 	if l.MedianNs.Kind != board.KindTimed || *l.MedianNs.Value < 1501 || *l.MedianNs.Value > 1506 || *l.P99Ns.Value < 9001 || l.MedianNs.Rounds != 6 {
 		t.Errorf("values: %+v %+v", l.MedianNs, l.P99Ns)
 	}
 	rows["BenchmarkDocumentEdit/JSON/same-length/closure"] = rows["BenchmarkDocumentEdit/CSV/same-length/generated-typed"]
-	if _, err := EditLatencies(rows, 100000); err == nil {
+	if _, err := EditLatencies(rows, 100000, docs); err == nil {
 		t.Error("an unknown grammar was placed")
 	}
 }

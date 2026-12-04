@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/syntaxir/bench/board"
+	"github.com/syntaxir/bench/conformance"
 	"github.com/syntaxir/bench/freshproc"
 	"github.com/syntaxir/bench/hostile"
 	"github.com/syntaxir/bench/scaling"
@@ -24,8 +25,9 @@ type Capture struct {
 	Timed map[string][]byte
 	// HostileSweep and ScalingSweep are the sweeps that the hostile and scaling parts timed.
 	HostileSweep, ScalingSweep []byte
-	// Size is results-size.txt; Promise promise.json; Classes classes.json (Classes).
-	Size, Promise, Classes []byte
+	// Size is results-size.txt; Promise promise.json; Classes classes.json (Classes); Conformance
+	// conformance.json, the standard library's differential checks (conformance.Result).
+	Size, Promise, Classes, Conformance []byte
 	// Parsing and Proof are spec/runtime/parsing.md and spec/proofs/linear-cost.md at the commit;
 	// WedgeGoMod is the harness's wedge/go.mod.
 	Parsing, Proof, WedgeGoMod []byte
@@ -109,7 +111,17 @@ func Build(c Capture) (*board.Board, error) {
 	if err != nil {
 		return nil, fmt.Errorf("go: document-lines %q", headers[0].Header.One("document-lines"))
 	}
-	edits, err := EditLatencies(parts[0].Rows, lines)
+	docs := map[string]int64{}
+	for _, l := range headers[0].Header["input"] {
+		in, err := readInput(l)
+		if err != nil {
+			return nil, fmt.Errorf("go: %w", err)
+		}
+		if name, ok := strings.CutPrefix(in.Name, "document/"); ok {
+			docs[name] = in.Bytes
+		}
+	}
+	edits, err := EditLatencies(parts[0].Rows, lines, docs)
 	if err != nil {
 		return nil, err
 	}
@@ -146,7 +158,16 @@ func Build(c Capture) (*board.Board, error) {
 	if b.Grammars, err = grammars(b); err != nil {
 		return nil, err
 	}
-	b.Coverage = Coverage(b.Grammars, b.Frameworks)
+	var conf conformance.Result
+	if err := json.Unmarshal(c.Conformance, &conf); err != nil {
+		return nil, fmt.Errorf("conformance.json: %w", err)
+	}
+	if conf.Schema != conformance.Schema {
+		return nil, fmt.Errorf("conformance.json: schema %d, want %d", conf.Schema, conformance.Schema)
+	}
+	if b.Coverage, err = Coverage(b.Grammars, b.Frameworks, conf.Checks); err != nil {
+		return nil, err
+	}
 	return b, nil
 }
 

@@ -38,7 +38,10 @@ func init() {
 		}
 	})
 	entrants["go-stdlib/encoding-csv"] = stdEntrant(func(in []byte) error {
-		_, err := csv.NewReader(bytes.NewReader(in)).ReadAll()
+		// Records of any length, as SyntaxIR's grammar and the leaderboard's encoding_csv row take them.
+		r := csv.NewReader(bytes.NewReader(in))
+		r.FieldsPerRecord = -1
+		_, err := r.ReadAll()
 		return err
 	})
 	entrants["go-stdlib/go-parser"] = stdEntrant(func(in []byte) error {

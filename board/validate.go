@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"regexp"
 	"slices"
+	"strings"
 )
 
 // Decode reads board.json strictly: unknown fields, trailing data and a schema version other than
@@ -89,6 +90,33 @@ func (v *validator) ref(where, kind, id string, set map[string]bool) {
 }
 
 func oneOf[T comparable](x T, list []T) bool { return slices.Contains(list, x) }
+
+var (
+	conformanceExpects  = []string{ConformanceAccept, ConformanceReject, ConformanceEither}
+	conformanceVerdicts = []string{ConformanceAccept, ConformanceReject, ConformanceRunaway, ConformanceCrash}
+)
+
+// check validates a differential check of a coverage cell: an entrant of the cell's framework on
+// the cell's grammar against a SyntaxIR entrant, its corpus named, and its counts adding up to the
+// cases, each difference a real one.
+func (v *validator) check(where string, c Coverage, ch ConformanceCheck, entrants map[string]bool) {
+	where += " check " + ch.Entrant
+	v.ref(where, "entrant", ch.Entrant, entrants)
+	if !strings.HasPrefix(ch.Entrant, c.Framework+"/") || !strings.HasPrefix(ch.Against, "syntaxir/") || ch.Grammar != c.Grammar {
+		v.fail("%s: not the cell's framework and grammar against SyntaxIR (%s on %s against %s)", where, ch.Entrant, ch.Grammar, ch.Against)
+	}
+	if ch.Corpus == "" || ch.Source == "" || ch.Revision == "" || ch.Licence == "" {
+		v.fail("%s: the corpus, its source, revision and licence are required", where)
+	}
+	if ch.Cases <= 0 || ch.Agree < 0 || ch.Agree+len(ch.Differences) != ch.Cases {
+		v.fail("%s: %d cases, %d agree and %d differences", where, ch.Cases, ch.Agree, len(ch.Differences))
+	}
+	for _, d := range ch.Differences {
+		if !oneOf(d.Expect, conformanceExpects) || !oneOf(d.Entrant, conformanceVerdicts) || !oneOf(d.Against, conformanceVerdicts) || d.Entrant == d.Against {
+			v.fail("%s: difference %q: expect %q, %q against %q", where, d.Case, d.Expect, d.Entrant, d.Against)
+		}
+	}
+}
 
 func (v *validator) value(where string, x Value) {
 	switch {
@@ -176,6 +204,17 @@ func (v *validator) board(b *Board) {
 		v.ref(where, "framework", c.Framework, frameworks)
 		if !oneOf(c.State, coverageStates) {
 			v.fail("%s: unknown state %q", where, c.State)
+		}
+		if c.State == CoverageEquivalent && c.Framework != "syntaxir" && c.Evidence == "" && len(c.Checks) == 0 {
+			v.fail("%s: an equivalent grammar without evidence or a check", where)
+		}
+		for _, ch := range c.Checks {
+			v.check(where, c, ch, entrants)
+			for _, d := range ch.Differences {
+				if c.State == CoverageEquivalent && d.Expect != ConformanceEither {
+					v.fail("%s: equivalent, but %s differs on %q, which the corpus decides (%s)", where, ch.Entrant, d.Case, d.Expect)
+				}
+			}
 		}
 		k := [2]string{c.Grammar, c.Framework}
 		if seen[k] {
@@ -286,6 +325,9 @@ func (v *validator) board(b *Board) {
 		}
 		v.ref(w, "grammar", l.Grammar, grammars)
 		v.ref(w, "entrant", l.Entrant, entrants)
+		if l.InputBytes <= 0 {
+			v.fail("%s: no input size", w)
+		}
 		v.value(w+" medianNs", l.MedianNs)
 		v.value(w+" p99Ns", l.P99Ns)
 	}

@@ -407,6 +407,14 @@ func capture(harness, dir string, o options) error {
 			if err := prov.recordInputs(m, names, rels); err != nil {
 				return err
 			}
+			// The documents of BenchmarkDocumentEdit, as input lines named document/NAME.
+			names, rels = nil, nil
+			for _, d := range m.Documents {
+				names, rels = append(names, "document/"+d.Name), append(rels, d.Input)
+			}
+			if err := prov.recordInputs(m, names, rels); err != nil {
+				return err
+			}
 			if m.DocumentLines > 0 {
 				prov.extra = append(prov.extra, fmt.Sprintf("document-lines: %d", m.DocumentLines))
 			}

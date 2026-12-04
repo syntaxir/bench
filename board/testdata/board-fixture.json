@@ -288,7 +288,29 @@
     {
       "grammar": "json",
       "framework": "go-stdlib",
-      "state": "equivalent"
+      "state": "equivalent",
+      "checks": [
+        {
+          "grammar": "json",
+          "entrant": "go-stdlib/encoding-json",
+          "against": "syntaxir/go/generated",
+          "corpus": "JSONTestSuite (test_parsing)",
+          "source": "https://github.com/nst/JSONTestSuite",
+          "revision": "1ef36fa0",
+          "licence": "MIT",
+          "cases": 3,
+          "agree": 2,
+          "differences": [
+            {
+              "case": "i_number_huge_exp",
+              "expect": "either",
+              "entrant": "reject",
+              "against": "accept",
+              "entrantMessage": "json: cannot unmarshal number 1E400 into Go value of type float64"
+            }
+          ]
+        }
+      ]
     },
     {
       "grammar": "json",
@@ -1617,7 +1639,7 @@
     {
       "kind": "edit",
       "grammar": "json",
-      "inputBytes": 0,
+      "inputBytes": 4200000,
       "editKind": "same-length",
       "documentLines": 100000,
       "entrant": "syntaxir/go/generated",
@@ -1641,7 +1663,7 @@
     {
       "kind": "edit",
       "grammar": "json",
-      "inputBytes": 0,
+      "inputBytes": 4200000,
       "editKind": "same-length",
       "documentLines": 100000,
       "entrant": "go-stdlib/encoding-json",

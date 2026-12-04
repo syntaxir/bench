@@ -1,6 +1,7 @@
 package boardgen
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/syntaxir/bench/board"
@@ -95,9 +96,36 @@ func TestFrameworksAndCoverage(t *testing.T) {
 		}
 		gs = append(gs, g)
 	}
+	check := board.ConformanceCheck{Grammar: "json", Entrant: "go-stdlib/json-valid", Against: "syntaxir/go/generated"}
+	cells, err := Coverage(gs, fs, []board.ConformanceCheck{check})
+	if err != nil {
+		t.Fatal(err)
+	}
 	cov := map[[2]string]board.CoverageState{}
-	for _, c := range Coverage(gs, fs) {
+	for _, c := range cells {
 		cov[[2]string{c.Grammar, c.Framework}] = c.State
+		if want := c.Grammar == "json" && c.Framework == "go-stdlib"; want != (len(c.Checks) == 1) {
+			t.Errorf("%s/%s: checks %+v", c.Grammar, c.Framework, c.Checks)
+		}
+	}
+	if _, err := Coverage(gs, fs, nil); err == nil || !strings.Contains(err.Error(), "no conformance check") {
+		t.Errorf("json/go-stdlib without its check: %v", err)
+	}
+	failed := check
+	failed.Cases, failed.Differences = 1, []board.ConformanceDifference{{Case: "n_x", Expect: board.ConformanceReject, Entrant: board.ConformanceAccept, Against: board.ConformanceReject}}
+	cells, err = Coverage(gs, fs, []board.ConformanceCheck{failed})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range cells {
+		if c.Grammar == "json" && c.Framework == "go-stdlib" && c.State != board.CoverageReference {
+			t.Errorf("a check that fails a decided case left the cell %s", c.State)
+		}
+	}
+	stale := check
+	stale.Grammar = "xml"
+	if _, err := Coverage(gs, fs, []board.ConformanceCheck{check, stale}); err == nil || !strings.Contains(err.Error(), "no cell takes it") {
+		t.Errorf("a check of a reference cell: %v", err)
 	}
 	for k, want := range map[[2]string]board.CoverageState{
 		{"json", "syntaxir"}: board.CoverageEquivalent, {"json", "pigeon"}: board.CoverageUnchecked,
