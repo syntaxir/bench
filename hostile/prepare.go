@@ -84,7 +84,7 @@ var Entrants = []Entrant{
 	{ID: "syntaxir/go/vm-recursive", Units: true},
 	{ID: "syntaxir/go/vm-iterative", Units: true},
 	{ID: "syntaxir/go/generated", Units: true},
-	{ID: "syntaxir/go/generated-no-limits", NoEdits: true, NoContext: true},
+	{ID: "syntaxir/go/generated/limits-off", NoEdits: true, NoContext: true},
 	{ID: "syntaxir/ts/generated", Units: true, TS: true},
 	{ID: "go-stdlib/encoding-json", Grammars: []string{"json", "json-recover"}, NoContext: true},
 	{ID: "go-stdlib/json-valid", Grammars: []string{"json", "json-recover"}, NoContext: true},
@@ -186,7 +186,7 @@ var generatedVariants = []struct {
 }{{"", nil}, {"nolimits", []string{"-no-limits"}}, {"doc", []string{"-document"}}}
 
 // generatedSource returns generated.go of the runner: the generated parsers registered as the
-// entrants syntaxir/go/generated and syntaxir/go/generated-no-limits.
+// entrants syntaxir/go/generated and syntaxir/go/generated/limits-off.
 func generatedSource() string {
 	var imp, lim, nolim strings.Builder
 	for _, g := range GrammarNames {
@@ -209,7 +209,7 @@ import (
 func init() {
 	entrants["syntaxir/go/generated"] = generatedEntrant(map[string]target{
 %s	}, true)
-	entrants["syntaxir/go/generated-no-limits"] = generatedEntrant(map[string]target{
+	entrants["syntaxir/go/generated/limits-off"] = generatedEntrant(map[string]target{
 %s	}, false)
 }
 `, imp.String(), lim.String(), nolim.String())
