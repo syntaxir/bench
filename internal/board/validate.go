@@ -1,0 +1,401 @@
+package board
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"regexp"
+	"slices"
+)
+
+// Decode reads board.json strictly: unknown fields, trailing data and a schema version other than
+// SchemaVersion are errors, and the board must pass Validate.
+func Decode(data []byte) (*Board, error) {
+	dec := json.NewDecoder(bytes.NewReader(data))
+	dec.DisallowUnknownFields()
+	var b Board
+	if err := dec.Decode(&b); err != nil {
+		return nil, err
+	}
+	if dec.More() {
+		return nil, errors.New("trailing data after the board")
+	}
+	if err := b.Validate(); err != nil {
+		return nil, err
+	}
+	return &b, nil
+}
+
+// Validate checks the invariants of the format that a reader relies on: the schema version, unique
+// identifiers that every reference resolves to, the enumerations, a Value with exactly one of a
+// number and a marker, a rank exactly where no reason for its absence is given, ladders that end at
+// the first run that does not complete, and counts that agree with the cells. It reports every
+// violation it finds.
+func (b *Board) Validate() error {
+	v := &validator{}
+	v.board(b)
+	return errors.Join(v.errs...)
+}
+
+type validator struct{ errs []error }
+
+func (v *validator) fail(format string, args ...any) {
+	v.errs = append(v.errs, fmt.Errorf(format, args...))
+}
+
+var sha1Hex = regexp.MustCompile(`^[0-9a-f]{40}$`)
+
+var (
+	outputClasses  = []OutputClass{ClassMatching, ClassSyntaxTree, ClassTypedValues}
+	coverageStates = []CoverageState{CoverageEquivalent, CoverageUnchecked, CoverageNotYetMeasured, CoverageNotWritten, CoverageNoEquivalent}
+	markers        = []Marker{MarkerNotYetMeasured, MarkerNotMeasured, MarkerNoEquivalent, MarkerNotWritten, MarkerNotReproducible, MarkerNotHonoured, MarkerGeneratesNothing}
+	unrankedWhy    = []Unranked{UnrankedVariant, UnrankedReference, UnrankedNoisy, UnrankedUnchecked, UnrankedMarked}
+	measures       = []Measure{MeasureTime, MeasureThroughput, MeasurePeakMemory, MeasureAllocBytes, MeasureUnits}
+	outcomes       = []Outcome{OutcomeCompletes, OutcomeControlledStop, OutcomeRunaway, OutcomeCrash}
+	growthClasses  = []string{"linear", "polynomial", "exponential", "undetermined"}
+	verdicts       = []string{"proportional", "grows-faster", "noisy"}
+	latencyKinds   = []string{"short", "first-parse", "edit"}
+	sourceKinds    = []string{"generated", "stored", "reference"}
+)
+
+// ids collects the identifiers of one kind and reports duplicates and empty ones.
+func (v *validator) ids(kind string, list []string) map[string]bool {
+	set := map[string]bool{}
+	for _, id := range list {
+		switch {
+		case id == "":
+			v.fail("%s: empty id", kind)
+		case set[id]:
+			v.fail("%s %q: duplicate id", kind, id)
+		}
+		set[id] = true
+	}
+	return set
+}
+
+func ids[T any](list []T, id func(T) string) []string {
+	out := make([]string, len(list))
+	for i, x := range list {
+		out[i] = id(x)
+	}
+	return out
+}
+
+func (v *validator) ref(where, kind, id string, set map[string]bool) {
+	if !set[id] {
+		v.fail("%s: unknown %s %q", where, kind, id)
+	}
+}
+
+func oneOf[T comparable](x T, list []T) bool { return slices.Contains(list, x) }
+
+func (v *validator) value(where string, x Value) {
+	switch {
+	case x.Value == nil && x.Marker == "":
+		v.fail("%s: neither a value nor a marker", where)
+	case x.Value != nil && x.Marker != "":
+		v.fail("%s: both a value and a marker", where)
+	case x.Marker != "":
+		if !oneOf(x.Marker, markers) {
+			v.fail("%s: unknown marker %q", where, x.Marker)
+		}
+		if x.Exact || x.Lo != nil || x.Hi != nil || x.AA != nil || x.Noisy {
+			v.fail("%s: a marker with measurement fields", where)
+		}
+	case x.Exact:
+		if x.Lo != nil || x.Hi != nil || x.AA != nil || x.Noisy {
+			v.fail("%s: an exact value with an interval or A/A ratio", where)
+		}
+	default:
+		if (x.Lo == nil) != (x.Hi == nil) {
+			v.fail("%s: half an interval", where)
+		}
+		if x.Lo != nil && !(*x.Lo <= *x.Value && *x.Value <= *x.Hi) {
+			v.fail("%s: the value %g outside its interval [%g, %g]", where, *x.Value, *x.Lo, *x.Hi)
+		}
+		if x.AA == nil {
+			v.fail("%s: a timed value without its A/A ratio", where)
+		}
+	}
+}
+
+func (v *validator) growth(where string, g GrowthClass) {
+	if !oneOf(g.Class, growthClasses) {
+		v.fail("%s: unknown growth class %q", where, g.Class)
+	}
+	if (g.Class == "polynomial") != (g.Degree != nil) {
+		v.fail("%s: a degree exactly for a polynomial class", where)
+	}
+}
+
+func (v *validator) board(b *Board) {
+	if b.Schema != SchemaVersion {
+		v.fail("schema %d, want %d", b.Schema, SchemaVersion)
+	}
+	for _, c := range []struct {
+		name string
+		c    Commit
+	}{{"run.syntaxir", b.Run.SyntaxIR}, {"run.harness", b.Run.Harness}} {
+		if !sha1Hex.MatchString(c.c.Commit) {
+			v.fail("%s: commit %q is not a full SHA-1", c.name, c.c.Commit)
+		}
+		if c.c.Repository == "" {
+			v.fail("%s: no repository", c.name)
+		}
+	}
+
+	frameworks := v.ids("framework", ids(b.Frameworks, func(f Framework) string { return f.ID }))
+	entrants := v.ids("entrant", ids(b.Entrants, func(e Entrant) string { return e.ID }))
+	grammars := v.ids("grammar", ids(b.Grammars, func(g Grammar) string { return g.ID }))
+	families := v.ids("family", ids(b.Hostile.Families, func(f Family) string { return f.ID }))
+	cases := v.ids("case", ids(b.Hostile.Cases, func(c Case) string { return c.ID }))
+
+	entrant := map[string]Entrant{}
+	for _, e := range b.Entrants {
+		entrant[e.ID] = e
+		v.ref("entrant "+e.ID, "framework", e.Framework, frameworks)
+		if !oneOf(e.OutputClass, outputClasses) {
+			v.fail("entrant %s: unknown output class %q", e.ID, e.OutputClass)
+		}
+		if e.Reference != (e.LeavesOut != "") {
+			v.fail("entrant %s: a reference row says what it leaves out, and only it", e.ID)
+		}
+	}
+	for _, g := range b.Grammars {
+		for _, s := range g.Sources {
+			if !oneOf(s.Kind, sourceKinds) {
+				v.fail("grammar %s: unknown source kind %q", g.ID, s.Kind)
+			}
+		}
+	}
+	seen := map[[2]string]bool{}
+	for _, c := range b.Coverage {
+		where := "coverage " + c.Grammar + "/" + c.Framework
+		v.ref(where, "grammar", c.Grammar, grammars)
+		v.ref(where, "framework", c.Framework, frameworks)
+		if !oneOf(c.State, coverageStates) {
+			v.fail("%s: unknown state %q", where, c.State)
+		}
+		k := [2]string{c.Grammar, c.Framework}
+		if seen[k] {
+			v.fail("%s: duplicate cell", where)
+		}
+		seen[k] = true
+	}
+	for g := range grammars {
+		for f := range frameworks {
+			if !seen[[2]string{g, f}] {
+				v.fail("coverage %s/%s: missing cell", g, f)
+			}
+		}
+	}
+
+	for i, c := range b.Leaderboard {
+		where := fmt.Sprintf("leaderboard[%d] %s", i, c.Grammar)
+		v.ref(where, "grammar", c.Grammar, grammars)
+		if !oneOf(c.OutputClass, outputClasses) {
+			v.fail("%s: unknown output class %q", where, c.OutputClass)
+		}
+		last := 0
+		for _, r := range c.Rows {
+			w := where + " " + r.Entrant
+			v.ref(w, "entrant", r.Entrant, entrants)
+			e := entrant[r.Entrant]
+			if e.ID != "" && e.OutputClass != c.OutputClass {
+				v.fail("%s: entrant of class %s in a %s contest", w, e.OutputClass, c.OutputClass)
+			}
+			for name, x := range map[string]Value{"timeNs": r.TimeNs, "bytesPerSecond": r.BytesPerSecond, "allocBytes": r.AllocBytes, "allocs": r.Allocs} {
+				v.value(w+" "+name, x)
+			}
+			v.rank(w, r, e, &last)
+		}
+	}
+
+	for _, sc := range b.Scaling {
+		v.ref("scaling", "grammar", sc.Grammar, grammars)
+		for _, s := range sc.Series {
+			w := "scaling " + sc.Grammar + " " + s.Entrant
+			v.ref(w, "entrant", s.Entrant, entrants)
+			if (s.Marker == "") == (len(s.Fits) == 0) {
+				v.fail("%s: exactly one of a marker and fits", w)
+			}
+			for _, f := range s.Fits {
+				if !oneOf(f.Measure, measures) {
+					v.fail("%s: unknown measure %q", w, f.Measure)
+				}
+				if !oneOf(f.Verdict, verdicts) {
+					v.fail("%s: unknown verdict %q", w, f.Verdict)
+				}
+				for _, p := range f.Points {
+					v.value(fmt.Sprintf("%s %s at %d", w, f.Measure, p.InputBytes), p.Value)
+				}
+			}
+		}
+	}
+
+	v.hostile(b, entrants, cases, families, grammars)
+
+	for _, c := range b.Promise.Controls {
+		v.growth("promise control "+c.Grammar, c.Measured)
+	}
+	held := 0
+	for _, c := range b.Promise.Controls {
+		if c.Holds {
+			held++
+		}
+	}
+	if held != b.Promise.Held || len(b.Promise.Controls) != b.Promise.Total {
+		v.fail("promise: held %d of %d, the controls say %d of %d", b.Promise.Held, b.Promise.Total, held, len(b.Promise.Controls))
+	}
+
+	for _, l := range b.Latency {
+		w := "latency " + l.Kind + " " + l.Grammar + " " + l.Entrant
+		if !oneOf(l.Kind, latencyKinds) {
+			v.fail("%s: unknown kind", w)
+		}
+		v.ref(w, "grammar", l.Grammar, grammars)
+		v.ref(w, "entrant", l.Entrant, entrants)
+		v.value(w+" medianNs", l.MedianNs)
+		v.value(w+" p99Ns", l.P99Ns)
+	}
+	for _, s := range b.Sizes {
+		w := "size " + s.Grammar + " " + s.Entrant
+		v.ref(w, "grammar", s.Grammar, grammars)
+		v.ref(w, "entrant", s.Entrant, entrants)
+		v.value(w+" generatedSourceBytes", s.GeneratedSourceBytes)
+		v.value(w+" programBytes", s.ProgramBytes)
+		v.value(w+" gzipBytes", s.GzipBytes)
+	}
+}
+
+// rank checks a row's rank against its reason for having none, and that ranks do not decrease
+// down the contest.
+func (v *validator) rank(w string, r Row, e Entrant, last *int) {
+	if (r.Rank == nil) == (r.Unranked == "") {
+		v.fail("%s: exactly one of a rank and a reason for none", w)
+		return
+	}
+	if r.Rank != nil {
+		if !e.Headline || e.Reference || r.TimeNs.Noisy || r.TimeNs.Marker != "" {
+			v.fail("%s: a rank for a row that is not a measured headline entrant", w)
+		}
+		if *r.Rank < 1 || *r.Rank < *last {
+			v.fail("%s: rank %d after rank %d", w, *r.Rank, *last)
+		}
+		*last = *r.Rank
+		if r.VersusFastest == "" {
+			v.fail("%s: a ranked row without its comparison with the fastest", w)
+		}
+		return
+	}
+	if !oneOf(r.Unranked, unrankedWhy) {
+		v.fail("%s: unknown reason %q", w, r.Unranked)
+	}
+	if r.Unranked == UnrankedVariant && r.VersusFastest == "" {
+		v.fail("%s: a variant without its comparison with the fastest", w)
+	}
+	if r.Unranked == UnrankedMarked && r.TimeNs.Marker == "" {
+		v.fail("%s: marked as unmeasured but has a time", w)
+	}
+}
+
+func (v *validator) hostile(b *Board, entrants, cases, families, grammars map[string]bool) {
+	h := &b.Hostile
+	if h.Caps.WallNs <= 0 || h.Caps.MemoryBytes <= 0 || h.Caps.InputBytes <= 0 {
+		v.fail("hostile: caps must be positive")
+	}
+	for _, c := range h.Cases {
+		v.ref("case "+c.ID, "family", c.Family, families)
+		v.ref("case "+c.ID, "grammar", c.Grammar, grammars)
+		if !slices.IsSorted(c.SizesBytes) {
+			v.fail("case %s: sizes not ascending", c.ID)
+		}
+	}
+	type key struct{ entrant, class string }
+	growth := map[key]int{}
+	outcome := map[key]int{}
+	seen := map[[2]string]bool{}
+	for _, c := range h.Cells {
+		w := "cell " + c.Case + "/" + c.Entrant
+		v.ref(w, "case", c.Case, cases)
+		v.ref(w, "entrant", c.Entrant, entrants)
+		k := [2]string{c.Case, c.Entrant}
+		if seen[k] {
+			v.fail("%s: duplicate", w)
+		}
+		seen[k] = true
+		if c.Marker != "" {
+			if len(c.Runs) > 0 || c.Outcome != "" {
+				v.fail("%s: a marker with runs", w)
+			}
+			continue
+		}
+		if len(c.Runs) == 0 {
+			v.fail("%s: neither a marker nor runs", w)
+			continue
+		}
+		want := OutcomeCompletes
+		for i, r := range c.Runs {
+			if !oneOf(r.Outcome, outcomes) {
+				v.fail("%s: unknown outcome %q", w, r.Outcome)
+			}
+			if r.Outcome != OutcomeCompletes {
+				if i != len(c.Runs)-1 {
+					v.fail("%s: runs after the first that did not complete", w)
+				}
+				want = r.Outcome
+			}
+		}
+		if c.Outcome != want {
+			v.fail("%s: outcome %q, the runs say %q", w, c.Outcome, want)
+		}
+		v.growth(w+" time", c.TimeGrowth)
+		v.growth(w+" memory", c.MemoryGrowth)
+		if c.UnitsGrowth != nil {
+			v.growth(w+" units", *c.UnitsGrowth)
+		}
+		growth[key{c.Entrant, growthKey(c.TimeGrowth)}]++
+		outcome[key{c.Entrant, string(c.Outcome)}]++
+	}
+	for cs := range cases {
+		for e := range entrants {
+			if !seen[[2]string{cs, e}] {
+				v.fail("cell %s/%s: missing", cs, e)
+			}
+		}
+	}
+	for _, s := range h.Summary {
+		v.ref("summary", "entrant", s.Entrant, entrants)
+		for _, c := range s.ByGrowth {
+			g := GrowthClass{Class: c.Class, Degree: c.Degree}
+			if n := growth[key{s.Entrant, growthKey(g)}]; n != c.Cases {
+				v.fail("summary %s: %d cases %s, the cells say %d", s.Entrant, c.Cases, growthKey(g), n)
+			}
+		}
+		for _, c := range s.ByOutcome {
+			if n := outcome[key{s.Entrant, c.Class}]; n != c.Cases {
+				v.fail("summary %s: %d cases %s, the cells say %d", s.Entrant, c.Cases, c.Class, n)
+			}
+		}
+	}
+	for _, s := range h.Stops {
+		v.ref("stop", "case", s.Case, cases)
+		v.ref("stop", "entrant", s.Entrant, entrants)
+		if !oneOf(s.Outcome, outcomes) || s.Outcome == OutcomeCompletes {
+			v.fail("stop %s/%s: outcome %q is not a stop", s.Case, s.Entrant, s.Outcome)
+		}
+	}
+	for _, c := range h.Cancel {
+		v.ref("cancellation", "entrant", c.Entrant, entrants)
+		v.ref("cancellation", "case", c.Case, cases)
+		v.value("cancellation "+c.Entrant, c.LatencyNs)
+	}
+}
+
+func growthKey(g GrowthClass) string {
+	if g.Degree != nil {
+		return fmt.Sprintf("%s-%.1f", g.Class, *g.Degree)
+	}
+	return g.Class
+}

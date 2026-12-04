@@ -1,0 +1,1480 @@
+{
+  "schema": 1,
+  "run": {
+    "syntaxir": {
+      "repository": "https://github.com/syntaxir/syntaxir",
+      "commit": "0123456789abcdef0123456789abcdef01234567"
+    },
+    "harness": {
+      "repository": "https://github.com/syntaxir/bench",
+      "commit": "89abcdef0123456789abcdef0123456789abcdef"
+    },
+    "windowStart": "2026-12-06T01:00:00Z",
+    "windowEnd": "2026-12-06T05:00:00Z",
+    "machine": {
+      "model": "Example machine",
+      "cpu": "Example CPU",
+      "cores": 16,
+      "memoryBytes": 68719476736,
+      "os": "macOS 27.2",
+      "power": "ac power throughout"
+    },
+    "toolchains": {
+      "go": "go1.27.1",
+      "node": "v24.11.0"
+    },
+    "env": [
+      "GOMAXPROCS=16",
+      "GOGC=100",
+      "GOMEMLIMIT=off",
+      "GOEXPERIMENT="
+    ],
+    "parts": [
+      {
+        "name": "go",
+        "timed": true,
+        "rounds": 20,
+        "aaGeomean": 1.002
+      },
+      {
+        "name": "wedge",
+        "timed": true,
+        "rounds": 20,
+        "aaGeomean": 0.998
+      },
+      {
+        "name": "exact",
+        "timed": false,
+        "rounds": 0,
+        "aaGeomean": 0
+      }
+    ],
+    "rerun": "go run ./cmd/timed -main https://github.com/syntaxir/syntaxir -head 0123456789abcdef0123456789abcdef01234567"
+  },
+  "frameworks": [
+    {
+      "id": "syntaxir",
+      "name": "SyntaxIR",
+      "version": "0123456789ab",
+      "url": "https://github.com/syntaxir/syntaxir",
+      "reference": false,
+      "published": true
+    },
+    {
+      "id": "go-stdlib",
+      "name": "Go standard library",
+      "version": "go1.27.1",
+      "url": "https://pkg.go.dev/std",
+      "reference": true,
+      "published": true
+    },
+    {
+      "id": "pigeon",
+      "name": "pigeon",
+      "version": "v1.3.0",
+      "url": "https://github.com/mna/pigeon",
+      "reference": false,
+      "published": true
+    },
+    {
+      "id": "tree-sitter",
+      "name": "tree-sitter",
+      "version": "",
+      "url": "https://tree-sitter.github.io",
+      "reference": false,
+      "published": false
+    }
+  ],
+  "entrants": [
+    {
+      "id": "syntaxir/go/generated",
+      "framework": "syntaxir",
+      "language": "go",
+      "runtime": "Go",
+      "variation": {
+        "label": "generated, speed profile",
+        "backend": "generated",
+        "profile": "speed",
+        "limits": "on",
+        "position": "codepoints"
+      },
+      "outputClass": "typed-values",
+      "headline": true,
+      "reference": false,
+      "configuration": "sxir gen -optimize speed",
+      "reproduce": "go run ./cmd/timed -parts go -bench Parse/JSON/generated"
+    },
+    {
+      "id": "syntaxir/go/generated/limits-off",
+      "framework": "syntaxir",
+      "language": "go",
+      "runtime": "Go",
+      "variation": {
+        "label": "generated, limits off",
+        "backend": "generated",
+        "profile": "speed",
+        "limits": "off",
+        "position": "codepoints"
+      },
+      "outputClass": "typed-values",
+      "headline": false,
+      "reference": false,
+      "configuration": "sxir gen -optimize speed -limits=off",
+      "reproduce": "go run ./cmd/timed -parts go"
+    },
+    {
+      "id": "syntaxir/go/generated/tree",
+      "framework": "syntaxir",
+      "language": "go",
+      "runtime": "Go",
+      "variation": {
+        "label": "generated, default values, source information",
+        "backend": "generated",
+        "profile": "speed",
+        "limits": "on",
+        "position": "codepoints",
+        "defaultValues": true,
+        "sourceInfo": true
+      },
+      "outputClass": "syntax-tree",
+      "headline": true,
+      "reference": false,
+      "configuration": "sxir gen -default-value -source-info",
+      "reproduce": "go run ./cmd/timed -parts go"
+    },
+    {
+      "id": "syntaxir/go/vm-recursive/recognize",
+      "framework": "syntaxir",
+      "language": "go",
+      "runtime": "Go",
+      "variation": {
+        "label": "recursive bytecode VM",
+        "backend": "vm-recursive",
+        "limits": "on",
+        "position": "codepoints"
+      },
+      "outputClass": "matching",
+      "headline": true,
+      "reference": false,
+      "configuration": "Recognize",
+      "reproduce": "go run ./cmd/timed -parts go"
+    },
+    {
+      "id": "syntaxir/ts/generated",
+      "framework": "syntaxir",
+      "language": "typescript",
+      "runtime": "TypeScript on Node 24",
+      "variation": {
+        "label": "generated TypeScript",
+        "backend": "generated",
+        "limits": "on",
+        "position": "codepoints"
+      },
+      "outputClass": "typed-values",
+      "headline": true,
+      "reference": false,
+      "configuration": "sxir gen -lang ts",
+      "reproduce": "go run ./cmd/timed -parts ts"
+    },
+    {
+      "id": "go-stdlib/encoding-json",
+      "framework": "go-stdlib",
+      "language": "go",
+      "runtime": "Go",
+      "variation": {
+        "label": "encoding/json Unmarshal"
+      },
+      "outputClass": "typed-values",
+      "headline": true,
+      "reference": true,
+      "leavesOut": "no positions",
+      "configuration": "json.Unmarshal into any",
+      "reproduce": "go run ./cmd/timed -parts go"
+    },
+    {
+      "id": "go-stdlib/json-valid",
+      "framework": "go-stdlib",
+      "language": "go",
+      "runtime": "Go",
+      "variation": {
+        "label": "json.Valid"
+      },
+      "outputClass": "matching",
+      "headline": true,
+      "reference": false,
+      "configuration": "json.Valid",
+      "reproduce": "go run ./cmd/timed -parts go"
+    },
+    {
+      "id": "pigeon/go",
+      "framework": "pigeon",
+      "language": "go",
+      "runtime": "Go",
+      "variation": {
+        "label": "pigeon",
+        "mode": "default"
+      },
+      "outputClass": "typed-values",
+      "headline": true,
+      "reference": false,
+      "configuration": "pigeon v1.3.0, no options",
+      "reproduce": "go run ./cmd/timed -parts wedge"
+    },
+    {
+      "id": "tree-sitter/c",
+      "framework": "tree-sitter",
+      "language": "c",
+      "runtime": "C through cgo",
+      "variation": {
+        "label": "tree-sitter",
+        "mode": "default"
+      },
+      "outputClass": "syntax-tree",
+      "headline": true,
+      "reference": false,
+      "configuration": "",
+      "reproduce": ""
+    }
+  ],
+  "grammars": [
+    {
+      "id": "json",
+      "name": "JSON",
+      "inputShape": "nested objects and arrays generated from a fixed seed",
+      "sources": [
+        {
+          "kind": "generated",
+          "seed": "1",
+          "sha256": "aa00112233445566778899aabbccddeeff00112233445566778899aabbccddee",
+          "reproducible": true
+        }
+      ]
+    },
+    {
+      "id": "calc",
+      "name": "Calculator",
+      "inputShape": "arithmetic expressions",
+      "sources": [
+        {
+          "kind": "stored",
+          "licence": "CC0-1.0",
+          "sha256": "bb00112233445566778899aabbccddeeff00112233445566778899aabbccddee",
+          "reproducible": true
+        }
+      ]
+    },
+    {
+      "id": "python",
+      "name": "Python",
+      "inputShape": "real source files cut and joined at definitions",
+      "sources": [
+        {
+          "kind": "reference",
+          "url": "https://example.org/source.tar.gz",
+          "version": "v1.0.0",
+          "licence": "PSF-2.0",
+          "sha256": "cc00112233445566778899aabbccddeeff00112233445566778899aabbccddee",
+          "reproducible": false
+        }
+      ]
+    }
+  ],
+  "coverage": [
+    {
+      "grammar": "json",
+      "framework": "syntaxir",
+      "state": "equivalent"
+    },
+    {
+      "grammar": "json",
+      "framework": "go-stdlib",
+      "state": "equivalent"
+    },
+    {
+      "grammar": "json",
+      "framework": "pigeon",
+      "state": "equivalence-not-checked"
+    },
+    {
+      "grammar": "json",
+      "framework": "tree-sitter",
+      "state": "not-yet-measured"
+    },
+    {
+      "grammar": "calc",
+      "framework": "syntaxir",
+      "state": "equivalent"
+    },
+    {
+      "grammar": "calc",
+      "framework": "go-stdlib",
+      "state": "no-equivalent-grammar"
+    },
+    {
+      "grammar": "calc",
+      "framework": "pigeon",
+      "state": "equivalence-not-checked"
+    },
+    {
+      "grammar": "calc",
+      "framework": "tree-sitter",
+      "state": "grammar-not-written"
+    },
+    {
+      "grammar": "python",
+      "framework": "syntaxir",
+      "state": "equivalent"
+    },
+    {
+      "grammar": "python",
+      "framework": "go-stdlib",
+      "state": "no-equivalent-grammar"
+    },
+    {
+      "grammar": "python",
+      "framework": "pigeon",
+      "state": "no-equivalent-grammar"
+    },
+    {
+      "grammar": "python",
+      "framework": "tree-sitter",
+      "state": "not-yet-measured"
+    }
+  ],
+  "leaderboard": [
+    {
+      "grammar": "json",
+      "inputBytes": 262144,
+      "inputName": "256 KB",
+      "outputClass": "typed-values",
+      "rows": [
+        {
+          "entrant": "syntaxir/go/generated",
+          "timeNs": {
+            "value": 3890000,
+            "lo": 3870000,
+            "hi": 3910000,
+            "aa": 1.003
+          },
+          "bytesPerSecond": {
+            "value": 67400000,
+            "lo": 67000000,
+            "hi": 67700000,
+            "aa": 1.003
+          },
+          "allocBytes": {
+            "value": 2580000,
+            "exact": true
+          },
+          "allocs": {
+            "value": 260,
+            "exact": true
+          },
+          "rank": 1,
+          "versusFastest": "fastest"
+        },
+        {
+          "entrant": "pigeon/go",
+          "timeNs": {
+            "value": 40100000,
+            "lo": 39800000,
+            "hi": 40500000,
+            "aa": 0.997
+          },
+          "bytesPerSecond": {
+            "value": 6540000,
+            "lo": 6470000,
+            "hi": 6590000,
+            "aa": 0.997
+          },
+          "allocBytes": {
+            "value": 51200000,
+            "exact": true
+          },
+          "allocs": {
+            "value": 812000,
+            "exact": true
+          },
+          "unranked": "equivalence-not-checked"
+        },
+        {
+          "entrant": "syntaxir/go/generated/limits-off",
+          "timeNs": {
+            "value": 3700000,
+            "lo": 3680000,
+            "hi": 3730000,
+            "aa": 1.001
+          },
+          "bytesPerSecond": {
+            "value": 70800000,
+            "lo": 70300000,
+            "hi": 71200000,
+            "aa": 1.001
+          },
+          "allocBytes": {
+            "value": 2580000,
+            "exact": true
+          },
+          "allocs": {
+            "value": 258,
+            "exact": true
+          },
+          "unranked": "variant",
+          "versusFastest": "0.95× the fastest's time"
+        },
+        {
+          "entrant": "go-stdlib/encoding-json",
+          "timeNs": {
+            "value": 3500000,
+            "lo": 3490000,
+            "hi": 3520000,
+            "aa": 1
+          },
+          "bytesPerSecond": {
+            "value": 74900000,
+            "lo": 74500000,
+            "hi": 75100000,
+            "aa": 1
+          },
+          "allocBytes": {
+            "value": 2190000,
+            "exact": true
+          },
+          "allocs": {
+            "value": 53340,
+            "exact": true
+          },
+          "unranked": "reference"
+        },
+        {
+          "entrant": "syntaxir/ts/generated",
+          "timeNs": {
+            "value": 9100000,
+            "lo": 8200000,
+            "hi": 10400000,
+            "aa": 1.031
+          },
+          "bytesPerSecond": {
+            "value": 28800000,
+            "lo": 25200000,
+            "hi": 32000000,
+            "aa": 1.031,
+            "noisy": true
+          },
+          "allocBytes": {
+            "marker": "not-measured"
+          },
+          "allocs": {
+            "marker": "not-measured"
+          },
+          "unranked": "noisy"
+        }
+      ]
+    },
+    {
+      "grammar": "json",
+      "inputBytes": 262144,
+      "inputName": "256 KB",
+      "outputClass": "matching",
+      "rows": [
+        {
+          "entrant": "go-stdlib/json-valid",
+          "timeNs": {
+            "value": 314000,
+            "lo": 313000,
+            "hi": 316000,
+            "aa": 1
+          },
+          "bytesPerSecond": {
+            "value": 835000000,
+            "lo": 830000000,
+            "hi": 838000000,
+            "aa": 1
+          },
+          "allocBytes": {
+            "value": 0,
+            "exact": true
+          },
+          "allocs": {
+            "value": 0,
+            "exact": true
+          },
+          "rank": 1,
+          "versusFastest": "fastest"
+        },
+        {
+          "entrant": "syntaxir/go/vm-recursive/recognize",
+          "timeNs": {
+            "value": 2530000,
+            "lo": 2510000,
+            "hi": 2550000,
+            "aa": 1.002
+          },
+          "bytesPerSecond": {
+            "value": 104000000,
+            "lo": 103000000,
+            "hi": 105000000,
+            "aa": 1.002
+          },
+          "allocBytes": {
+            "value": 4096,
+            "exact": true
+          },
+          "allocs": {
+            "value": 3,
+            "exact": true
+          },
+          "rank": 2,
+          "versusFastest": "8.06× the fastest's time"
+        }
+      ]
+    },
+    {
+      "grammar": "python",
+      "inputBytes": 1048576,
+      "inputName": "1 MB",
+      "outputClass": "syntax-tree",
+      "rows": [
+        {
+          "entrant": "syntaxir/go/generated/tree",
+          "timeNs": {
+            "marker": "not-reproducible"
+          },
+          "bytesPerSecond": {
+            "marker": "not-reproducible"
+          },
+          "allocBytes": {
+            "marker": "not-reproducible"
+          },
+          "allocs": {
+            "marker": "not-reproducible"
+          },
+          "unranked": "marked"
+        },
+        {
+          "entrant": "tree-sitter/c",
+          "timeNs": {
+            "marker": "not-yet-measured"
+          },
+          "bytesPerSecond": {
+            "marker": "not-yet-measured"
+          },
+          "allocBytes": {
+            "marker": "not-yet-measured"
+          },
+          "allocs": {
+            "marker": "not-yet-measured"
+          },
+          "unranked": "marked"
+        }
+      ]
+    }
+  ],
+  "scaling": [
+    {
+      "grammar": "json",
+      "series": [
+        {
+          "entrant": "syntaxir/go/generated",
+          "fits": [
+            {
+              "measure": "throughput",
+              "points": [
+                {
+                  "inputBytes": 1024,
+                  "value": {
+                    "value": 60000000,
+                    "lo": 59000000,
+                    "hi": 61000000,
+                    "aa": 1
+                  }
+                },
+                {
+                  "inputBytes": 2048,
+                  "value": {
+                    "value": 63000000,
+                    "lo": 62000000,
+                    "hi": 64000000,
+                    "aa": 1
+                  }
+                },
+                {
+                  "inputBytes": 4096,
+                  "value": {
+                    "value": 65000000,
+                    "lo": 64000000,
+                    "hi": 66000000,
+                    "aa": 1
+                  }
+                },
+                {
+                  "inputBytes": 8192,
+                  "value": {
+                    "value": 66000000,
+                    "lo": 65000000,
+                    "hi": 67000000,
+                    "aa": 1
+                  }
+                },
+                {
+                  "inputBytes": 16384,
+                  "value": {
+                    "value": 66000000,
+                    "lo": 65000000,
+                    "hi": 67000000,
+                    "aa": 1
+                  }
+                },
+                {
+                  "inputBytes": 32768,
+                  "value": {
+                    "value": 67000000,
+                    "lo": 66000000,
+                    "hi": 68000000,
+                    "aa": 1
+                  }
+                }
+              ],
+              "slope": 1.01,
+              "bound": 1.1,
+              "verdict": "proportional",
+              "doubling": "2× input → 2.0× time",
+              "worstDoubling": 2.06,
+              "worstDoublingFromBytes": 4096
+            },
+            {
+              "measure": "peak-memory",
+              "points": [
+                {
+                  "inputBytes": 1024,
+                  "value": {
+                    "value": 9000000,
+                    "lo": 8000000,
+                    "hi": 10000000,
+                    "aa": 1
+                  }
+                },
+                {
+                  "inputBytes": 32768,
+                  "value": {
+                    "value": 11000000,
+                    "lo": 10000000,
+                    "hi": 12000000,
+                    "aa": 1
+                  }
+                }
+              ],
+              "slopeNoisy": true,
+              "bound": 1.1,
+              "verdict": "noisy",
+              "doubling": "2× input → 1.7–2.4× peak memory"
+            },
+            {
+              "measure": "alloc-bytes",
+              "points": [
+                {
+                  "inputBytes": 1024,
+                  "value": {
+                    "value": 10240,
+                    "exact": true
+                  }
+                },
+                {
+                  "inputBytes": 2048,
+                  "value": {
+                    "value": 20480,
+                    "exact": true
+                  }
+                }
+              ],
+              "slope": 1,
+              "bound": 1.05,
+              "verdict": "proportional",
+              "doubling": "2× input → 2.0× allocated bytes"
+            }
+          ]
+        },
+        {
+          "entrant": "go-stdlib/encoding-json",
+          "fits": [
+            {
+              "measure": "time",
+              "points": [
+                {
+                  "inputBytes": 1024,
+                  "value": {
+                    "value": 13000,
+                    "lo": 12900,
+                    "hi": 13100,
+                    "aa": 1
+                  }
+                },
+                {
+                  "inputBytes": 2048,
+                  "value": {
+                    "value": 31000,
+                    "lo": 30800,
+                    "hi": 31200,
+                    "aa": 1
+                  },
+                  "outcome": "runaway"
+                }
+              ],
+              "slope": 1.26,
+              "bound": 1.1,
+              "verdict": "grows-faster",
+              "doubling": "2× input → 2.4× time"
+            }
+          ]
+        },
+        {
+          "entrant": "pigeon/go",
+          "marker": "not-yet-measured"
+        }
+      ]
+    }
+  ],
+  "hostile": {
+    "caps": {
+      "wallNs": 10000000000,
+      "memoryBytes": 4000000000,
+      "inputBytes": 67108864
+    },
+    "families": [
+      {
+        "id": "deep-nesting",
+        "name": "Deep nesting",
+        "description": "Brackets nested to the input's length.",
+        "targets": [
+          "peg-packrat",
+          "ll",
+          "hand-written"
+        ],
+        "reproduce": "https://github.com/syntaxir/bench/tree/main/hostile/deep-nesting"
+      },
+      {
+        "id": "operator-restart",
+        "name": "Operator chains that restart their scan",
+        "description": "Long operator chains that fail at the end.",
+        "targets": [
+          "syntaxir"
+        ],
+        "reproduce": "https://github.com/syntaxir/bench/tree/main/hostile/operator-restart"
+      }
+    ],
+    "cases": [
+      {
+        "id": "json-deep",
+        "family": "deep-nesting",
+        "grammar": "json",
+        "generator": "[[[...]]]",
+        "sizesBytes": [
+          1024,
+          2048,
+          4096
+        ],
+        "classification": "Linear",
+        "outsideConditions": false
+      },
+      {
+        "id": "calc-restart",
+        "family": "operator-restart",
+        "grammar": "calc",
+        "generator": "1+1+...+1+",
+        "sizesBytes": [
+          1024,
+          2048,
+          4096
+        ],
+        "classification": "Polynomial of degree 2",
+        "outsideConditions": true
+      }
+    ],
+    "cells": [
+      {
+        "case": "json-deep",
+        "entrant": "syntaxir/go/generated",
+        "runs": [
+          {
+            "inputBytes": 1024,
+            "outcome": "completes",
+            "wallNs": 20000,
+            "peakBytes": 8000000,
+            "units": 4100
+          },
+          {
+            "inputBytes": 2048,
+            "outcome": "controlled-stop",
+            "wallNs": 35000,
+            "peakBytes": 8000000,
+            "units": 8200,
+            "message": "1:1025: nesting limit 1000 exceeded"
+          }
+        ],
+        "outcome": "controlled-stop",
+        "timeGrowth": {
+          "class": "linear",
+          "slope": 1
+        },
+        "memoryGrowth": {
+          "class": "linear",
+          "slope": 1
+        },
+        "unitsGrowth": {
+          "class": "linear",
+          "slope": 1
+        }
+      },
+      {
+        "case": "json-deep",
+        "entrant": "syntaxir/go/generated/limits-off",
+        "runs": [
+          {
+            "inputBytes": 1024,
+            "outcome": "crash",
+            "wallNs": 900000,
+            "peakBytes": 1100000000,
+            "message": "goroutine stack exceeds 1000000000-byte limit"
+          }
+        ],
+        "outcome": "crash",
+        "timeGrowth": {
+          "class": "undetermined"
+        },
+        "memoryGrowth": {
+          "class": "undetermined"
+        }
+      },
+      {
+        "case": "json-deep",
+        "entrant": "go-stdlib/encoding-json",
+        "runs": [
+          {
+            "inputBytes": 1024,
+            "outcome": "completes",
+            "wallNs": 9000,
+            "peakBytes": 6000000,
+            "message": "invalid character"
+          },
+          {
+            "inputBytes": 2048,
+            "outcome": "completes",
+            "wallNs": 18000,
+            "peakBytes": 6000000
+          },
+          {
+            "inputBytes": 4096,
+            "outcome": "completes",
+            "wallNs": 36000,
+            "peakBytes": 6000000
+          }
+        ],
+        "outcome": "completes",
+        "timeGrowth": {
+          "class": "linear",
+          "slope": 1.02
+        },
+        "memoryGrowth": {
+          "class": "linear",
+          "slope": 1
+        }
+      },
+      {
+        "case": "calc-restart",
+        "entrant": "syntaxir/go/generated",
+        "runs": [
+          {
+            "inputBytes": 1024,
+            "outcome": "completes",
+            "wallNs": 1000000,
+            "peakBytes": 8000000,
+            "units": 270000
+          },
+          {
+            "inputBytes": 2048,
+            "outcome": "completes",
+            "wallNs": 4000000,
+            "peakBytes": 8000000,
+            "units": 1080000
+          },
+          {
+            "inputBytes": 4096,
+            "outcome": "completes",
+            "wallNs": 16000000,
+            "peakBytes": 8000000,
+            "units": 4320000
+          }
+        ],
+        "outcome": "completes",
+        "timeGrowth": {
+          "class": "polynomial",
+          "degree": 2,
+          "slope": 1.98
+        },
+        "memoryGrowth": {
+          "class": "linear",
+          "slope": 1
+        },
+        "unitsGrowth": {
+          "class": "polynomial",
+          "degree": 2,
+          "slope": 2
+        }
+      },
+      {
+        "case": "calc-restart",
+        "entrant": "syntaxir/go/generated/limits-off",
+        "runs": [
+          {
+            "inputBytes": 1024,
+            "outcome": "completes",
+            "wallNs": 2000000000,
+            "peakBytes": 8000000
+          },
+          {
+            "inputBytes": 2048,
+            "outcome": "runaway",
+            "wallNs": 10000000000,
+            "peakBytes": 9000000
+          }
+        ],
+        "outcome": "runaway",
+        "timeGrowth": {
+          "class": "exponential"
+        },
+        "memoryGrowth": {
+          "class": "linear",
+          "slope": 1
+        }
+      },
+      {
+        "case": "calc-restart",
+        "entrant": "go-stdlib/encoding-json",
+        "marker": "no-equivalent-grammar",
+        "timeGrowth": {
+          "class": ""
+        },
+        "memoryGrowth": {
+          "class": ""
+        }
+      },
+      {
+        "case": "json-deep",
+        "entrant": "syntaxir/go/generated/tree",
+        "marker": "not-yet-measured",
+        "timeGrowth": {
+          "class": ""
+        },
+        "memoryGrowth": {
+          "class": ""
+        }
+      },
+      {
+        "case": "calc-restart",
+        "entrant": "syntaxir/go/generated/tree",
+        "marker": "grammar-not-written",
+        "timeGrowth": {
+          "class": ""
+        },
+        "memoryGrowth": {
+          "class": ""
+        }
+      },
+      {
+        "case": "json-deep",
+        "entrant": "syntaxir/go/vm-recursive/recognize",
+        "marker": "not-yet-measured",
+        "timeGrowth": {
+          "class": ""
+        },
+        "memoryGrowth": {
+          "class": ""
+        }
+      },
+      {
+        "case": "calc-restart",
+        "entrant": "syntaxir/go/vm-recursive/recognize",
+        "marker": "not-yet-measured",
+        "timeGrowth": {
+          "class": ""
+        },
+        "memoryGrowth": {
+          "class": ""
+        }
+      },
+      {
+        "case": "json-deep",
+        "entrant": "syntaxir/ts/generated",
+        "marker": "not-yet-measured",
+        "timeGrowth": {
+          "class": ""
+        },
+        "memoryGrowth": {
+          "class": ""
+        }
+      },
+      {
+        "case": "calc-restart",
+        "entrant": "syntaxir/ts/generated",
+        "marker": "not-yet-measured",
+        "timeGrowth": {
+          "class": ""
+        },
+        "memoryGrowth": {
+          "class": ""
+        }
+      },
+      {
+        "case": "json-deep",
+        "entrant": "go-stdlib/json-valid",
+        "marker": "not-yet-measured",
+        "timeGrowth": {
+          "class": ""
+        },
+        "memoryGrowth": {
+          "class": ""
+        }
+      },
+      {
+        "case": "calc-restart",
+        "entrant": "go-stdlib/json-valid",
+        "marker": "no-equivalent-grammar",
+        "timeGrowth": {
+          "class": ""
+        },
+        "memoryGrowth": {
+          "class": ""
+        }
+      },
+      {
+        "case": "json-deep",
+        "entrant": "pigeon/go",
+        "marker": "not-yet-measured",
+        "timeGrowth": {
+          "class": ""
+        },
+        "memoryGrowth": {
+          "class": ""
+        }
+      },
+      {
+        "case": "calc-restart",
+        "entrant": "pigeon/go",
+        "marker": "not-yet-measured",
+        "timeGrowth": {
+          "class": ""
+        },
+        "memoryGrowth": {
+          "class": ""
+        }
+      },
+      {
+        "case": "json-deep",
+        "entrant": "tree-sitter/c",
+        "marker": "not-yet-measured",
+        "timeGrowth": {
+          "class": ""
+        },
+        "memoryGrowth": {
+          "class": ""
+        }
+      },
+      {
+        "case": "calc-restart",
+        "entrant": "tree-sitter/c",
+        "marker": "not-yet-measured",
+        "timeGrowth": {
+          "class": ""
+        },
+        "memoryGrowth": {
+          "class": ""
+        }
+      }
+    ],
+    "summary": [
+      {
+        "entrant": "syntaxir/go/generated",
+        "byGrowth": [
+          {
+            "class": "linear",
+            "cases": 1
+          },
+          {
+            "class": "polynomial",
+            "degree": 2,
+            "cases": 1
+          },
+          {
+            "class": "exponential",
+            "cases": 0
+          }
+        ],
+        "byOutcome": [
+          {
+            "class": "completes",
+            "cases": 1
+          },
+          {
+            "class": "controlled-stop",
+            "cases": 1
+          },
+          {
+            "class": "runaway",
+            "cases": 0
+          },
+          {
+            "class": "crash",
+            "cases": 0
+          }
+        ]
+      },
+      {
+        "entrant": "syntaxir/go/generated/limits-off",
+        "byGrowth": [
+          {
+            "class": "linear",
+            "cases": 0
+          },
+          {
+            "class": "exponential",
+            "cases": 1
+          },
+          {
+            "class": "undetermined",
+            "cases": 1
+          }
+        ],
+        "byOutcome": [
+          {
+            "class": "completes",
+            "cases": 0
+          },
+          {
+            "class": "controlled-stop",
+            "cases": 0
+          },
+          {
+            "class": "runaway",
+            "cases": 1
+          },
+          {
+            "class": "crash",
+            "cases": 1
+          }
+        ]
+      },
+      {
+        "entrant": "go-stdlib/encoding-json",
+        "byGrowth": [
+          {
+            "class": "linear",
+            "cases": 1
+          }
+        ],
+        "byOutcome": [
+          {
+            "class": "completes",
+            "cases": 1
+          },
+          {
+            "class": "controlled-stop",
+            "cases": 0
+          },
+          {
+            "class": "runaway",
+            "cases": 0
+          },
+          {
+            "class": "crash",
+            "cases": 0
+          }
+        ]
+      }
+    ],
+    "stops": [
+      {
+        "case": "json-deep",
+        "inputBytes": 2048,
+        "entrant": "syntaxir/go/generated",
+        "outcome": "controlled-stop",
+        "wallNs": 35000,
+        "peakBytes": 8000000,
+        "message": "1:1025: nesting limit 1000 exceeded"
+      },
+      {
+        "case": "calc-restart",
+        "inputBytes": 2048,
+        "entrant": "syntaxir/go/generated/limits-off",
+        "outcome": "runaway",
+        "wallNs": 10000000000,
+        "peakBytes": 9000000
+      }
+    ],
+    "cancellation": [
+      {
+        "entrant": "syntaxir/go/generated",
+        "case": "calc-restart",
+        "latencyNs": {
+          "value": 12000,
+          "lo": 11000,
+          "hi": 14000,
+          "aa": 1.01
+        }
+      },
+      {
+        "entrant": "go-stdlib/encoding-json",
+        "case": "json-deep",
+        "latencyNs": {
+          "marker": "not-honoured"
+        }
+      }
+    ]
+  },
+  "promise": {
+    "classes": [
+      {
+        "class": "Linear",
+        "promise": "Every parse from the start rule has a cost of at most c · (n + 1)"
+      },
+      {
+        "class": "Linear given an environment bound",
+        "promise": "Every parse has a cost of at most c · K · (L + 1) · (n + 1)"
+      },
+      {
+        "class": "Polynomial of degree k",
+        "promise": "None; an estimate of a bound"
+      },
+      {
+        "class": "Unknown",
+        "promise": "None; the classifier cannot bound the cost"
+      },
+      {
+        "class": "Exponential",
+        "promise": "None; an estimate"
+      }
+    ],
+    "source": "https://github.com/syntaxir/syntaxir/blob/0123456789abcdef0123456789abcdef01234567/spec/runtime/parsing.md#classification",
+    "proofStatus": "The proof is complete except the steps listed as open.",
+    "proofSource": "https://github.com/syntaxir/syntaxir/blob/0123456789abcdef0123456789abcdef01234567/spec/proofs/linear-cost.md",
+    "controls": [
+      {
+        "set": "linear",
+        "grammar": "list",
+        "predicted": "Linear",
+        "points": [
+          {
+            "inputBytes": 1000,
+            "value": {
+              "value": 4000,
+              "exact": true
+            }
+          },
+          {
+            "inputBytes": 2000,
+            "value": {
+              "value": 8000,
+              "exact": true
+            }
+          },
+          {
+            "inputBytes": 4000,
+            "value": {
+              "value": 16000,
+              "exact": true
+            }
+          }
+        ],
+        "measured": {
+          "class": "linear",
+          "slope": 1
+        },
+        "holds": true
+      },
+      {
+        "set": "quadratic",
+        "grammar": "restart",
+        "predicted": "Polynomial of degree 2",
+        "points": [
+          {
+            "inputBytes": 1000,
+            "value": {
+              "value": 1000000,
+              "exact": true
+            }
+          },
+          {
+            "inputBytes": 2000,
+            "value": {
+              "value": 4000000,
+              "exact": true
+            }
+          },
+          {
+            "inputBytes": 4000,
+            "value": {
+              "value": 16000000,
+              "exact": true
+            }
+          }
+        ],
+        "measured": {
+          "class": "polynomial",
+          "degree": 2,
+          "slope": 2
+        },
+        "holds": true
+      }
+    ],
+    "held": 2,
+    "total": 2,
+    "randomGrammars": {
+      "seed": "1",
+      "grammars": 1000,
+      "linear": 612,
+      "held": 612
+    },
+    "worstSlopes": [
+      {
+        "set": "linear",
+        "measure": "units",
+        "slope": 1.02,
+        "case": "list"
+      }
+    ]
+  },
+  "latency": [
+    {
+      "kind": "short",
+      "grammar": "json",
+      "inputBytes": 256,
+      "entrant": "syntaxir/go/generated",
+      "medianNs": {
+        "value": 1800,
+        "lo": 1790,
+        "hi": 1810,
+        "aa": 1
+      },
+      "p99Ns": {
+        "value": 2600,
+        "lo": 2500,
+        "hi": 2800,
+        "aa": 1
+      }
+    },
+    {
+      "kind": "first-parse",
+      "grammar": "json",
+      "inputBytes": 1024,
+      "entrant": "syntaxir/go/generated",
+      "medianNs": {
+        "value": 95000,
+        "lo": 93000,
+        "hi": 97000,
+        "aa": 1
+      },
+      "p99Ns": {
+        "marker": "not-measured"
+      }
+    },
+    {
+      "kind": "edit",
+      "grammar": "json",
+      "inputBytes": 0,
+      "editKind": "same-length",
+      "documentLines": 100000,
+      "entrant": "syntaxir/go/generated",
+      "medianNs": {
+        "value": 42000,
+        "lo": 41000,
+        "hi": 43000,
+        "aa": 1
+      },
+      "p99Ns": {
+        "value": 90000,
+        "lo": 85000,
+        "hi": 96000,
+        "aa": 1
+      }
+    },
+    {
+      "kind": "edit",
+      "grammar": "json",
+      "inputBytes": 0,
+      "editKind": "same-length",
+      "documentLines": 100000,
+      "entrant": "go-stdlib/encoding-json",
+      "medianNs": {
+        "value": 310000000,
+        "lo": 305000000,
+        "hi": 315000000,
+        "aa": 1
+      },
+      "p99Ns": {
+        "value": 330000000,
+        "lo": 320000000,
+        "hi": 340000000,
+        "aa": 1
+      },
+      "fullReparse": true
+    }
+  ],
+  "sizes": [
+    {
+      "grammar": "json",
+      "entrant": "syntaxir/go/generated",
+      "generatedSourceBytes": {
+        "value": 180000,
+        "exact": true
+      },
+      "programBytes": {
+        "value": 3100000,
+        "exact": true
+      },
+      "gzipBytes": {
+        "marker": "not-measured"
+      }
+    },
+    {
+      "grammar": "json",
+      "entrant": "syntaxir/ts/generated",
+      "generatedSourceBytes": {
+        "value": 150000,
+        "exact": true
+      },
+      "programBytes": {
+        "marker": "not-measured"
+      },
+      "gzipBytes": {
+        "value": 21000,
+        "exact": true
+      }
+    },
+    {
+      "grammar": "calc",
+      "entrant": "pigeon/go",
+      "generatedSourceBytes": {
+        "marker": "generates-nothing"
+      },
+      "programBytes": {
+        "marker": "not-yet-measured"
+      },
+      "gzipBytes": {
+        "marker": "not-measured"
+      }
+    }
+  ],
+  "method": {
+    "rounds": 20,
+    "confidence": 0.95,
+    "aaLimit": 0.015,
+    "bounds": {
+      "alloc-bytes": 1.05,
+      "peak-memory": 1.1,
+      "throughput": 1.1,
+      "time": 1.1,
+      "units": 1.05
+    },
+    "editBound": 0.1,
+    "complexityBand": 2.2191
+  }
+}

@@ -1,0 +1,71 @@
+package board
+
+import (
+	"strings"
+	"testing"
+)
+
+// TestValidateRejects breaks one invariant of the fixture at a time and checks that Validate names
+// it.
+func TestValidateRejects(t *testing.T) {
+	for _, c := range []struct {
+		name   string
+		break_ func(b *Board)
+		want   string
+	}{
+		{"schema", func(b *Board) { b.Schema = 2 }, "schema 2"},
+		{"short commit", func(b *Board) { b.Run.SyntaxIR.Commit = "0123456" }, "not a full SHA-1"},
+		{"duplicate entrant", func(b *Board) { b.Entrants = append(b.Entrants, b.Entrants[0]) }, "duplicate id"},
+		{"unknown entrant", func(b *Board) { b.Leaderboard[0].Rows[0].Entrant = "nobody" }, `unknown entrant "nobody"`},
+		{"value and marker", func(b *Board) { b.Leaderboard[0].Rows[0].Allocs.Marker = MarkerNotMeasured }, "both a value and a marker"},
+		{"no value", func(b *Board) { b.Leaderboard[0].Rows[0].Allocs = Value{} }, "neither a value nor a marker"},
+		{"outside interval", func(b *Board) { b.Leaderboard[0].Rows[0].TimeNs.Value = f(1) }, "outside its interval"},
+		{"timed without A/A", func(b *Board) { b.Leaderboard[0].Rows[0].TimeNs.AA = nil }, "without its A/A ratio"},
+		{"ranked variant", func(b *Board) {
+			r := &b.Leaderboard[0].Rows[2]
+			r.Rank, r.Unranked = rank(2), ""
+		}, "not a measured headline entrant"},
+		{"rank and reason", func(b *Board) { b.Leaderboard[0].Rows[0].Unranked = UnrankedNoisy }, "exactly one of a rank"},
+		{"ranks decrease", func(b *Board) { b.Leaderboard[1].Rows[1].Rank = rank(0) }, "rank 0"},
+		{"wrong class", func(b *Board) { b.Leaderboard[1].Rows[0].Entrant = "syntaxir/go/generated" }, "in a matching contest"},
+		{"missing coverage", func(b *Board) { b.Coverage = b.Coverage[1:] }, "missing cell"},
+		{"run after a stop", func(b *Board) {
+			c := &b.Hostile.Cells[0]
+			c.Runs = append(c.Runs, HostileRun{InputBytes: 4096, Outcome: OutcomeCompletes})
+		}, "runs after the first"},
+		{"cell outcome", func(b *Board) { b.Hostile.Cells[2].Outcome = OutcomeCrash }, `the runs say "completes"`},
+		{"missing cell", func(b *Board) { b.Hostile.Cells = b.Hostile.Cells[:len(b.Hostile.Cells)-1] }, "missing"},
+		{"summary count", func(b *Board) { b.Hostile.Summary[0].ByOutcome[0].Cases = 7 }, "the cells say 1"},
+		{"degree without polynomial", func(b *Board) { b.Hostile.Cells[0].TimeGrowth.Degree = f(1) }, "a degree exactly"},
+		{"stop that completes", func(b *Board) { b.Hostile.Stops[0].Outcome = OutcomeCompletes }, "is not a stop"},
+		{"promise count", func(b *Board) { b.Promise.Held = 1 }, "held 1 of 2"},
+		{"unknown marker", func(b *Board) { b.Sizes[0].GzipBytes.Marker = "gone" }, `unknown marker "gone"`},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			b := fixture()
+			c.break_(b)
+			err := b.Validate()
+			if err == nil || !strings.Contains(err.Error(), c.want) {
+				t.Fatalf("Validate = %v, want an error containing %q", err, c.want)
+			}
+		})
+	}
+}
+
+// TestDecodeStrict checks that Decode refuses unknown fields and trailing data.
+func TestDecodeStrict(t *testing.T) {
+	data, err := encode(fixture())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Decode(data); err != nil {
+		t.Fatalf("Decode(fixture): %v", err)
+	}
+	unknown := strings.Replace(string(data), `"schema": 1,`, `"schema": 1, "extra": true,`, 1)
+	if _, err := Decode([]byte(unknown)); err == nil {
+		t.Error("Decode accepted an unknown field")
+	}
+	if _, err := Decode(append(data, "{}"...)); err == nil {
+		t.Error("Decode accepted trailing data")
+	}
+}

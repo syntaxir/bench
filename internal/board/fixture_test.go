@@ -1,0 +1,290 @@
+package board
+
+import (
+	"bytes"
+	"encoding/json"
+	"flag"
+	"os"
+	"path/filepath"
+	"testing"
+)
+
+var update = flag.Bool("update", false, "rewrite testdata/board-fixture.json from fixture()")
+
+// fixturePath is a small board that uses every section, output class, coverage state, marker,
+// reason for no rank, outcome and growth class, for the site's pages to be built against. Its
+// numbers are made up; its commits are not real.
+const fixturePath = "testdata/board-fixture.json"
+
+func f(x float64) *float64 { return &x }
+func i64(x int64) *int64   { return &x }
+func rank(n int) *int      { return &n }
+
+func timed(med, lo, hi, aa float64) Value {
+	return Value{Value: f(med), Lo: f(lo), Hi: f(hi), AA: f(aa)}
+}
+func exact(x float64) Value { return Value{Value: f(x), Exact: true} }
+func marked(m Marker) Value { return Value{Marker: m} }
+
+func fixture() *Board {
+	const syntaxir = "https://github.com/syntaxir/syntaxir"
+	const bench = "https://github.com/syntaxir/bench"
+	gen := "syntaxir/go/generated"
+	return &Board{
+		Schema: SchemaVersion,
+		Run: Run{
+			SyntaxIR:    Commit{syntaxir, "0123456789abcdef0123456789abcdef01234567"},
+			Harness:     Commit{bench, "89abcdef0123456789abcdef0123456789abcdef"},
+			WindowStart: "2026-12-06T01:00:00Z",
+			WindowEnd:   "2026-12-06T05:00:00Z",
+			Machine:     Machine{Model: "Example machine", CPU: "Example CPU", Cores: 16, MemoryBytes: 64 << 30, OS: "macOS 27.2", Power: "ac power throughout"},
+			Toolchains:  Toolchain{Go: "go1.27.1", Node: "v24.11.0"},
+			Env:         []string{"GOMAXPROCS=16", "GOGC=100", "GOMEMLIMIT=off", "GOEXPERIMENT="},
+			Parts: []Part{
+				{Name: "go", Timed: true, Rounds: 20, AAGeomean: 1.002},
+				{Name: "wedge", Timed: true, Rounds: 20, AAGeomean: 0.998},
+				{Name: "exact"},
+			},
+			Rerun: "go run ./cmd/timed -main " + syntaxir + " -head 0123456789abcdef0123456789abcdef01234567",
+		},
+		Frameworks: []Framework{
+			{ID: "syntaxir", Name: "SyntaxIR", Version: "0123456789ab", URL: syntaxir, Published: true},
+			{ID: "go-stdlib", Name: "Go standard library", Version: "go1.27.1", URL: "https://pkg.go.dev/std", Reference: true, Published: true},
+			{ID: "pigeon", Name: "pigeon", Version: "v1.3.0", URL: "https://github.com/mna/pigeon", Published: true},
+			{ID: "tree-sitter", Name: "tree-sitter", Version: "", URL: "https://tree-sitter.github.io", Published: false},
+		},
+		Entrants: []Entrant{
+			{ID: gen, Framework: "syntaxir", Language: "go", Runtime: "Go", OutputClass: ClassTypedValues, Headline: true,
+				Variation:     Variation{Label: "generated, speed profile", Backend: "generated", Profile: "speed", Limits: "on", Position: "codepoints"},
+				Configuration: "sxir gen -optimize speed", Reproduce: "go run ./cmd/timed -parts go -bench Parse/JSON/generated"},
+			{ID: gen + "/limits-off", Framework: "syntaxir", Language: "go", Runtime: "Go", OutputClass: ClassTypedValues,
+				Variation:     Variation{Label: "generated, limits off", Backend: "generated", Profile: "speed", Limits: "off", Position: "codepoints"},
+				Configuration: "sxir gen -optimize speed -limits=off", Reproduce: "go run ./cmd/timed -parts go"},
+			{ID: gen + "/tree", Framework: "syntaxir", Language: "go", Runtime: "Go", OutputClass: ClassSyntaxTree, Headline: true,
+				Variation:     Variation{Label: "generated, default values, source information", Backend: "generated", Profile: "speed", Limits: "on", Position: "codepoints", DefaultValues: true, SourceInfo: true},
+				Configuration: "sxir gen -default-value -source-info", Reproduce: "go run ./cmd/timed -parts go"},
+			{ID: "syntaxir/go/vm-recursive/recognize", Framework: "syntaxir", Language: "go", Runtime: "Go", OutputClass: ClassMatching, Headline: true,
+				Variation:     Variation{Label: "recursive bytecode VM", Backend: "vm-recursive", Limits: "on", Position: "codepoints"},
+				Configuration: "Recognize", Reproduce: "go run ./cmd/timed -parts go"},
+			{ID: "syntaxir/ts/generated", Framework: "syntaxir", Language: "typescript", Runtime: "TypeScript on Node 24", OutputClass: ClassTypedValues, Headline: true,
+				Variation:     Variation{Label: "generated TypeScript", Backend: "generated", Limits: "on", Position: "codepoints"},
+				Configuration: "sxir gen -lang ts", Reproduce: "go run ./cmd/timed -parts ts"},
+			{ID: "go-stdlib/encoding-json", Framework: "go-stdlib", Language: "go", Runtime: "Go", OutputClass: ClassTypedValues, Headline: true, Reference: true,
+				LeavesOut: "no positions", Variation: Variation{Label: "encoding/json Unmarshal"}, Configuration: "json.Unmarshal into any", Reproduce: "go run ./cmd/timed -parts go"},
+			{ID: "go-stdlib/json-valid", Framework: "go-stdlib", Language: "go", Runtime: "Go", OutputClass: ClassMatching, Headline: true,
+				Variation: Variation{Label: "json.Valid"}, Configuration: "json.Valid", Reproduce: "go run ./cmd/timed -parts go"},
+			{ID: "pigeon/go", Framework: "pigeon", Language: "go", Runtime: "Go", OutputClass: ClassTypedValues, Headline: true,
+				Variation: Variation{Label: "pigeon", Mode: "default"}, Configuration: "pigeon v1.3.0, no options", Reproduce: "go run ./cmd/timed -parts wedge"},
+			{ID: "tree-sitter/c", Framework: "tree-sitter", Language: "c", Runtime: "C through cgo", OutputClass: ClassSyntaxTree, Headline: true,
+				Variation: Variation{Label: "tree-sitter", Mode: "default"}, Configuration: "", Reproduce: ""},
+		},
+		Grammars: []Grammar{
+			{ID: "json", Name: "JSON", InputShape: "nested objects and arrays generated from a fixed seed",
+				Sources: []InputSource{{Kind: "generated", Seed: "1", SHA256: "aa" + hex62, Reproducible: true}}},
+			{ID: "calc", Name: "Calculator", InputShape: "arithmetic expressions",
+				Sources: []InputSource{{Kind: "stored", Licence: "CC0-1.0", SHA256: "bb" + hex62, Reproducible: true}}},
+			{ID: "python", Name: "Python", InputShape: "real source files cut and joined at definitions",
+				Sources: []InputSource{{Kind: "reference", URL: "https://example.org/source.tar.gz", Version: "v1.0.0", Licence: "PSF-2.0", SHA256: "cc" + hex62, Reproducible: false}}},
+		},
+		Coverage: []Coverage{
+			{"json", "syntaxir", CoverageEquivalent, ""},
+			{"json", "go-stdlib", CoverageEquivalent, ""},
+			{"json", "pigeon", CoverageUnchecked, ""},
+			{"json", "tree-sitter", CoverageNotYetMeasured, ""},
+			{"calc", "syntaxir", CoverageEquivalent, ""},
+			{"calc", "go-stdlib", CoverageNoEquivalent, ""},
+			{"calc", "pigeon", CoverageUnchecked, ""},
+			{"calc", "tree-sitter", CoverageNotWritten, ""},
+			{"python", "syntaxir", CoverageEquivalent, ""},
+			{"python", "go-stdlib", CoverageNoEquivalent, ""},
+			{"python", "pigeon", CoverageNoEquivalent, ""},
+			{"python", "tree-sitter", CoverageNotYetMeasured, ""},
+		},
+		Leaderboard: []Contest{
+			{Grammar: "json", InputBytes: 262144, InputName: "256 KB", OutputClass: ClassTypedValues, Rows: []Row{
+				{Entrant: gen, TimeNs: timed(3.89e6, 3.87e6, 3.91e6, 1.003), BytesPerSecond: timed(67.4e6, 67.0e6, 67.7e6, 1.003), AllocBytes: exact(2.58e6), Allocs: exact(260), Rank: rank(1), VersusFastest: "fastest"},
+				{Entrant: "pigeon/go", TimeNs: timed(40.1e6, 39.8e6, 40.5e6, 0.997), BytesPerSecond: timed(6.54e6, 6.47e6, 6.59e6, 0.997), AllocBytes: exact(51.2e6), Allocs: exact(812000), Unranked: UnrankedUnchecked},
+				{Entrant: gen + "/limits-off", TimeNs: timed(3.70e6, 3.68e6, 3.73e6, 1.001), BytesPerSecond: timed(70.8e6, 70.3e6, 71.2e6, 1.001), AllocBytes: exact(2.58e6), Allocs: exact(258), Unranked: UnrankedVariant, VersusFastest: "0.95× the fastest's time"},
+				{Entrant: "go-stdlib/encoding-json", TimeNs: timed(3.50e6, 3.49e6, 3.52e6, 1.000), BytesPerSecond: timed(74.9e6, 74.5e6, 75.1e6, 1.000), AllocBytes: exact(2.19e6), Allocs: exact(53340), Unranked: UnrankedReference},
+				{Entrant: "syntaxir/ts/generated", TimeNs: timed(9.1e6, 8.2e6, 10.4e6, 1.031), BytesPerSecond: Value{Value: f(28.8e6), Lo: f(25.2e6), Hi: f(32.0e6), AA: f(1.031), Noisy: true}, AllocBytes: marked(MarkerNotMeasured), Allocs: marked(MarkerNotMeasured), Unranked: UnrankedNoisy},
+			}},
+			{Grammar: "json", InputBytes: 262144, InputName: "256 KB", OutputClass: ClassMatching, Rows: []Row{
+				{Entrant: "go-stdlib/json-valid", TimeNs: timed(0.314e6, 0.313e6, 0.316e6, 1.0), BytesPerSecond: timed(835e6, 830e6, 838e6, 1.0), AllocBytes: exact(0), Allocs: exact(0), Rank: rank(1), VersusFastest: "fastest"},
+				{Entrant: "syntaxir/go/vm-recursive/recognize", TimeNs: timed(2.53e6, 2.51e6, 2.55e6, 1.002), BytesPerSecond: timed(104e6, 103e6, 105e6, 1.002), AllocBytes: exact(4096), Allocs: exact(3), Rank: rank(2), VersusFastest: "8.06× the fastest's time"},
+			}},
+			{Grammar: "python", InputBytes: 1048576, InputName: "1 MB", OutputClass: ClassSyntaxTree, Rows: []Row{
+				{Entrant: gen + "/tree", TimeNs: marked(MarkerNotReproducible), BytesPerSecond: marked(MarkerNotReproducible), AllocBytes: marked(MarkerNotReproducible), Allocs: marked(MarkerNotReproducible), Unranked: UnrankedMarked},
+				{Entrant: "tree-sitter/c", TimeNs: marked(MarkerNotYetMeasured), BytesPerSecond: marked(MarkerNotYetMeasured), AllocBytes: marked(MarkerNotYetMeasured), Allocs: marked(MarkerNotYetMeasured), Unranked: UnrankedMarked},
+			}},
+		},
+		Scaling: []ScalingCard{{Grammar: "json", Series: []ScalingSeries{
+			{Entrant: gen, Fits: []Fit{
+				{Measure: MeasureThroughput, Bound: 1.10, Verdict: "proportional", Doubling: "2× input → 2.0× time", Slope: f(1.01), WorstDoubling: f(2.06), WorstDoublingFromBytes: 4096, Points: []Point{
+					{InputBytes: 1024, Value: timed(60e6, 59e6, 61e6, 1.0)}, {InputBytes: 2048, Value: timed(63e6, 62e6, 64e6, 1.0)},
+					{InputBytes: 4096, Value: timed(65e6, 64e6, 66e6, 1.0)}, {InputBytes: 8192, Value: timed(66e6, 65e6, 67e6, 1.0)},
+					{InputBytes: 16384, Value: timed(66e6, 65e6, 67e6, 1.0)}, {InputBytes: 32768, Value: timed(67e6, 66e6, 68e6, 1.0)}}},
+				{Measure: MeasurePeakMemory, Bound: 1.10, Verdict: "noisy", Doubling: "2× input → 1.7–2.4× peak memory", SlopeNoisy: true, Points: []Point{
+					{InputBytes: 1024, Value: timed(9e6, 8e6, 10e6, 1.0)}, {InputBytes: 32768, Value: timed(11e6, 10e6, 12e6, 1.0)}}},
+				{Measure: MeasureAllocBytes, Bound: 1.05, Verdict: "proportional", Doubling: "2× input → 2.0× allocated bytes", Slope: f(1.00), Points: []Point{
+					{InputBytes: 1024, Value: exact(10240)}, {InputBytes: 2048, Value: exact(20480)}}},
+			}},
+			{Entrant: "go-stdlib/encoding-json", Fits: []Fit{
+				{Measure: MeasureTime, Bound: 1.10, Verdict: "grows-faster", Doubling: "2× input → 2.4× time", Slope: f(1.26), Points: []Point{
+					{InputBytes: 1024, Value: timed(13000, 12900, 13100, 1.0)}, {InputBytes: 2048, Value: timed(31000, 30800, 31200, 1.0), Outcome: OutcomeRunaway}}},
+			}},
+			{Entrant: "pigeon/go", Marker: MarkerNotYetMeasured},
+		}}},
+		Hostile: Hostile{
+			Caps: Caps{WallNs: 10e9, MemoryBytes: 4e9, InputBytes: 64 << 20},
+			Families: []Family{
+				{ID: "deep-nesting", Name: "Deep nesting", Description: "Brackets nested to the input's length.", Targets: []string{"peg-packrat", "ll", "hand-written"}, Reproduce: "https://github.com/syntaxir/bench/tree/main/hostile/deep-nesting"},
+				{ID: "operator-restart", Name: "Operator chains that restart their scan", Description: "Long operator chains that fail at the end.", Targets: []string{"syntaxir"}, Reproduce: "https://github.com/syntaxir/bench/tree/main/hostile/operator-restart"},
+			},
+			Cases: []Case{
+				{ID: "json-deep", Family: "deep-nesting", Grammar: "json", Generator: "[[[...]]]", SizesBytes: []int64{1024, 2048, 4096}, Classification: "Linear"},
+				{ID: "calc-restart", Family: "operator-restart", Grammar: "calc", Generator: "1+1+...+1+", SizesBytes: []int64{1024, 2048, 4096}, Classification: "Polynomial of degree 2", OutsideConditions: true},
+			},
+			Cells: []Cell{
+				{Case: "json-deep", Entrant: gen, Outcome: OutcomeControlledStop, TimeGrowth: GrowthClass{Class: "linear", Slope: f(1.0)}, MemoryGrowth: GrowthClass{Class: "linear", Slope: f(1.0)}, UnitsGrowth: &GrowthClass{Class: "linear", Slope: f(1.0)},
+					Runs: []HostileRun{{InputBytes: 1024, Outcome: OutcomeCompletes, WallNs: 20000, PeakBytes: 8e6, Units: i64(4100)}, {InputBytes: 2048, Outcome: OutcomeControlledStop, WallNs: 35000, PeakBytes: 8e6, Units: i64(8200), Message: "1:1025: nesting limit 1000 exceeded"}}},
+				{Case: "json-deep", Entrant: gen + "/limits-off", Outcome: OutcomeCrash, TimeGrowth: GrowthClass{Class: "undetermined"}, MemoryGrowth: GrowthClass{Class: "undetermined"},
+					Runs: []HostileRun{{InputBytes: 1024, Outcome: OutcomeCrash, WallNs: 900000, PeakBytes: 1.1e9, Message: "goroutine stack exceeds 1000000000-byte limit"}}},
+				{Case: "json-deep", Entrant: "go-stdlib/encoding-json", Outcome: OutcomeCompletes, TimeGrowth: GrowthClass{Class: "linear", Slope: f(1.02)}, MemoryGrowth: GrowthClass{Class: "linear", Slope: f(1.0)},
+					Runs: []HostileRun{{InputBytes: 1024, Outcome: OutcomeCompletes, WallNs: 9000, PeakBytes: 6e6, Message: "invalid character"}, {InputBytes: 2048, Outcome: OutcomeCompletes, WallNs: 18000, PeakBytes: 6e6}, {InputBytes: 4096, Outcome: OutcomeCompletes, WallNs: 36000, PeakBytes: 6e6}}},
+				{Case: "calc-restart", Entrant: gen, Outcome: OutcomeCompletes, TimeGrowth: GrowthClass{Class: "polynomial", Degree: f(2.0), Slope: f(1.98)}, MemoryGrowth: GrowthClass{Class: "linear", Slope: f(1.0)}, UnitsGrowth: &GrowthClass{Class: "polynomial", Degree: f(2.0), Slope: f(2.0)},
+					Runs: []HostileRun{{InputBytes: 1024, Outcome: OutcomeCompletes, WallNs: 1e6, PeakBytes: 8e6, Units: i64(270000)}, {InputBytes: 2048, Outcome: OutcomeCompletes, WallNs: 4e6, PeakBytes: 8e6, Units: i64(1080000)}, {InputBytes: 4096, Outcome: OutcomeCompletes, WallNs: 16e6, PeakBytes: 8e6, Units: i64(4320000)}}},
+				{Case: "calc-restart", Entrant: gen + "/limits-off", Outcome: OutcomeRunaway, TimeGrowth: GrowthClass{Class: "exponential"}, MemoryGrowth: GrowthClass{Class: "linear", Slope: f(1.0)},
+					Runs: []HostileRun{{InputBytes: 1024, Outcome: OutcomeCompletes, WallNs: 2e9, PeakBytes: 8e6}, {InputBytes: 2048, Outcome: OutcomeRunaway, WallNs: 10e9, PeakBytes: 9e6}}},
+				{Case: "calc-restart", Entrant: "go-stdlib/encoding-json", Marker: MarkerNoEquivalent},
+				{Case: "json-deep", Entrant: gen + "/tree", Marker: MarkerNotYetMeasured},
+				{Case: "calc-restart", Entrant: gen + "/tree", Marker: MarkerNotWritten},
+				{Case: "json-deep", Entrant: "syntaxir/go/vm-recursive/recognize", Marker: MarkerNotYetMeasured},
+				{Case: "calc-restart", Entrant: "syntaxir/go/vm-recursive/recognize", Marker: MarkerNotYetMeasured},
+				{Case: "json-deep", Entrant: "syntaxir/ts/generated", Marker: MarkerNotYetMeasured},
+				{Case: "calc-restart", Entrant: "syntaxir/ts/generated", Marker: MarkerNotYetMeasured},
+				{Case: "json-deep", Entrant: "go-stdlib/json-valid", Marker: MarkerNotYetMeasured},
+				{Case: "calc-restart", Entrant: "go-stdlib/json-valid", Marker: MarkerNoEquivalent},
+				{Case: "json-deep", Entrant: "pigeon/go", Marker: MarkerNotYetMeasured},
+				{Case: "calc-restart", Entrant: "pigeon/go", Marker: MarkerNotYetMeasured},
+				{Case: "json-deep", Entrant: "tree-sitter/c", Marker: MarkerNotYetMeasured},
+				{Case: "calc-restart", Entrant: "tree-sitter/c", Marker: MarkerNotYetMeasured},
+			},
+			Summary: []ToolSummary{
+				{Entrant: gen,
+					ByGrowth:  []ClassCount{{Class: "linear", Cases: 1}, {Class: "polynomial", Degree: f(2.0), Cases: 1}, {Class: "exponential", Cases: 0}},
+					ByOutcome: []ClassCount{{Class: "completes", Cases: 1}, {Class: "controlled-stop", Cases: 1}, {Class: "runaway", Cases: 0}, {Class: "crash", Cases: 0}}},
+				{Entrant: gen + "/limits-off",
+					ByGrowth:  []ClassCount{{Class: "linear", Cases: 0}, {Class: "exponential", Cases: 1}, {Class: "undetermined", Cases: 1}},
+					ByOutcome: []ClassCount{{Class: "completes", Cases: 0}, {Class: "controlled-stop", Cases: 0}, {Class: "runaway", Cases: 1}, {Class: "crash", Cases: 1}}},
+				{Entrant: "go-stdlib/encoding-json",
+					ByGrowth:  []ClassCount{{Class: "linear", Cases: 1}},
+					ByOutcome: []ClassCount{{Class: "completes", Cases: 1}, {Class: "controlled-stop", Cases: 0}, {Class: "runaway", Cases: 0}, {Class: "crash", Cases: 0}}},
+			},
+			Stops: []Stop{
+				{Case: "json-deep", InputBytes: 2048, Entrant: gen, Outcome: OutcomeControlledStop, WallNs: 35000, PeakBytes: 8e6, Message: "1:1025: nesting limit 1000 exceeded"},
+				{Case: "calc-restart", InputBytes: 2048, Entrant: gen + "/limits-off", Outcome: OutcomeRunaway, WallNs: 10e9, PeakBytes: 9e6},
+			},
+			Cancel: []Cancellation{
+				{Entrant: gen, Case: "calc-restart", LatencyNs: timed(12000, 11000, 14000, 1.01)},
+				{Entrant: "go-stdlib/encoding-json", Case: "json-deep", LatencyNs: marked(MarkerNotHonoured)},
+			},
+		},
+		Promise: Promise{
+			Classes: []PromiseClass{
+				{"Linear", "Every parse from the start rule has a cost of at most c · (n + 1)"},
+				{"Linear given an environment bound", "Every parse has a cost of at most c · K · (L + 1) · (n + 1)"},
+				{"Polynomial of degree k", "None; an estimate of a bound"},
+				{"Unknown", "None; the classifier cannot bound the cost"},
+				{"Exponential", "None; an estimate"},
+			},
+			Source:      syntaxir + "/blob/0123456789abcdef0123456789abcdef01234567/spec/runtime/parsing.md#classification",
+			ProofStatus: "The proof is complete except the steps listed as open.",
+			ProofSource: syntaxir + "/blob/0123456789abcdef0123456789abcdef01234567/spec/proofs/linear-cost.md",
+			Controls: []Control{
+				{Set: "linear", Grammar: "list", Predicted: "Linear", Measured: GrowthClass{Class: "linear", Slope: f(1.0)}, Holds: true, Points: []Point{{InputBytes: 1000, Value: exact(4000)}, {InputBytes: 2000, Value: exact(8000)}, {InputBytes: 4000, Value: exact(16000)}}},
+				{Set: "quadratic", Grammar: "restart", Predicted: "Polynomial of degree 2", Measured: GrowthClass{Class: "polynomial", Degree: f(2.0), Slope: f(2.0)}, Holds: true, Points: []Point{{InputBytes: 1000, Value: exact(1e6)}, {InputBytes: 2000, Value: exact(4e6)}, {InputBytes: 4000, Value: exact(16e6)}}},
+			},
+			Held: 2, Total: 2,
+			RandomGrammars: RandomCheck{Seed: "1", Grammars: 1000, Linear: 612, Held: 612},
+			WorstSlopes:    []WorstSlope{{Set: "linear", Measure: MeasureUnits, Slope: 1.02, Case: "list"}},
+		},
+		Latency: []Latency{
+			{Kind: "short", Grammar: "json", InputBytes: 256, Entrant: gen, MedianNs: timed(1800, 1790, 1810, 1.0), P99Ns: timed(2600, 2500, 2800, 1.0)},
+			{Kind: "first-parse", Grammar: "json", InputBytes: 1024, Entrant: gen, MedianNs: timed(95000, 93000, 97000, 1.0), P99Ns: marked(MarkerNotMeasured)},
+			{Kind: "edit", Grammar: "json", EditKind: "same-length", DocumentLines: 100000, Entrant: gen, MedianNs: timed(42000, 41000, 43000, 1.0), P99Ns: timed(90000, 85000, 96000, 1.0)},
+			{Kind: "edit", Grammar: "json", EditKind: "same-length", DocumentLines: 100000, Entrant: "go-stdlib/encoding-json", FullReparse: true, MedianNs: timed(310e6, 305e6, 315e6, 1.0), P99Ns: timed(330e6, 320e6, 340e6, 1.0)},
+		},
+		Sizes: []Size{
+			{Grammar: "json", Entrant: gen, GeneratedSourceBytes: exact(180000), ProgramBytes: exact(3.1e6), GzipBytes: marked(MarkerNotMeasured)},
+			{Grammar: "json", Entrant: "syntaxir/ts/generated", GeneratedSourceBytes: exact(150000), ProgramBytes: marked(MarkerNotMeasured), GzipBytes: exact(21000)},
+			{Grammar: "calc", Entrant: "pigeon/go", GeneratedSourceBytes: marked(MarkerGeneratesNothing), ProgramBytes: marked(MarkerNotYetMeasured), GzipBytes: marked(MarkerNotMeasured)},
+		},
+		Method: Method{Rounds: 20, Confidence: 0.95, AALimit: 0.015, EditBound: 0.10, ComplexityBand: 2.2191,
+			Bounds: map[Measure]float64{MeasureTime: 1.10, MeasureThroughput: 1.10, MeasurePeakMemory: 1.10, MeasureAllocBytes: 1.05, MeasureUnits: 1.05}},
+	}
+}
+
+const hex62 = "00112233445566778899aabbccddeeff00112233445566778899aabbccddee"
+
+// encode writes a board as board.json is written: indented, with a final newline.
+func encode(b *Board) ([]byte, error) {
+	var buf bytes.Buffer
+	enc := json.NewEncoder(&buf)
+	enc.SetEscapeHTML(false)
+	enc.SetIndent("", "  ")
+	if err := enc.Encode(b); err != nil {
+		return nil, err
+	}
+	return buf.Bytes(), nil
+}
+
+// TestFixture checks that the fixture is valid, covers every enumeration value, and that the
+// committed file is its encoding (go test ./internal/board -update rewrites it).
+func TestFixture(t *testing.T) {
+	b := fixture()
+	if err := b.Validate(); err != nil {
+		t.Fatalf("the fixture is invalid:\n%v", err)
+	}
+	data, err := encode(b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if *update {
+		if err := os.MkdirAll(filepath.Dir(fixturePath), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(fixturePath, data, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := os.ReadFile(fixturePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(got, data) {
+		t.Fatalf("%s differs from fixture(); run go test ./internal/board -update", fixturePath)
+	}
+	if _, err := Decode(got); err != nil {
+		t.Fatalf("Decode: %v", err)
+	}
+
+	for _, want := range append(append(append(append(append(
+		strs(markers), strs(coverageStates)...), strs(unrankedWhy)...), strs(outcomes)...), strs(outputClasses)...), strs(measures)...) {
+		if !bytes.Contains(got, []byte(`"`+want+`"`)) {
+			t.Errorf("the fixture never uses %q", want)
+		}
+	}
+	for _, want := range append(append(growthClasses, verdicts...), latencyKinds...) {
+		if !bytes.Contains(got, []byte(`"`+want+`"`)) {
+			t.Errorf("the fixture never uses %q", want)
+		}
+	}
+}
+
+func strs[T ~string](xs []T) []string {
+	out := make([]string, len(xs))
+	for i, x := range xs {
+		out[i] = string(x)
+	}
+	return out
+}

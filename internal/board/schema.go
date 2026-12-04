@@ -1,0 +1,537 @@
+// Package board defines board.json, the data of SyntaxIR's performance board, and computes it from
+// the raw results of one capture. The site draws the board's pages from this file alone: every
+// statistic, rank, tie, verdict, growth class, outcome count and marker is computed here, and the
+// site computes none of them.
+//
+// Conventions of the format:
+//
+//   - Units are part of the field names: Ns (nanoseconds), Bytes, BytesPerSecond (10^6 per MB/s),
+//     Units (exact compute units). Values are absolute; no field holds a ratio between entrants
+//     except the text of Row.VersusFastest.
+//   - A measured quantity is a Value: either a number (timed with its interval and A/A ratio, or
+//     exact) or a Marker that says why there is none. Exactly one of the two is set.
+//   - Lists are in the order the pages show them; identifiers (Entrant.ID, Grammar.ID, Case.ID,
+//     Family.ID) are stable across board versions so that views can compare versions.
+package board
+
+// SchemaVersion is the version of the format that this package writes. It changes only with a site
+// change that draws it.
+const SchemaVersion = 1
+
+// Board is the content of board.json.
+type Board struct {
+	Schema      int           `json:"schema"`
+	Run         Run           `json:"run"`
+	Frameworks  []Framework   `json:"frameworks"`
+	Entrants    []Entrant     `json:"entrants"`
+	Grammars    []Grammar     `json:"grammars"`
+	Coverage    []Coverage    `json:"coverage"`
+	Leaderboard []Contest     `json:"leaderboard"`
+	Scaling     []ScalingCard `json:"scaling"`
+	Hostile     Hostile       `json:"hostile"`
+	Promise     Promise       `json:"promise"`
+	Latency     []Latency     `json:"latency"`
+	Sizes       []Size        `json:"sizes"`
+	Method      Method        `json:"method"`
+}
+
+// Run is the provenance of the capture: the Run section and every view's reproduction line.
+type Run struct {
+	SyntaxIR Commit `json:"syntaxir"`
+	Harness  Commit `json:"harness"`
+	// WindowStart and WindowEnd bound the measurement window, RFC 3339.
+	WindowStart string    `json:"windowStart"`
+	WindowEnd   string    `json:"windowEnd"`
+	Machine     Machine   `json:"machine"`
+	Toolchains  Toolchain `json:"toolchains"`
+	// Env is the environment the measured processes ran with: GOMAXPROCS, GOGC, GOMEMLIMIT,
+	// GOEXPERIMENT, as "KEY=value".
+	Env []string `json:"env"`
+	// Parts are the harness parts of the capture with their judgments.
+	Parts []Part `json:"parts"`
+	// Rerun is the command that reruns the whole capture.
+	Rerun string `json:"rerun"`
+}
+
+// Commit names a commit of a repository.
+type Commit struct {
+	Repository string `json:"repository"` // https URL
+	Commit     string `json:"commit"`     // full SHA-1
+}
+
+// Machine is the reference machine.
+type Machine struct {
+	Model       string `json:"model"` // "Apple M5 Max"
+	CPU         string `json:"cpu"`
+	Cores       int    `json:"cores"`
+	MemoryBytes int64  `json:"memoryBytes"`
+	OS          string `json:"os"`
+	// Power is the power guard's verdict over the capture.
+	Power string `json:"power"`
+}
+
+// Toolchain is the versions of the runtimes of the entrants.
+type Toolchain struct {
+	Go   string `json:"go"`   // "go1.27.1"
+	Node string `json:"node"` // "v24.x.y"; empty when no TypeScript entrant ran
+}
+
+// Part is one harness part of the capture.
+type Part struct {
+	Name   string `json:"name"`   // go, gen, ts, matrix, wedge, size, ladder, hostile, latency, exact
+	Timed  bool   `json:"timed"`  // timed parts have rounds and an A/A judgment
+	Rounds int    `json:"rounds"` // 0 for an untimed part
+	// AAGeomean is the geomean of the part's control/head medians; 0 for an untimed part.
+	AAGeomean float64 `json:"aaGeomean"`
+}
+
+// Framework is a framework of the coverage matrix and the entrants' first badge.
+type Framework struct {
+	ID      string `json:"id"`   // "syntaxir", "go-stdlib", "pigeon", "participle", "antlr", "tree-sitter"
+	Name    string `json:"name"` // display name
+	Version string `json:"version"`
+	URL     string `json:"url"`
+	// Reference marks the standard library: the reference SyntaxIR is measured against, whose rows
+	// are reference rows wherever its output differs from the class.
+	Reference bool `json:"reference"`
+	// Published is false for a framework whose new results wait for the cross-tool publication
+	// condition; its entrants and cells carry the marker not-yet-measured.
+	Published bool `json:"published"`
+}
+
+// OutputClass is what a parse's result contains.
+type OutputClass string
+
+const (
+	ClassMatching    OutputClass = "matching"     // acceptance or rejection, possibly a position
+	ClassSyntaxTree  OutputClass = "syntax-tree"  // a concrete syntax tree with spans and kinds
+	ClassTypedValues OutputClass = "typed-values" // values shaped by user code or actions
+)
+
+// Entrant is one way of parsing: a framework, in one language and runtime, in one variation,
+// producing one output class.
+type Entrant struct {
+	ID        string `json:"id"` // stable, e.g. "syntaxir/go/generated/speed"
+	Framework string `json:"framework"`
+	// Language is "go", "typescript" or "c".
+	Language string `json:"language"`
+	// Runtime is the runtime badge text: "Go", "TypeScript on Node 24", "C through cgo".
+	Runtime     string      `json:"runtime"`
+	Variation   Variation   `json:"variation"`
+	OutputClass OutputClass `json:"outputClass"`
+	// Headline is true for the default configuration of a SyntaxIR entrant (limits on, spans on,
+	// the default position unit) and for every entrant of another framework; false for a labelled
+	// variant (limits off, Bytes, another profile).
+	Headline bool `json:"headline"`
+	// Reference is true for a row shown in its class without a rank because its output differs from
+	// the class; LeavesOut says what it leaves out ("no positions").
+	Reference bool   `json:"reference"`
+	LeavesOut string `json:"leavesOut,omitempty"`
+	// Configuration is the full configuration, e.g. the sxir gen options or the tool's mode.
+	Configuration string `json:"configuration"`
+	// Reproduce is the command that reruns this entrant's rows.
+	Reproduce string `json:"reproduce"`
+}
+
+// Variation is the variation badge: a display label and its parts, for filtering.
+type Variation struct {
+	Label string `json:"label"` // "generated, speed profile"
+	// Backend is SyntaxIR's: generated, closure, vm-recursive, vm-iterative; empty for other tools.
+	Backend string `json:"backend,omitempty"`
+	Profile string `json:"profile,omitempty"` // speed, size
+	// Limits is "on" or "off" for SyntaxIR; empty for other tools.
+	Limits        string `json:"limits,omitempty"`
+	Position      string `json:"position,omitempty"` // codepoints, bytes
+	DefaultValues bool   `json:"defaultValues,omitempty"`
+	SourceInfo    bool   `json:"sourceInfo,omitempty"`
+	// Mode is another tool's mode.
+	Mode string `json:"mode,omitempty"`
+}
+
+// Grammar is a language that entrants parse.
+type Grammar struct {
+	ID   string `json:"id"` // "json", "calc", "python"
+	Name string `json:"name"`
+	// InputShape says how the inputs are made.
+	InputShape string        `json:"inputShape"`
+	Sources    []InputSource `json:"sources"`
+}
+
+// InputSource is where an input comes from.
+type InputSource struct {
+	// Kind is generated (from a seed), stored (redistributable, in the bench repository) or
+	// reference (fetched by URL and version, hash-checked, never stored).
+	Kind    string `json:"kind"`
+	Seed    string `json:"seed,omitempty"`
+	URL     string `json:"url,omitempty"`
+	Version string `json:"version,omitempty"`
+	Licence string `json:"licence,omitempty"`
+	SHA256  string `json:"sha256,omitempty"`
+	// Reproducible is false when a reference source is unavailable or its hash differs; the
+	// grammar's views then carry the marker not-reproducible.
+	Reproducible bool `json:"reproducible"`
+}
+
+// CoverageState is a cell of the coverage matrix.
+type CoverageState string
+
+const (
+	CoverageEquivalent CoverageState = "equivalent"
+	// CoverageUnchecked is a grammar measured by the existing harness whose equivalence has not
+	// passed the checks of record 089's Decision 6 yet: the existing wedge grammars.
+	CoverageUnchecked      CoverageState = "equivalence-not-checked"
+	CoverageNotYetMeasured CoverageState = "not-yet-measured"
+	CoverageNotWritten     CoverageState = "grammar-not-written"
+	CoverageNoEquivalent   CoverageState = "no-equivalent-grammar"
+)
+
+// Coverage is one cell of the grammar-by-framework matrix.
+type Coverage struct {
+	Grammar   string        `json:"grammar"`
+	Framework string        `json:"framework"`
+	State     CoverageState `json:"state"`
+	// Evidence links the differential corpus and the folded-rule list of an equivalent grammar.
+	Evidence string `json:"evidence,omitempty"`
+}
+
+// Marker says why a value is absent.
+type Marker string
+
+const (
+	MarkerNotYetMeasured   Marker = "not-yet-measured" // waits for its stage of publication
+	MarkerNotMeasured      Marker = "not-measured"     // not measurable, e.g. TypeScript allocations
+	MarkerNoEquivalent     Marker = "no-equivalent-grammar"
+	MarkerNotWritten       Marker = "grammar-not-written"
+	MarkerNotReproducible  Marker = "not-reproducible"
+	MarkerNotHonoured      Marker = "not-honoured"      // cancellation not honoured before the cap
+	MarkerGeneratesNothing Marker = "generates-nothing" // a size of a tool that generates no code
+)
+
+// Value is one measured quantity. Exactly one of Value and Marker is set.
+type Value struct {
+	// Value is the median of a timed measure or the exact value.
+	Value *float64 `json:"value,omitempty"`
+	// Exact is true for a machine-independent value (compute units, allocated bytes, allocations,
+	// sizes), which has no interval.
+	Exact bool `json:"exact,omitempty"`
+	// Lo and Hi are the 95% interval of the median of a timed measure.
+	Lo *float64 `json:"lo,omitempty"`
+	Hi *float64 `json:"hi,omitempty"`
+	// AA is the row's A/A ratio, median(control)/median(head), of a timed measure.
+	AA *float64 `json:"aa,omitempty"`
+	// Noisy is true when the row's A/A ratio exceeds the limit: shown, never ranked or cited.
+	Noisy  bool   `json:"noisy,omitempty"`
+	Marker Marker `json:"marker,omitempty"`
+}
+
+// Contest is one card of the leaderboard: the entrants of one output class on one grammar and input.
+type Contest struct {
+	Grammar     string      `json:"grammar"`
+	InputBytes  int64       `json:"inputBytes"`
+	InputName   string      `json:"inputName"`
+	OutputClass OutputClass `json:"outputClass"`
+	// Rows are ordered by rank, then reference and noisy rows, then marked rows.
+	Rows []Row `json:"rows"`
+}
+
+// Row is one entrant in a contest.
+type Row struct {
+	Entrant        string `json:"entrant"`
+	TimeNs         Value  `json:"timeNs"`
+	BytesPerSecond Value  `json:"bytesPerSecond"` // throughput of the median time, with its interval
+	AllocBytes     Value  `json:"allocBytes"`
+	Allocs         Value  `json:"allocs"`
+	// Rank is 1 for the fastest; tied rows share a rank. Ranks are computed over the headline
+	// entrants of the class only. Exactly one of Rank and Unranked is set.
+	Rank *int `json:"rank,omitempty"`
+	// Unranked says why a row has no rank.
+	Unranked Unranked `json:"unranked,omitempty"`
+	// Tie is true when the row's difference from the next better-ranked row is within the A/A
+	// spread of either; such rows share the rank.
+	Tie bool `json:"tie,omitempty"`
+	// VersusFastest is the comparison with the class's fastest as table text, e.g. "fastest",
+	// "tied with the fastest", "1.84× the fastest's time"; set for ranked rows and for labelled
+	// variants, compared with the fastest ranked row; empty otherwise.
+	VersusFastest string `json:"versusFastest,omitempty"`
+}
+
+// Unranked is why a leaderboard row has no rank.
+type Unranked string
+
+const (
+	UnrankedVariant   Unranked = "variant"                 // a labelled, non-default variant
+	UnrankedReference Unranked = "reference"               // output differs from the class
+	UnrankedNoisy     Unranked = "noisy"                   // A/A ratio beyond the limit
+	UnrankedUnchecked Unranked = "equivalence-not-checked" // grammar not checked by Decision 6
+	UnrankedMarked    Unranked = "marked"                  // no time: TimeNs carries a marker
+)
+
+// Measure names a scaling or hostile measure.
+type Measure string
+
+const (
+	MeasureTime       Measure = "time"        // ns
+	MeasureThroughput Measure = "throughput"  // bytes per second
+	MeasurePeakMemory Measure = "peak-memory" // peak RSS bytes of a fresh process
+	MeasureAllocBytes Measure = "alloc-bytes" // exact
+	MeasureUnits      Measure = "units"       // exact compute units (SyntaxIR only)
+)
+
+// ScalingCard is one card of the scaling section: every entrant with an equivalent grammar on one
+// grammar's size ladder.
+type ScalingCard struct {
+	Grammar string          `json:"grammar"`
+	Series  []ScalingSeries `json:"series"`
+}
+
+// ScalingSeries is one entrant's ladder on a grammar, with one fit per measure.
+type ScalingSeries struct {
+	Entrant string `json:"entrant"`
+	Marker  Marker `json:"marker,omitempty"` // the whole series is absent
+	Fits    []Fit  `json:"fits,omitempty"`
+}
+
+// Point is one rung of a ladder.
+type Point struct {
+	InputBytes int64 `json:"inputBytes"`
+	Value      Value `json:"value"`
+	// Outcome is set when the run did not complete (a stopped or killed entrant's last point).
+	Outcome Outcome `json:"outcome,omitempty"`
+}
+
+// Fit is a measure on a ladder with its slope and verdict.
+type Fit struct {
+	Measure Measure `json:"measure"`
+	Points  []Point `json:"points"`
+	// Slope is the least-squares slope of log(c(2n) − c(n)) against log n; absent with too few
+	// points.
+	Slope *float64 `json:"slope,omitempty"`
+	// SlopeNoisy is true when an increment lies within the noise of its two points.
+	SlopeNoisy bool `json:"slopeNoisy,omitempty"`
+	// Bound is the slope bound of the verdict: 1.10 for time and peak memory, 1.05 for units and
+	// allocated bytes, 0.10 for an edit against the document's size.
+	Bound float64 `json:"bound"`
+	// Verdict is proportional, grows-faster or noisy.
+	Verdict string `json:"verdict"`
+	// Doubling is the verdict in words: "2× input → 2.0× time".
+	Doubling string `json:"doubling"`
+	// WorstDoubling is the largest ratio of consecutive increments, at the doubling that starts at
+	// WorstDoublingFromBytes.
+	WorstDoubling          *float64 `json:"worstDoubling,omitempty"`
+	WorstDoublingFromBytes int64    `json:"worstDoublingFromBytes,omitempty"`
+}
+
+// Outcome is how one hostile run ended; each run has exactly one.
+type Outcome string
+
+const (
+	OutcomeCompletes      Outcome = "completes"       // a result or an ordinary syntax error before the caps
+	OutcomeControlledStop Outcome = "controlled-stop" // an error from the tool's own limit, naming the position
+	OutcomeRunaway        Outcome = "runaway"         // killed at the wall-clock or memory cap
+	OutcomeCrash          Outcome = "crash"           // panic, stack overflow, OOM, signal before the caps
+)
+
+// GrowthClass is the growth of a cost on a ladder.
+type GrowthClass struct {
+	// Class is linear, polynomial, exponential, or undetermined (too few completed rungs).
+	Class string `json:"class"`
+	// Degree is the polynomial degree, rounded to one decimal; absent otherwise.
+	Degree *float64 `json:"degree,omitempty"`
+	Slope  *float64 `json:"slope,omitempty"`
+}
+
+// Hostile is the hostile-inputs page.
+type Hostile struct {
+	Caps     Caps     `json:"caps"`
+	Families []Family `json:"families"`
+	Cases    []Case   `json:"cases"`
+	// Cells are case × entrant, every pair, with a marker where the entrant has no equivalent.
+	Cells   []Cell         `json:"cells"`
+	Summary []ToolSummary  `json:"summary"`
+	Stops   []Stop         `json:"stops"`
+	Cancel  []Cancellation `json:"cancellation"`
+}
+
+// Caps are the external caps of every hostile run, per process.
+type Caps struct {
+	WallNs      int64 `json:"wallNs"`      // 10 s
+	MemoryBytes int64 `json:"memoryBytes"` // 4 GB
+	InputBytes  int64 `json:"inputBytes"`  // 64 MB
+}
+
+// Family is a family of hostile cases.
+type Family struct {
+	ID          string `json:"id"`
+	Name        string `json:"name"`
+	Description string `json:"description"`
+	// Targets are the parsing methods it aims at: peg-packrat, ll, lr, glr, hand-written,
+	// syntaxir.
+	Targets   []string `json:"targets"`
+	Reproduce string   `json:"reproduce"` // link to its grammars and generator
+}
+
+// Case is one hostile case: a family's input generator for one grammar, on a size ladder.
+type Case struct {
+	ID         string  `json:"id"`
+	Family     string  `json:"family"`
+	Grammar    string  `json:"grammar"`
+	Generator  string  `json:"generator"`
+	SizesBytes []int64 `json:"sizesBytes"`
+	// Classification is SyntaxIR's classifier class of the case's grammar (Linear, Linear given an
+	// environment bound, Polynomial of degree k, Unknown, Exponential).
+	Classification string `json:"classification"`
+	// OutsideConditions is true when the grammar is outside the conditions for linear cost.
+	OutsideConditions bool `json:"outsideConditions"`
+}
+
+// Cell is one case on one entrant: the runs of the ladder until the first run that does not
+// complete, with the growth and the outcome.
+type Cell struct {
+	Case    string       `json:"case"`
+	Entrant string       `json:"entrant"`
+	Marker  Marker       `json:"marker,omitempty"` // no equivalent grammar, not yet measured
+	Runs    []HostileRun `json:"runs,omitempty"`
+	// Outcome is that of the first run that did not complete, or completes.
+	Outcome      Outcome     `json:"outcome,omitempty"`
+	TimeGrowth   GrowthClass `json:"timeGrowth"`
+	MemoryGrowth GrowthClass `json:"memoryGrowth"`
+	// UnitsGrowth is the growth in exact compute units, SyntaxIR only.
+	UnitsGrowth *GrowthClass `json:"unitsGrowth,omitempty"`
+}
+
+// HostileRun is one hostile run.
+type HostileRun struct {
+	InputBytes int64   `json:"inputBytes"`
+	Outcome    Outcome `json:"outcome"`
+	WallNs     int64   `json:"wallNs"`    // at the end, the stop or the cap
+	PeakBytes  int64   `json:"peakBytes"` // peak RSS at the end
+	Units      *int64  `json:"units,omitempty"`
+	// Message is the error of a controlled stop or the crash's first line.
+	Message string `json:"message,omitempty"`
+}
+
+// ToolSummary is one entrant's bars on the hostile page.
+type ToolSummary struct {
+	Entrant   string       `json:"entrant"`
+	ByGrowth  []ClassCount `json:"byGrowth"`  // time growth classes, polynomial split by degree
+	ByOutcome []ClassCount `json:"byOutcome"` // the four outcomes
+}
+
+// ClassCount is a number of cases in one class.
+type ClassCount struct {
+	Class  string   `json:"class"`
+	Degree *float64 `json:"degree,omitempty"`
+	Cases  int      `json:"cases"`
+}
+
+// Stop is the cost to stop of one entrant on a named case at a named size.
+type Stop struct {
+	Case       string  `json:"case"`
+	InputBytes int64   `json:"inputBytes"`
+	Entrant    string  `json:"entrant"`
+	Outcome    Outcome `json:"outcome"`
+	WallNs     int64   `json:"wallNs"`
+	PeakBytes  int64   `json:"peakBytes"`
+	Message    string  `json:"message,omitempty"`
+}
+
+// Cancellation is an entrant's cancellation latency: from the cancel of the parse's context to its
+// return. Marker not-honoured for a tool without a context or that does not return before the cap.
+type Cancellation struct {
+	Entrant   string `json:"entrant"`
+	Case      string `json:"case"`
+	LatencyNs Value  `json:"latencyNs"`
+}
+
+// Promise is SyntaxIR's promise section.
+type Promise struct {
+	// Classes is the table of classes of the specification's Classification at the pinned commit,
+	// quoted, with Source its link (path at commit, with anchor).
+	Classes []PromiseClass `json:"classes"`
+	Source  string         `json:"source"`
+	// ProofStatus is the introduction of the Linear Cost proof at the pinned commit, as Markdown,
+	// with ProofSource its link.
+	ProofStatus string    `json:"proofStatus"`
+	ProofSource string    `json:"proofSource"`
+	Controls    []Control `json:"controls"`
+	// Held and Total count the controls whose measured class is their predicted class.
+	Held           int         `json:"held"`
+	Total          int         `json:"total"`
+	RandomGrammars RandomCheck `json:"randomGrammars"`
+	// WorstSlopes is the worst units slope of every case set.
+	WorstSlopes []WorstSlope `json:"worstSlopes"`
+}
+
+// PromiseClass is a row of the classification table.
+type PromiseClass struct {
+	Class   string `json:"class"`
+	Promise string `json:"promise"`
+}
+
+// Control is one complexity control: a grammar of known class measured in exact units.
+type Control struct {
+	Set       string      `json:"set"`
+	Grammar   string      `json:"grammar"`
+	Predicted string      `json:"predicted"`
+	Points    []Point     `json:"points"` // units against input size
+	Measured  GrowthClass `json:"measured"`
+	Holds     bool        `json:"holds"`
+}
+
+// RandomCheck is the check of random grammars that the classifier calls Linear.
+type RandomCheck struct {
+	Seed     string   `json:"seed"`
+	Grammars int      `json:"grammars"` // generated
+	Linear   int      `json:"linear"`   // classified Linear
+	Held     int      `json:"held"`     // of those, measured within the bound
+	Failures []string `json:"failures,omitempty"`
+}
+
+// WorstSlope is the worst slope of a case set.
+type WorstSlope struct {
+	Set     string  `json:"set"`
+	Measure Measure `json:"measure"`
+	Slope   float64 `json:"slope"`
+	Case    string  `json:"case"`
+}
+
+// Latency is one entrant's row of the latency section.
+type Latency struct {
+	// Kind is short (a warm parse of a short input), first-parse (the first parse in a fresh
+	// process) or edit (an edit and reparse of a large Document).
+	Kind       string `json:"kind"`
+	Grammar    string `json:"grammar"`
+	InputBytes int64  `json:"inputBytes"`
+	// EditKind is same-length or length-changing for an edit; DocumentLines its document's size.
+	EditKind      string `json:"editKind,omitempty"`
+	DocumentLines int    `json:"documentLines,omitempty"`
+	Entrant       string `json:"entrant"`
+	// MedianNs and P99Ns are the median and the 99th percentile of the operations; for first-parse,
+	// MedianNs is the median over processes and P99Ns carries a marker where there are too few.
+	MedianNs Value `json:"medianNs"`
+	P99Ns    Value `json:"p99Ns"`
+	// FullReparse is true for an entrant without an incremental reparse of its own, shown as a full
+	// reparse beside the Documents.
+	FullReparse bool `json:"fullReparse,omitempty"`
+}
+
+// Size is what one entrant ships for one grammar.
+type Size struct {
+	Grammar              string `json:"grammar"`
+	Entrant              string `json:"entrant"`
+	GeneratedSourceBytes Value  `json:"generatedSourceBytes"`
+	ProgramBytes         Value  `json:"programBytes"`
+	GzipBytes            Value  `json:"gzipBytes"` // gzipped TypeScript
+}
+
+// Method is the numbers that the method section states.
+type Method struct {
+	Rounds     int     `json:"rounds"`
+	Confidence float64 `json:"confidence"` // 0.95
+	AALimit    float64 `json:"aaLimit"`    // 0.015
+	// Bounds are the slope bounds of the verdicts by measure, and of an edit.
+	Bounds    map[Measure]float64 `json:"bounds"`
+	EditBound float64             `json:"editBound"`
+	// ComplexityBand is the complexity tests' ceiling on a doubling ratio of a linear cost (2^1.15).
+	ComplexityBand float64 `json:"complexityBand"`
+}
