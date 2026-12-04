@@ -293,10 +293,11 @@ func TestTimedLock(t *testing.T) {
 func TestProvenanceHeader(t *testing.T) {
 	p := newProvenance("abc", "exclusive x 1", 10, "1s", []string{armHead, armControl}, "")
 	p.source, p.harness = "https://github.com/syntaxir/syntaxir.git, main", "def"
+	p.commitSHA, p.harnessSHA = strings.Repeat("a", 40), strings.Repeat("b", 40)
 	p.binaries[armHead] = "bench=00"
 	h := string(p.header())
 	for _, k := range []string{"date", "commit", "go", "cores", "load", "load-after", "os", "gomaxprocs", "gogc",
-		"gomemlimit", "goexperiment", "power", "thermal", "benchtime", "rounds", "arms", "binary-head", "source", "harness", "lock"} {
+		"gomemlimit", "goexperiment", "power", "thermal", "benchtime", "rounds", "arms", "binary-head", "source", "harness", "lock", "commit-sha", "harness-sha"} {
 		if !strings.Contains(h, "# "+k+": ") {
 			t.Errorf("header lacks %s:\n%s", k, h)
 		}

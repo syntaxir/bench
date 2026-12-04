@@ -22,18 +22,21 @@ import (
 // (benchtime, rounds, arms, the GC settings the processes ran with) and in what conditions (the
 // lock and window held, the load before and after).
 type provenance struct {
-	commit    string
-	source    string // the repository and revision of the checkout: its public address, never a local path
-	harness   string // the commit of this repository
-	rounds    int
-	benchtime string
-	arms      []string
-	baseRev   string
-	lock      string
-	loadStart string
-	loadEnd   string            // the load right after the last sample (measured); read at header if unset
-	binaries  map[string]string // by arm: the SHA-256 of its binaries
-	extra     []string          // more "key: value" lines (node version, the analysis)
+	commit  string
+	source  string // the repository and revision of the checkout: its public address, never a local path
+	harness string // the commit of this repository
+	// commitSHA and harnessSHA are the full SHA-1s of head's checkout and of this repository, which
+	// a board names; "unknown" where git cannot tell.
+	commitSHA, harnessSHA string
+	rounds                int
+	benchtime             string
+	arms                  []string
+	baseRev               string
+	lock                  string
+	loadStart             string
+	loadEnd               string            // the load right after the last sample (measured); read at header if unset
+	binaries              map[string]string // by arm: the SHA-256 of its binaries
+	extra                 []string          // more "key: value" lines (node version, the analysis)
 
 	guard      *powerGuard  // the power guard of a timed capture; nil for a part that measures no time
 	powerStart powerReading // the power when the part began
@@ -94,6 +97,8 @@ func (p *provenance) header() []byte {
 	line("commit", p.commit)
 	line("source", p.source)
 	line("harness", p.harness)
+	line("commit-sha", p.commitSHA)
+	line("harness-sha", p.harnessSHA)
 	line("go", strings.TrimSpace(string(goVersion)))
 	line("cores", strconv.Itoa(runtime.NumCPU()))
 	end := p.loadEnd

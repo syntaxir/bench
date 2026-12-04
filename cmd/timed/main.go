@@ -335,6 +335,7 @@ func capture(harness, dir string, o options) error {
 	}
 	source := checkouts.source
 	harnessCommit := describeCommit(harness)
+	commitSHA, harnessSHA := gitOutput(root, "rev-parse", "HEAD"), gitOutput(harness, "rev-parse", "HEAD")
 	var compare bytes.Buffer
 	rejected := false
 	save := func(name string, prov *provenance, body []byte, a *analysis) error {
@@ -353,6 +354,7 @@ func capture(harness, dir string, o options) error {
 	newProv := func() *provenance {
 		p := newProvenance(commit, lock, o.rounds, o.benchtime, c.arms(), c.baseRev)
 		p.source, p.harness, p.guard = source, harnessCommit, guard
+		p.commitSHA, p.harnessSHA = commitSHA, harnessSHA
 		return p
 	}
 	goPart := func(part, name, title string, suites []goSuite, cfg *timedConfig) error {
