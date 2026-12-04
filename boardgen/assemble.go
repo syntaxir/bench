@@ -1,0 +1,369 @@
+package boardgen
+
+import (
+	"cmp"
+	"encoding/json"
+	"fmt"
+	"math"
+	"slices"
+	"strconv"
+	"strings"
+
+	"github.com/syntaxir/bench/board"
+	"github.com/syntaxir/bench/freshproc"
+	"github.com/syntaxir/bench/hostile"
+	"github.com/syntaxir/bench/scaling"
+	"github.com/syntaxir/bench/stats"
+)
+
+// Capture is the raw files of one capture that a board is built from, with the texts of the
+// specification at its commit that it quotes.
+type Capture struct {
+	// Timed are the results of the timed parts by part: go (results.txt), ts, wedge, hostile and
+	// scaling (results-PART.txt or .jsonl).
+	Timed map[string][]byte
+	// HostileSweep and ScalingSweep are the sweeps that the hostile and scaling parts timed.
+	HostileSweep, ScalingSweep []byte
+	// Size is results-size.txt; Promise promise.json; Classes classes.json (Classes).
+	Size, Promise, Classes []byte
+	// Parsing and Proof are spec/runtime/parsing.md and spec/proofs/linear-cost.md at the commit;
+	// WedgeGoMod is the harness's wedge/go.mod.
+	Parsing, Proof, WedgeGoMod []byte
+	Repos                      Repositories
+	// Rerun is the command that reruns the whole capture.
+	Rerun string
+}
+
+// timedOrder are the timed parts of a board, in the order of its Run section.
+var timedOrder = []string{"go", "ts", "wedge", "hostile", "scaling"}
+
+// Classification is the classifier's class of a grammar, as sxir lint -classify -f json reports it.
+type Classification struct {
+	Class  string `json:"class"`
+	Degree int    `json:"degree,omitempty"`
+}
+
+// label returns the class as the specification's table names it, with the degree of a polynomial.
+func (c Classification) label() (string, bool, error) {
+	l, ok := exportClasses[c.Class]
+	if !ok {
+		return "", false, fmt.Errorf("unknown class %q", c.Class)
+	}
+	inside := l == board.ClassLinear || l == board.ClassLinearEnv
+	if l == board.ClassPolynomial {
+		if c.Degree < 2 {
+			return "", false, fmt.Errorf("polynomial class of degree %d", c.Degree)
+		}
+		l = strings.Replace(l, "k", strconv.Itoa(c.Degree), 1)
+	}
+	return l, inside, nil
+}
+
+// Build builds a board from a capture. It does not validate it; Validate does.
+func Build(c Capture) (*board.Board, error) {
+	var headers []PartHeader
+	for _, p := range timedOrder {
+		data, ok := c.Timed[p]
+		if !ok {
+			return nil, fmt.Errorf("the capture has no %s part", p)
+		}
+		headers = append(headers, PartHeader{Name: p, Header: ReadHeader(data)})
+	}
+	run, err := RunOf(headers, c.Repos, c.Rerun)
+	if err != nil {
+		return nil, err
+	}
+	b := &board.Board{Schema: board.SchemaVersion, Run: run}
+
+	// The leaderboard.
+	var parts []Part
+	for _, p := range []string{"go", "ts", "wedge"} {
+		parts = append(parts, Part{Name: p, Rows: ReadBenchfmt(c.Timed[p])})
+	}
+	size, err := InputSizes(headers[:3])
+	if err != nil {
+		return nil, err
+	}
+	if b.Leaderboard, err = Leaderboard(parts, size); err != nil {
+		return nil, err
+	}
+
+	// The fresh-process parts.
+	hl, err := ladder(c.HostileSweep, c.Timed["hostile"], hostile.Cases)
+	if err != nil {
+		return nil, fmt.Errorf("hostile: %w", err)
+	}
+	sl, err := ladder(c.ScalingSweep, c.Timed["scaling"], scaling.Cases)
+	if err != nil {
+		return nil, fmt.Errorf("scaling: %w", err)
+	}
+	if b.Scaling, err = ScalingCards(sl); err != nil {
+		return nil, err
+	}
+	if b.Hostile, err = hostilePage(c, hl); err != nil {
+		return nil, err
+	}
+
+	// Latency.
+	lines, err := strconv.Atoi(headers[0].Header.One("document-lines"))
+	if err != nil {
+		return nil, fmt.Errorf("go: document-lines %q", headers[0].Header.One("document-lines"))
+	}
+	edits, err := EditLatencies(parts[0].Rows, lines)
+	if err != nil {
+		return nil, err
+	}
+	warm, err := WarmLatencies(sl)
+	if err != nil {
+		return nil, err
+	}
+	b.Latency = append(warm, edits...)
+
+	// Sizes, promise, method.
+	sizes, commit, err := Sizes(c.Size)
+	if err != nil {
+		return nil, err
+	}
+	if !strings.HasPrefix(run.SyntaxIR.Commit, commit) || commit == "" {
+		return nil, fmt.Errorf("the size part measured %q, the capture %s", commit, run.SyntaxIR.Commit)
+	}
+	b.Sizes = sizes
+	at := func(path string) string { return c.Repos.SyntaxIR + "/blob/" + run.SyntaxIR.Commit + "/" + path }
+	if b.Promise, err = Promise(c.Promise, PromiseSources{Parsing: c.Parsing, Proof: c.Proof,
+		ParsingLink: at("spec/runtime/parsing.md"), ProofLink: at("spec/proofs/linear-cost.md")}); err != nil {
+		return nil, err
+	}
+	b.Method = Method()
+
+	// The catalogue of what the views name.
+	if b.Entrants, err = entrants(b, run.Toolchains.Node); err != nil {
+		return nil, err
+	}
+	if b.Frameworks, err = Frameworks(b.Entrants, Versions{SyntaxIR: run.SyntaxIR.Commit[:12], Go: run.Toolchains.Go,
+		Modules: ModuleVersions(c.WedgeGoMod)}); err != nil {
+		return nil, err
+	}
+	if b.Grammars, err = grammars(b); err != nil {
+		return nil, err
+	}
+	b.Coverage = Coverage(b.Grammars, b.Frameworks)
+	return b, nil
+}
+
+// ladder reads a corpus's sweep and its timed part: the timed runs of its rungs, without the
+// cancellation runs.
+func ladder(sweepData, timedData []byte, cases []freshproc.Case) (Ladder, error) {
+	sweep, err := freshproc.ReadRuns(sweepData)
+	if err != nil {
+		return Ladder{}, err
+	}
+	all, err := freshproc.ReadRuns(timedData)
+	if err != nil {
+		return Ladder{}, err
+	}
+	var timed []freshproc.Run
+	for _, r := range all {
+		if r.CancelAfterNs == 0 {
+			timed = append(timed, r)
+		}
+	}
+	return Ladder{Cases: cases, Entrants: freshproc.Entrants, Sweep: sweep, Timed: timed,
+		Size: func(c freshproc.Case, rung int) int64 { return int64(len(c.Make(rung))) }}, nil
+}
+
+// hostilePage builds the hostile-inputs page: the caps, families and cases, a cell per case and
+// entrant (and per other framework of the board, not yet measured), the summaries, the stops at
+// the first rung of each case where an entrant stopped, and the cancellation latencies.
+func hostilePage(c Capture, l Ladder) (board.Hostile, error) {
+	var classes map[string]Classification
+	if err := json.Unmarshal(c.Classes, &classes); err != nil {
+		return board.Hostile{}, fmt.Errorf("classes.json: %w", err)
+	}
+	caps := freshproc.DefaultCaps
+	h := board.Hostile{Caps: board.Caps{WallNs: caps.Wall.Nanoseconds(), MemoryBytes: caps.MemoryBytes, InputBytes: int64(caps.InputBytes)}}
+	harness := c.Repos.Harness + "/blob/" + ReadHeader(c.Timed["hostile"]).One("harness-sha") + "/hostile/cases.go"
+	for _, f := range hostile.Families {
+		h.Families = append(h.Families, board.Family{ID: f.ID, Name: f.Name, Description: f.Description, Targets: f.Targets, Reproduce: harness})
+	}
+	cells, err := HostileCells(l)
+	if err != nil {
+		return board.Hostile{}, err
+	}
+	for _, cs := range l.Cases {
+		cl, ok := classes[cs.Grammar]
+		if !ok {
+			return board.Hostile{}, fmt.Errorf("classes.json: no class of %s", cs.Grammar)
+		}
+		label, inside, err := cl.label()
+		if err != nil {
+			return board.Hostile{}, fmt.Errorf("classes.json: %s: %w", cs.Grammar, err)
+		}
+		bc := board.Case{ID: cs.ID, Family: cs.Family, Grammar: cs.Grammar, Generator: cs.Shape, Classification: label,
+			OutsideConditions: !inside, OtherTools: cs.OtherTools}
+		var stopped int64 = math.MaxInt64
+		for _, cell := range cells {
+			if cell.Case != cs.ID {
+				continue
+			}
+			for _, r := range cell.Runs {
+				if !slices.Contains(bc.SizesBytes, r.InputBytes) {
+					bc.SizesBytes = append(bc.SizesBytes, r.InputBytes)
+				}
+				if r.Outcome != board.OutcomeCompletes {
+					stopped = min(stopped, r.InputBytes)
+				}
+			}
+		}
+		slices.Sort(bc.SizesBytes)
+		h.Cases = append(h.Cases, bc)
+		if stopped != math.MaxInt64 {
+			h.Stops = append(h.Stops, Stops(cells, cs.ID, stopped)...)
+		}
+	}
+	var ids []string
+	for _, e := range l.Entrants {
+		ids = append(ids, e.ID)
+	}
+	// The other frameworks of the board have no runner of the fresh-process parts yet.
+	for _, id := range []string{"pigeon/go", "participle/go"} {
+		for _, cs := range l.Cases {
+			cells = append(cells, board.Cell{Case: cs.ID, Entrant: id, Marker: board.MarkerNotYetMeasured})
+		}
+		ids = append(ids, id)
+	}
+	h.Cells = cells
+	h.Summary = Summaries(cells, ids)
+	cancel, err := freshproc.ReadRuns(c.Timed["hostile"])
+	if err != nil {
+		return board.Hostile{}, err
+	}
+	var runs []freshproc.Run
+	for _, r := range cancel {
+		if r.CancelAfterNs != 0 {
+			runs = append(runs, r)
+		}
+	}
+	if h.Cancel, err = Cancellations(runs, hostile.DefaultCancellation, l.Entrants); err != nil {
+		return board.Hostile{}, err
+	}
+	return h, nil
+}
+
+// Method returns the method section: the continuation rule, the bounds of the verdicts and the
+// definition of a control that holds.
+func Method() board.Method {
+	r := stats.BoardContinuation
+	bounds := map[board.Measure]float64{}
+	for m, v := range Bounds {
+		bounds[m] = v
+	}
+	return board.Method{MinRounds: r.MinRounds, MaxRounds: r.MaxRounds, MaxWidth: r.MaxWidth, Confidence: stats.Confidence,
+		AALimit: r.AALimit, Bounds: bounds, EditBound: EditBound, ComplexityBand: math.Round(math.Pow(2, 1.15)*1e4) / 1e4,
+		PromiseHolds: PromiseHolds}
+}
+
+// EditBound is the bound on the slope of the cost of an edit against the document's size.
+const EditBound = 0.10
+
+// entrants returns the entrants that the views name, SyntaxIR's first, each with the command that
+// reruns the parts that measure it.
+func entrants(b *board.Board, node string) ([]board.Entrant, error) {
+	parts := map[string][]string{}
+	add := func(id, part string) {
+		if !slices.Contains(parts[id], part) {
+			parts[id] = append(parts[id], part)
+		}
+	}
+	for _, c := range b.Leaderboard {
+		for _, r := range c.Rows {
+			add(r.Entrant, partOf(r.Entrant))
+		}
+	}
+	for _, sc := range b.Scaling {
+		for _, s := range sc.Series {
+			add(s.Entrant, "scaling")
+		}
+	}
+	for _, c := range b.Hostile.Cells {
+		add(c.Entrant, "hostile")
+	}
+	for _, l := range b.Latency {
+		p := "scaling"
+		if l.Kind == "edit" {
+			p = "go"
+		}
+		add(l.Entrant, p)
+	}
+	for _, s := range b.Sizes {
+		add(s.Entrant, "size")
+	}
+	var out []board.Entrant
+	for id, ps := range parts {
+		e, err := EntrantOf(id, node)
+		if err != nil {
+			return nil, err
+		}
+		slices.Sort(ps)
+		e.Reproduce = "go run ./cmd/timed -main SYNTAXIR -continuation -parts " + strings.Join(ps, ",")
+		out = append(out, e)
+	}
+	rank := map[string]int{}
+	for i, f := range frameworkInfo {
+		rank[f.f.ID] = i
+	}
+	slices.SortFunc(out, func(a, b board.Entrant) int {
+		return cmp.Or(cmp.Compare(rank[a.Framework], rank[b.Framework]), cmp.Compare(a.ID, b.ID))
+	})
+	return out, nil
+}
+
+// partOf returns the timed part of a leaderboard entrant's rows.
+func partOf(id string) string {
+	switch {
+	case strings.HasPrefix(id, "syntaxir/ts/"):
+		return "ts"
+	case strings.HasPrefix(id, "pigeon/"), strings.HasPrefix(id, "participle/"), id == "syntaxir/go/generated/limits-off":
+		return "wedge"
+	}
+	return "go"
+}
+
+// grammarOrder is the order of the board's grammars.
+var grammarOrder = []string{"json", "csv", "xml", "golang", "calc-operators", "calc-leftrec", "minilang", "outline", "calc", "filter",
+	"json-recover", "cel", "cue", "duckdb", "python", "typescript", "yaml"}
+
+// grammars returns the grammars that the views name, in grammarOrder.
+func grammars(b *board.Board) ([]board.Grammar, error) {
+	used := map[string]bool{}
+	for _, c := range b.Leaderboard {
+		used[c.Grammar] = true
+	}
+	for _, sc := range b.Scaling {
+		used[sc.Grammar] = true
+	}
+	for _, c := range b.Hostile.Cases {
+		used[c.Grammar] = true
+	}
+	for _, l := range b.Latency {
+		used[l.Grammar] = true
+	}
+	for _, s := range b.Sizes {
+		used[s.Grammar] = true
+	}
+	var out []board.Grammar
+	for _, id := range grammarOrder {
+		if !used[id] {
+			continue
+		}
+		g, err := GrammarOf(id)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, g)
+		delete(used, id)
+	}
+	for id := range used {
+		return nil, fmt.Errorf("grammar %s: not in the catalogue", id)
+	}
+	return out, nil
+}
