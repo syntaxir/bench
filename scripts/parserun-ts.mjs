@@ -1,9 +1,9 @@
-// Parse one input of the hostile corpus once with a generated TypeScript parser, in a fresh process,
-// and print one line of JSON as cmd/hostile's Go runner (hostilerun) does:
+// Parse one input once with a generated TypeScript parser, in a fresh process, and print one line
+// of JSON as the harness's Go runner (parserun) does:
 //
 //   {"ns":123456,"end":"ok|syntax-error|limit","units":789,"message":"..."}
 //
-//   node --experimental-strip-types scripts/hostile-ts.mjs --module DIR/parser.ts --input FILE
+//   node --experimental-strip-types scripts/parserun-ts.mjs --module DIR/parser.ts --input FILE
 //        [--missing N] [--edit-start S --edit-end E --edit-text T] [--cancel-after-ns D] [--warm-ns W]
 //
 // With --cancel-after-ns, the parse gets a cancellation signal that turns aborted D nanoseconds after
@@ -20,13 +20,13 @@ const args = Object.create(null);
 for (let i = 2; i < process.argv.length; i += 2) {
   const key = process.argv[i];
   if (!key?.startsWith("--") || process.argv[i + 1] === undefined) {
-    console.error("hostile-ts: expected --key value arguments");
+    console.error("parserun-ts: expected --key value arguments");
     process.exit(64);
   }
   args[key.slice(2)] = process.argv[i + 1];
 }
 if (!args.module || !args.input) {
-  console.error("hostile-ts: --module and --input are required");
+  console.error("parserun-ts: --module and --input are required");
   process.exit(64);
 }
 const input = readFileSync(resolve(args.input), "utf8");
@@ -34,7 +34,7 @@ let mod;
 try {
   mod = await import(pathToFileURL(resolve(args.module)).href);
 } catch (e) {
-  console.error("hostile-ts:", e?.message ?? e);
+  console.error("parserun-ts:", e?.message ?? e);
   process.exit(65);
 }
 const report = {units: 0};
@@ -75,7 +75,7 @@ function once() {
   }
   const {document, error} = mod.createDocument(input, missing > 0 ? {missingTokens: missing} : undefined);
   if (error) {
-    console.error("hostile-ts:", error.message);
+    console.error("parserun-ts:", error.message);
     process.exit(65);
   }
   const first = document.parse();
@@ -93,12 +93,12 @@ function once() {
 }
 
 if (args["edit-start"] === undefined ? typeof mod.parseWithOptions !== "function" : typeof mod.createDocument !== "function") {
-  console.error("hostile-ts: the module has no", args["edit-start"] === undefined ? "parseWithOptions" : "createDocument");
+  console.error("parserun-ts: the module has no", args["edit-start"] === undefined ? "parseWithOptions" : "createDocument");
   process.exit(65);
 }
 const warm = args["warm-ns"] === undefined ? 0n : BigInt(args["warm-ns"]);
 if (warm > 0n && cancelAfter > 0n) {
-  console.error("hostile-ts: a cancellation run is a single parse; --warm-ns goes without --cancel-after-ns");
+  console.error("parserun-ts: a cancellation run is a single parse; --warm-ns goes without --cancel-after-ns");
   process.exit(64);
 }
 let {ns, result, returned} = once();
@@ -114,7 +114,7 @@ if (warm > 0n && (firstEnd === "ok" || firstEnd === "syntax-error")) {
   while (n === 0 || process.hrtime.bigint() - start < warm) {
     const r = once();
     if (end(r.result.error).end !== firstEnd) {
-      console.error(`hostile-ts: a repeat ended ${end(r.result.error).end}, the first parse ${firstEnd}`);
+      console.error(`parserun-ts: a repeat ended ${end(r.result.error).end}, the first parse ${firstEnd}`);
       process.exit(70);
     }
     sum += r.ns;

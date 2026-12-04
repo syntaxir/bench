@@ -1,5 +1,6 @@
 // Package hostile is the hostile-input corpus of the performance board: case families aimed at
-// parsing methods, the input generators of their cases, and the size ladder they run on. Every
+// parsing methods and the input generators of their cases, which package freshproc runs on its
+// size ladder. Every
 // generator is deterministic, so a rerun builds the same inputs, and makes an input of at most the
 // size it is asked for and at least half of it.
 package hostile
@@ -7,6 +8,9 @@ package hostile
 import (
 	"fmt"
 	"strings"
+	"time"
+
+	"github.com/syntaxir/bench/freshproc"
 )
 
 // Family is a family of hostile cases: one way of attacking a parser, run on several grammars.
@@ -19,52 +23,15 @@ type Family struct {
 	Targets []string
 }
 
-// Case is one family on one grammar: an input generator for a size ladder.
-type Case struct {
-	ID      string
-	Family  string
-	Grammar string
-	// Shape describes the input in a few words, e.g. "[[[…1…]]]".
-	Shape string
-	// Valid says whether the inputs are in the grammar's language.
-	Valid bool
-	// Make returns the input for a size in bytes.
-	Make func(size int) []byte
-	// Missing, when above 0, lets each SyntaxIR parse insert up to that many missing tokens
-	// (runtime.WithMissingTokens); the grammar of such a case marks its closers #missing.
-	Missing int
-	// Edit, when set, makes the case an edit of its input: a SyntaxIR entrant opens a Document on
-	// the input, parses it, applies the edit and parses again, and the run times the edit and the
-	// second parse. An entrant without Documents parses the edited input from scratch.
-	Edit func(input []byte) Edit
-	// OtherTools states what the case means for the entrants outside SyntaxIR where that is not what
-	// it means for SyntaxIR: whether they face the same input, and what the case does not aim at.
-	OtherTools string
-}
-
-// Edit replaces the range [Start, End) of an input with Text. The positions are in code points,
-// which are bytes on the ASCII inputs of the edit cases.
-type Edit struct {
-	Start, End int
-	Text       string
-}
-
-// Apply returns the input with the edit applied.
-func (e Edit) Apply(input []byte) []byte {
-	out := append([]byte{}, input[:e.Start]...)
-	out = append(out, e.Text...)
-	return append(out, input[e.End:]...)
-}
-
 // middle returns an edit that replaces the byte old nearest to the middle of the input, at or
 // before it, with text.
-func middle(old byte, text string) func([]byte) Edit {
-	return func(in []byte) Edit {
+func middle(old byte, text string) func([]byte) freshproc.Edit {
+	return func(in []byte) freshproc.Edit {
 		i := len(in) / 2
 		for i > 0 && in[i] != old {
 			i--
 		}
-		return Edit{Start: i, End: i + 1, Text: text}
+		return freshproc.Edit{Start: i, End: i + 1, Text: text}
 	}
 }
 
@@ -122,7 +89,7 @@ func numbered(size int, prefix string, unit func(int) string, sep, suffix string
 const goPkg = "package p\n\nvar x = "
 
 // Cases are the hostile cases, in the order the hostile page lists them.
-var Cases = []Case{
+var Cases = []freshproc.Case{
 	// Deep nesting.
 	{ID: "json-deep-arrays", Family: "deep-nesting", Grammar: "json", Shape: "[[[…1…]]]", Valid: true, Make: func(n int) []byte { return nest(n, "", "[", "1", "]", "") }},
 	{ID: "json-deep-objects", Family: "deep-nesting", Grammar: "json", Shape: `{"a":{"a":…1…}}`, Valid: true, Make: func(n int) []byte { return nest(n, "", `{"a":`, "1", "}", "") }},
@@ -175,8 +142,11 @@ var Cases = []Case{
 		Make: func(n int) []byte { return fill(n, "[", "1,", "1]") }, Edit: middle('1', "2"),
 		OtherTools: "Parsers without incremental reparsing parse the edited input from scratch."},
 	{ID: "json-long-line-insert", Family: "long-line-edits", Grammar: "json", Shape: "[1,1,…,1], 22, inserted in the middle", Valid: true,
-		Make:       func(n int) []byte { return fill(n, "[", "1,", "1]") },
-		Edit:       func(in []byte) Edit { e := middle(',', "")(in); return Edit{Start: e.Start, End: e.Start, Text: ",22"} },
+		Make: func(n int) []byte { return fill(n, "[", "1,", "1]") },
+		Edit: func(in []byte) freshproc.Edit {
+			e := middle(',', "")(in)
+			return freshproc.Edit{Start: e.Start, End: e.Start, Text: ",22"}
+		},
 		OtherTools: "Parsers without incremental reparsing parse the edited input from scratch."},
 	{ID: "csv-long-line-edit", Family: "long-line-edits", Grammar: "csv", Shape: "a,a,…,a, an a in the middle → b", Valid: true,
 		Make: func(n int) []byte { return fill(n, "", "a,", "a\n") }, Edit: middle('a', "b"),
@@ -195,21 +165,24 @@ var Cases = []Case{
 	{ID: "go-long-integer", Family: "huge-numbers", Grammar: "golang", Shape: "var x = 999…", Valid: true, Make: func(n int) []byte { return fill(n, goPkg, "9", "\n") }},
 }
 
-// Ladder returns the sizes of a case's ladder: from 1 KB in doublings up to and including max.
-func Ladder(max int) []int {
-	var s []int
-	for n := 1 << 10; n <= max; n *= 2 {
-		s = append(s, n)
-	}
-	return s
-}
-
 // CaseByID returns the case with the id, or false.
-func CaseByID(id string) (Case, bool) {
+func CaseByID(id string) (freshproc.Case, bool) {
 	for _, c := range Cases {
 		if c.ID == id {
 			return c, true
 		}
 	}
-	return Case{}, false
+	return freshproc.Case{}, false
+}
+
+// DefaultCancellation cancels a Go selector chain of 1 MB, which takes some hundreds of
+// milliseconds on every SyntaxIR backend, 100 ms after it starts, 20 times per entrant.
+var DefaultCancellation = freshproc.Cancellation{Case: mustCase("go-selector-chain"), InputBytes: 1 << 20, After: 100 * time.Millisecond, Runs: 20}
+
+func mustCase(id string) freshproc.Case {
+	c, ok := CaseByID(id)
+	if !ok {
+		panic("no hostile case " + id)
+	}
+	return c
 }

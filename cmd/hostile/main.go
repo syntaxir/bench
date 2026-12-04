@@ -3,7 +3,7 @@
 // sweep: every case of the hostile corpus at every rung of its ladder, once per entrant. -part
 // cancel is the cancellation runs: one long parse, canceled a fixed time after it starts, several
 // times per entrant that takes a context. -part timed is the timed runs: every rung of a sweep's
-// runs (-sweep) that completed within hostile.TimedLimit, measured again in rounds of a head arm and
+// runs (-sweep) that completed within freshproc.TimedLimit, measured again in rounds of a head arm and
 // a control arm, a byte-identical copy of the runners, until the board's continuation rule
 // (stats.BoardContinuation) ends the rounds of each rung.
 //
@@ -11,7 +11,7 @@
 //	go run ./cmd/hostile -main ../syntaxir -out cancel.jsonl -part cancel
 //	go run ./cmd/hostile -main ../syntaxir -out timed.jsonl -part timed -sweep sweep.jsonl [-cases ...] [-entrants ...]
 //
-// It builds the runner (hostilerun) against the SyntaxIR checkout first. Run it through the
+// It builds the runner (parserun) against the SyntaxIR checkout first. Run it through the
 // benchmark lock, one heavy job at a time: its runs reach the memory cap.
 package main
 
@@ -23,6 +23,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/syntaxir/bench/freshproc"
 	"github.com/syntaxir/bench/hostile"
 	"github.com/syntaxir/bench/stats"
 )
@@ -44,7 +45,7 @@ func run() error {
 	sweepFile := flag.String("sweep", "", "for -part timed, the runs of the sweep whose rungs it measures")
 	node := flag.String("node", "node", "the node command that runs the TypeScript entrant")
 	warm := flag.Duration("warm", 0, "for -part timed, repeat each parse warm for this long after the first and time the repeats (default: one parse per run)")
-	maxBytes := flag.Int("max", hostile.DefaultCaps.InputBytes, "the largest input of a ladder, at most the input cap")
+	maxBytes := flag.Int("max", freshproc.DefaultCaps.InputBytes, "the largest input of a ladder, at most the input cap")
 	flag.Parse()
 	if *root == "" || *out == "" {
 		flag.Usage()
@@ -59,22 +60,22 @@ func run() error {
 	if *warm != 0 && *part != "timed" {
 		return fmt.Errorf("-warm goes with -part timed, and only with it")
 	}
-	var units []hostile.Unit
+	var units []freshproc.Unit
 	if *part == "timed" {
 		runs, err := readRuns(*sweepFile)
 		if err != nil {
 			return err
 		}
-		if units, err = hostile.TimedUnits(runs); err != nil {
+		if units, err = freshproc.TimedUnits(runs, hostile.Cases); err != nil {
 			return err
 		}
 	}
-	caps := hostile.DefaultCaps
+	caps := freshproc.DefaultCaps
 	if *maxBytes > caps.InputBytes {
 		return fmt.Errorf("-max %d is above the input cap %d", *maxBytes, caps.InputBytes)
 	}
 	caps.InputBytes = *maxBytes
-	var cs []hostile.Case
+	var cs []freshproc.Case
 	if *cases == "" {
 		cs = hostile.Cases
 	} else {
@@ -86,12 +87,12 @@ func run() error {
 			cs = append(cs, c)
 		}
 	}
-	var es []hostile.Entrant
+	var es []freshproc.Entrant
 	if *entrants == "" {
-		es = hostile.Entrants
+		es = freshproc.Entrants
 	} else {
 		for _, id := range strings.Split(*entrants, ",") {
-			e, ok := hostile.EntrantByID(id)
+			e, ok := freshproc.EntrantByID(id)
 			if !ok {
 				return fmt.Errorf("unknown entrant %q", id)
 			}
@@ -102,7 +103,7 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	if _, err := os.Stat(filepath.Join(harness, "hostilerun", "go.mod")); err != nil {
+	if _, err := os.Stat(filepath.Join(harness, "parserun", "go.mod")); err != nil {
 		return fmt.Errorf("run it from the root of the harness: %w", err)
 	}
 	absRoot, err := filepath.Abs(*root)
@@ -117,7 +118,7 @@ func run() error {
 		defer os.RemoveAll(dir)
 	}
 	fmt.Fprintln(os.Stderr, "building the runners against", absRoot)
-	rn, err := hostile.Prepare(harness, absRoot, dir, *node)
+	rn, err := freshproc.Prepare(harness, absRoot, dir, *node)
 	if err != nil {
 		return err
 	}
@@ -127,7 +128,7 @@ func run() error {
 	}
 	defer f.Close()
 	enc := json.NewEncoder(f)
-	s := hostile.Sweep{Runner: rn, Root: absRoot, Harness: harness, Caps: caps, Dir: dir, Emit: func(r hostile.Run) error {
+	s := freshproc.Sweep{Runner: rn, Root: absRoot, Harness: harness, Caps: caps, Dir: dir, Emit: func(r freshproc.Run) error {
 		cancel := ""
 		if r.CancelNs != nil {
 			cancel = fmt.Sprintf(" canceled in %.3f ms", float64(*r.CancelNs)/1e6)
@@ -140,7 +141,7 @@ func run() error {
 	case "cancel":
 		err = s.Cancel(hostile.DefaultCancellation, es)
 	case "timed":
-		control, cerr := hostile.Control(rn, dir)
+		control, cerr := freshproc.Control(rn, dir)
 		if cerr != nil {
 			return cerr
 		}
@@ -157,16 +158,16 @@ func run() error {
 }
 
 // readRuns reads a file of runs, one JSON line each.
-func readRuns(path string) ([]hostile.Run, error) {
+func readRuns(path string) ([]freshproc.Run, error) {
 	f, err := os.Open(path)
 	if err != nil {
 		return nil, err
 	}
 	defer f.Close()
-	var runs []hostile.Run
+	var runs []freshproc.Run
 	dec := json.NewDecoder(f)
 	for dec.More() {
-		var r hostile.Run
+		var r freshproc.Run
 		if err := dec.Decode(&r); err != nil {
 			return nil, fmt.Errorf("%s: %w", path, err)
 		}
@@ -176,7 +177,7 @@ func readRuns(path string) ([]hostile.Run, error) {
 }
 
 // selectUnits keeps the units of the cases and entrants.
-func selectUnits(units []hostile.Unit, cs []hostile.Case, es []hostile.Entrant) []hostile.Unit {
+func selectUnits(units []freshproc.Unit, cs []freshproc.Case, es []freshproc.Entrant) []freshproc.Unit {
 	caseOK, entrantOK := map[string]bool{}, map[string]bool{}
 	for _, c := range cs {
 		caseOK[c.ID] = true
@@ -184,7 +185,7 @@ func selectUnits(units []hostile.Unit, cs []hostile.Case, es []hostile.Entrant) 
 	for _, e := range es {
 		entrantOK[e.ID] = true
 	}
-	var kept []hostile.Unit
+	var kept []freshproc.Unit
 	for _, u := range units {
 		if caseOK[u.Case.ID] && entrantOK[u.Entrant.ID] {
 			kept = append(kept, u)

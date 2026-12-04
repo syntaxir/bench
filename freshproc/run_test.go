@@ -1,4 +1,4 @@
-package hostile
+package freshproc
 
 import (
 	"errors"
@@ -27,7 +27,7 @@ signal) kill -SEGV $$ ;;
 hang) exec sleep 30 ;;
 args) echo "{\"ns\":1,\"end\":\"ok\",\"message\":\"$*\"}" ;;
 cancel) echo '{"ns":120000000,"end":"canceled","message":"context canceled","cancelNs":2500}' ;;
-setup) echo 'hostilerun: no such grammar' >&2; exit 65 ;;
+setup) echo 'parserun: no such grammar' >&2; exit 65 ;;
 esac
 `
 	if err := os.WriteFile(bin, []byte(script), 0o755); err != nil {
@@ -90,7 +90,7 @@ func TestRunOnceOutcomes(t *testing.T) {
 
 func TestRunOncePassesTheCaseOptions(t *testing.T) {
 	bin := fakeRunner(t)
-	c := Case{ID: "c", Valid: true, Missing: 7, Edit: middle('1', "2")}
+	c := Case{ID: "c", Valid: true, Missing: 7, Edit: replaceAt(3, "2")}
 	r, err := RunOnce(Runner{Bin: bin}, DefaultCaps, c, Entrant{ID: "args"}, "g.sxir", "in", []byte("[1,1,1]"))
 	if err != nil {
 		t.Fatal(err)
@@ -102,17 +102,17 @@ func TestRunOncePassesTheCaseOptions(t *testing.T) {
 }
 
 func TestRunnerCommand(t *testing.T) {
-	rn := Runner{Bin: "/w/hostilerun.bin", Node: "node", TSScript: "/h/scripts/hostile-ts.mjs", TSDir: "/w/ts"}
-	c := Case{ID: "c", Grammar: "json-recover", Missing: 3, Edit: middle('1', "2")}
+	rn := Runner{Bin: "/w/parserun.bin", Node: "node", TSScript: "/h/scripts/parserun-ts.mjs", TSDir: "/w/ts"}
+	c := Case{ID: "c", Grammar: "json-recover", Missing: 3, Edit: replaceAt(3, "2")}
 	in := []byte("[1,1,1]")
 	ts := rn.command(c, Entrant{ID: "syntaxir/ts/generated", TS: true}, "/g/json-recover.sxir", "in", in, mode{})
-	want := "node --experimental-strip-types /h/scripts/hostile-ts.mjs --module /w/ts/jsonrecoverdoc/parser.ts --input in --missing 3 --edit-start 3 --edit-end 4 --edit-text 2"
+	want := "node --experimental-strip-types /h/scripts/parserun-ts.mjs --module /w/ts/jsonrecoverdoc/parser.ts --input in --missing 3 --edit-start 3 --edit-end 4 --edit-text 2"
 	if got := strings.Join(ts.Args, " "); got != want {
 		t.Errorf("TypeScript run:\n%s\nwant\n%s", got, want)
 	}
 	c.Edit = nil
 	goRun := rn.command(c, Entrant{ID: "syntaxir/go/closure"}, "/g/json-recover.sxir", "in", in, mode{})
-	want = "/w/hostilerun.bin -entrant syntaxir/go/closure -grammar /g/json-recover.sxir -input in -missing 3"
+	want = "/w/parserun.bin -entrant syntaxir/go/closure -grammar /g/json-recover.sxir -input in -missing 3"
 	if got := strings.Join(goRun.Args, " "); got != want {
 		t.Errorf("Go run:\n%s\nwant\n%s", got, want)
 	}
@@ -163,22 +163,6 @@ func TestRunCancel(t *testing.T) {
 	}
 }
 
-func TestDefaultCancellation(t *testing.T) {
-	c, ok := CaseByID(DefaultCancellation.Case)
-	if !ok || !c.Valid || c.Edit != nil || DefaultCancellation.Runs < 6 || DefaultCancellation.InputBytes > DefaultCaps.InputBytes {
-		t.Errorf("cancellation %+v on case %+v", DefaultCancellation, c)
-	}
-	var cancelable int
-	for _, e := range Entrants {
-		if !e.NoContext && e.Runs(c) {
-			cancelable++
-		}
-	}
-	if cancelable != 5 {
-		t.Errorf("%d entrants take a context on %s, want the five SyntaxIR backends with limits", cancelable, c.ID)
-	}
-}
-
 func TestRunOnceRefusesHarnessFaults(t *testing.T) {
 	bin := fakeRunner(t)
 	if _, err := RunOnce(Runner{Bin: bin}, DefaultCaps, Case{ID: "c"}, Entrant{ID: "setup"}, "g", "in", []byte{0}); !errors.Is(err, ErrSetup) {
@@ -213,7 +197,7 @@ func TestSweepEndsALadderAtARunaway(t *testing.T) {
 }
 
 func TestEntrantRuns(t *testing.T) {
-	edit := Case{Grammar: "json", Edit: middle('1', "2")}
+	edit := Case{Grammar: "json", Edit: replaceAt(3, "2")}
 	parse := Case{Grammar: "json"}
 	for _, tc := range []struct {
 		e          Entrant
@@ -249,9 +233,9 @@ func TestGeneratedSource(t *testing.T) {
 	if len(GrammarNames) != len(Grammars) {
 		t.Errorf("GrammarNames %v and Grammars differ", GrammarNames)
 	}
-	for _, c := range Cases {
-		if _, ok := Grammars[c.Grammar]; !ok {
-			t.Errorf("%s: grammar %q is not in Grammars", c.ID, c.Grammar)
-		}
-	}
+}
+
+// replaceAt returns an edit that replaces the byte at i with text.
+func replaceAt(i int, text string) func([]byte) Edit {
+	return func([]byte) Edit { return Edit{Start: i, End: i + 1, Text: text} }
 }

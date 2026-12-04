@@ -1,4 +1,4 @@
-module github.com/syntaxir/bench/hostilerun
+module github.com/syntaxir/bench/parserun
 
 go 1.27.1
 

@@ -1,4 +1,4 @@
-package hostile
+package freshproc
 
 import (
 	"fmt"
@@ -7,8 +7,8 @@ import (
 	"time"
 )
 
-// Sweep is the outcome sweep of the hostile part: one run per rung of each case's ladder for each
-// entrant that parses the case's grammar.
+// Sweep is an outcome sweep: one run per rung of each case's ladder for each entrant that runs the
+// case.
 type Sweep struct {
 	Runner Runner
 	// Root is the SyntaxIR checkout and Harness the harness, whose grammars the cases name.
@@ -66,27 +66,23 @@ func (s Sweep) Run(cases []Case, entrants []Entrant) error {
 	return nil
 }
 
-// Cancellation is the cancellation part of the hostile page: runs of their own on one long parse,
-// each canceled a fixed time after the parse starts.
+// Cancellation is a set of cancellation runs: runs of their own on one long parse, each canceled a
+// fixed time after the parse starts.
 type Cancellation struct {
 	// Case and InputBytes are the parse: one that runs well past After on every entrant.
-	Case       string
+	Case       Case
 	InputBytes int
 	After      time.Duration
 	// Runs is the number of runs per entrant.
 	Runs int
 }
 
-// DefaultCancellation cancels a Go selector chain of 1 MB, which takes some hundreds of
-// milliseconds on every SyntaxIR backend, 100 ms after it starts, 20 times per entrant.
-var DefaultCancellation = Cancellation{Case: "go-selector-chain", InputBytes: 1 << 20, After: 100 * time.Millisecond, Runs: 20}
-
 // Cancel runs the cancellation runs of every entrant that takes a context; the others have no
 // cancellation runs, and the board marks them not honoured.
 func (s Sweep) Cancel(cc Cancellation, entrants []Entrant) error {
-	c, ok := CaseByID(cc.Case)
-	if !ok {
-		return fmt.Errorf("unknown case %q", cc.Case)
+	c := cc.Case
+	if _, ok := Grammars[c.Grammar]; !ok {
+		return fmt.Errorf("%s: unknown grammar %q", c.ID, c.Grammar)
 	}
 	in := c.Make(cc.InputBytes)
 	path := filepath.Join(s.Dir, "input")

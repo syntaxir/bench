@@ -1,4 +1,4 @@
-package hostile
+package freshproc
 
 import (
 	"bytes"
@@ -12,7 +12,7 @@ import (
 )
 
 func TestTimedUnits(t *testing.T) {
-	c, e := Cases[0], Entrants[0]
+	c, e := Case{ID: "c", Grammar: "json"}, Entrants[0]
 	runs := []Run{
 		{Case: c.ID, Entrant: e.ID, InputBytes: 1024, Outcome: Completes, ParseNs: 5000},
 		{Case: c.ID, Entrant: e.ID, InputBytes: 2048, Outcome: Completes, ParseNs: TimedLimit.Nanoseconds()},
@@ -22,24 +22,24 @@ func TestTimedUnits(t *testing.T) {
 		{Case: c.ID, Entrant: e.ID, InputBytes: 1024, Outcome: Completes, ParseNs: 10, Arm: ArmHead, Round: 1},
 		{Case: c.ID, Entrant: e.ID, InputBytes: 1024, Outcome: Completes, ParseNs: 10, CancelAfterNs: 1},
 	}
-	units, err := TimedUnits(runs)
+	units, err := TimedUnits(runs, []Case{c})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(units) != 2 || units[0].InputBytes != 1024 || units[1].InputBytes != 2048 || units[0].Case.ID != c.ID || units[0].Entrant.ID != e.ID {
 		t.Fatalf("units %+v", units)
 	}
-	if _, err := TimedUnits([]Run{{Case: "nope", Entrant: e.ID, Outcome: Completes}}); err == nil {
+	if _, err := TimedUnits([]Run{{Case: "nope", Entrant: e.ID, Outcome: Completes}}, []Case{c}); err == nil {
 		t.Error("an unknown case was accepted")
 	}
-	if _, err := TimedUnits([]Run{{Case: c.ID, Entrant: "nope", Outcome: Completes}}); err == nil {
+	if _, err := TimedUnits([]Run{{Case: c.ID, Entrant: "nope", Outcome: Completes}}, []Case{c}); err == nil {
 		t.Error("an unknown entrant was accepted")
 	}
 }
 
 func TestControlCopiesTheRunners(t *testing.T) {
 	dir := t.TempDir()
-	bin := filepath.Join(dir, "hostilerun.bin")
+	bin := filepath.Join(dir, "parserun.bin")
 	if err := os.WriteFile(bin, []byte("binary"), 0o755); err != nil {
 		t.Fatal(err)
 	}

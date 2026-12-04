@@ -1,4 +1,4 @@
-// Command hostilerun parses one input of the hostile corpus with one entrant, once, and prints one
+// Command parserun parses one input with one entrant, once, and prints one
 // line of JSON: the time of the parse, how it ended and, for SyntaxIR, its compute units. With an
 // edit, it times the edit and the reparse instead (see config). With -warm-ns, it then repeats the
 // parse, warm, for that long and reports the mean time of the repeated parses instead. The
@@ -10,7 +10,7 @@
 // the checkout that a go.work names, and the harness writes generated.go with the generated
 // parsers of that checkout's grammars before it builds the command.
 //
-//	hostilerun -entrant syntaxir/go/vm-recursive -grammar ../syntaxir/testdata/grammars/json/json.sxir -input in.json
+//	parserun -entrant syntaxir/go/vm-recursive -grammar ../syntaxir/testdata/grammars/json/json.sxir -input in.json
 package main
 
 import (
@@ -106,29 +106,29 @@ func main() {
 	}
 	e, ok := entrants[*id]
 	if !ok {
-		fmt.Fprintf(os.Stderr, "hostilerun: unknown entrant %q\n", *id)
+		fmt.Fprintf(os.Stderr, "parserun: unknown entrant %q\n", *id)
 		os.Exit(64)
 	}
 	in, err := os.ReadFile(*input)
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "hostilerun:", err)
+		fmt.Fprintln(os.Stderr, "parserun:", err)
 		os.Exit(64)
 	}
 	cfg := config{missing: *missing, cancelAfter: time.Duration(*cancelAfter)}
 	if *editStart >= 0 {
 		if *editEnd < *editStart || *editEnd > len(in) {
-			fmt.Fprintf(os.Stderr, "hostilerun: edit [%d, %d) outside the input of %d bytes\n", *editStart, *editEnd, len(in))
+			fmt.Fprintf(os.Stderr, "parserun: edit [%d, %d) outside the input of %d bytes\n", *editStart, *editEnd, len(in))
 			os.Exit(64)
 		}
 		cfg.edit = &edit{start: *editStart, end: *editEnd, text: *editText}
 	}
 	if *warm > 0 && cfg.cancelAfter > 0 {
-		fmt.Fprintln(os.Stderr, "hostilerun: a cancellation run is a single parse; -warm-ns goes without -cancel-after-ns")
+		fmt.Fprintln(os.Stderr, "parserun: a cancellation run is a single parse; -warm-ns goes without -cancel-after-ns")
 		os.Exit(64)
 	}
 	parse, err := e(*gram, cfg)
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "hostilerun:", err)
+		fmt.Fprintln(os.Stderr, "parserun:", err)
 		os.Exit(65)
 	}
 	r := parse(in)
@@ -150,7 +150,7 @@ func repeat(parse parseFunc, in []byte, first Result, d time.Duration) Result {
 	for n == 0 || time.Since(start) < d {
 		r := parse(in)
 		if r.End != first.End {
-			fmt.Fprintf(os.Stderr, "hostilerun: a repeat ended %s, the first parse %s\n", r.End, first.End)
+			fmt.Fprintf(os.Stderr, "parserun: a repeat ended %s, the first parse %s\n", r.End, first.End)
 			os.Exit(70)
 		}
 		sum += r.Ns

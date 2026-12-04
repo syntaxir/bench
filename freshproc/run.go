@@ -1,4 +1,4 @@
-package hostile
+package freshproc
 
 import (
 	"bytes"
@@ -74,7 +74,7 @@ type Run struct {
 	Iterations int   `json:"iterations,omitempty"`
 }
 
-// runnerResult is the line that hostilerun prints.
+// runnerResult is the line that parserun prints.
 type runnerResult struct {
 	Ns         int64   `json:"ns"`
 	End        string  `json:"end"`

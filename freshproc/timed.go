@@ -1,4 +1,4 @@
-package hostile
+package freshproc
 
 import (
 	"fmt"
@@ -24,7 +24,7 @@ const (
 // machine.
 func Control(rn Runner, work string) (Runner, error) {
 	c := rn
-	c.Bin = filepath.Join(work, "hostilerun-control.bin")
+	c.Bin = filepath.Join(work, "parserun-control.bin")
 	data, err := os.ReadFile(rn.Bin)
 	if err != nil {
 		return c, err
@@ -46,15 +46,19 @@ type Unit struct {
 	InputBytes int
 }
 
-// TimedUnits returns the units of the timed part from the runs of a sweep: every rung that
-// completed with a parse of at most TimedLimit, in the order of the sweep.
-func TimedUnits(runs []Run) ([]Unit, error) {
+// TimedUnits returns the units of the timed part from the runs of a sweep of the cases: every rung
+// that completed with a parse of at most TimedLimit, in the order of the sweep.
+func TimedUnits(runs []Run, cases []Case) ([]Unit, error) {
+	byID := map[string]Case{}
+	for _, c := range cases {
+		byID[c.ID] = c
+	}
 	var units []Unit
 	for _, r := range runs {
 		if r.Outcome != Completes || r.ParseNs > TimedLimit.Nanoseconds() || r.Arm != "" || r.CancelAfterNs != 0 {
 			continue
 		}
-		c, ok := CaseByID(r.Case)
+		c, ok := byID[r.Case]
 		if !ok {
 			return nil, fmt.Errorf("the sweep names an unknown case %q", r.Case)
 		}

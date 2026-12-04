@@ -9,8 +9,9 @@ import (
 	"go/parser"
 	"go/token"
 	"io"
-	"slices"
 	"testing"
+
+	"github.com/syntaxir/bench/freshproc"
 )
 
 // stdAccepts reports whether the standard library parser of a grammar accepts the input, and false
@@ -62,7 +63,7 @@ func TestCases(t *testing.T) {
 			t.Errorf("%s: duplicate id", c.ID)
 		}
 		ids[c.ID] = true
-		for _, n := range Ladder(64 << 10) {
+		for _, n := range freshproc.Ladder(64 << 10) {
 			in := c.Make(n)
 			if len(in) > n || len(in) < n/2 {
 				t.Errorf("%s at %d: %d bytes", c.ID, n, len(in))
@@ -71,7 +72,7 @@ func TestCases(t *testing.T) {
 				t.Errorf("%s at %d: not deterministic", c.ID, n)
 			}
 		}
-		if _, ok := Grammars[c.Grammar]; !ok {
+		if _, ok := freshproc.Grammars[c.Grammar]; !ok {
 			t.Errorf("%s: unknown grammar %q", c.ID, c.Grammar)
 		}
 		if (c.Missing > 0) != (c.Grammar == "json-recover") {
@@ -104,24 +105,18 @@ func TestCases(t *testing.T) {
 	}
 }
 
-func TestEditApply(t *testing.T) {
-	in := []byte("[1,1,1]")
-	if got := string((Edit{Start: 3, End: 4, Text: "2"}).Apply(in)); got != "[1,2,1]" {
-		t.Errorf("replace: %s", got)
+func TestDefaultCancellation(t *testing.T) {
+	cc := DefaultCancellation
+	if c, ok := CaseByID(cc.Case.ID); !ok || c.ID != "go-selector-chain" || !c.Valid || c.Edit != nil || cc.Runs < 6 || cc.InputBytes > freshproc.DefaultCaps.InputBytes {
+		t.Errorf("cancellation %+v", cc)
 	}
-	if got := string((Edit{Start: 2, End: 2, Text: ",22"}).Apply(in)); got != "[1,22,1,1]" {
-		t.Errorf("insert: %s", got)
+	var cancelable int
+	for _, e := range freshproc.Entrants {
+		if !e.NoContext && e.Runs(cc.Case) {
+			cancelable++
+		}
 	}
-	if string(in) != "[1,1,1]" {
-		t.Errorf("Apply changed its input: %s", in)
-	}
-}
-
-func TestLadder(t *testing.T) {
-	if got := Ladder(64 << 20); len(got) != 17 || got[0] != 1024 || got[16] != 64<<20 {
-		t.Fatalf("Ladder(64 MB) = %v", got)
-	}
-	if !slices.IsSorted(Ladder(1 << 20)) {
-		t.Fatal("not ascending")
+	if cancelable != 5 {
+		t.Errorf("%d entrants take a context on %s, want the five SyntaxIR backends with limits", cancelable, cc.Case.ID)
 	}
 }
