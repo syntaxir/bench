@@ -1,4 +1,4 @@
-package main
+package stats
 
 import (
 	"math"
@@ -10,14 +10,25 @@ import (
 // report summarizes a sample by its median with a confidence interval from order statistics, and
 // compares two samples with the Mann-Whitney U test and the matching interval of their ratio.
 
-// confidence is the confidence level of the intervals and the complement of the significance level
+// Confidence is the confidence level of the intervals and the complement of the significance level
 // of the tests.
-const confidence = 0.95
+const Confidence = 0.95
 
-// medianCI returns the distribution-free confidence interval of the median of xs: the order
+// Median returns the median of xs, the mean of the two middle values of an even count.
+func Median(xs []float64) float64 {
+	s := slices.Clone(xs)
+	slices.Sort(s)
+	n := len(s)
+	if n%2 == 1 {
+		return s[n/2]
+	}
+	return (s[n/2-1] + s[n/2]) / 2
+}
+
+// MedianCI returns the distribution-free Confidence interval of the median of xs: the order
 // statistics x(k) and x(n+1-k) (1-based) with the largest k whose coverage, 1 - 2·P(B ≤ k-1) for B
 // binomial(n, 1/2), is at least conf. ok is false when no k qualifies (fewer than 6 samples at 95%).
-func medianCI(xs []float64, conf float64) (lo, hi float64, ok bool) {
+func MedianCI(xs []float64, conf float64) (lo, hi float64, ok bool) {
 	n := len(xs)
 	if n == 0 {
 		return 0, 0, false
@@ -86,11 +97,11 @@ func uDist(m, n int) []float64 {
 // the normal approximation.
 const exactLimit = 2500
 
-// mannWhitney returns the statistic U of a (the pairs (x, y) with x from a above y from b, a tie
+// MannWhitney returns the statistic U of a (the pairs (x, y) with x from a above y from b, a tie
 // counting one half) and the two-sided p-value of the hypothesis that a and b come from one
 // distribution: exact when the samples have no ties and are small, else from the normal
 // approximation with the tie and continuity corrections.
-func mannWhitney(a, b []float64) (u, p float64) {
+func MannWhitney(a, b []float64) (u, p float64) {
 	m, n := len(a), len(b)
 	if m == 0 || n == 0 {
 		return 0, 1
@@ -149,12 +160,12 @@ func mannWhitney(a, b []float64) (u, p float64) {
 	return u, min(1, math.Erfc(z/math.Sqrt2))
 }
 
-// ratioCI returns the ratio of the median of b to the median of a and its distribution-free
-// confidence interval: the interval of the shift of log b against log a that inverts the
+// RatioCI returns the ratio of the median of b to the median of a and its distribution-free
+// Confidence interval: the interval of the shift of log b against log a that inverts the
 // Mann-Whitney test (the order statistics D(k) and D(m·n+1-k) of the m·n differences
 // log y - log x, k the largest with P(U ≤ k-1) ≤ (1-conf)/2), mapped back to a ratio. ok is false
 // when the samples are too small for any k, or hold a value that is not positive.
-func ratioCI(a, b []float64, conf float64) (ratio, lo, hi float64, ok bool) {
+func RatioCI(a, b []float64, conf float64) (ratio, lo, hi float64, ok bool) {
 	m, n := len(a), len(b)
 	if m == 0 || n == 0 {
 		return 0, 0, 0, false
@@ -164,7 +175,7 @@ func ratioCI(a, b []float64, conf float64) (ratio, lo, hi float64, ok bool) {
 			return 0, 0, 0, false
 		}
 	}
-	ratio = median(b) / median(a)
+	ratio = Median(b) / Median(a)
 	alpha := (1 - conf) / 2
 	k := 0
 	if m*n <= exactLimit {

@@ -16,6 +16,7 @@ import (
 
 	"github.com/syntaxir/bench/internal/probe"
 	"github.com/syntaxir/bench/internal/workloads"
+	"github.com/syntaxir/bench/stats"
 )
 
 // The timed captures run every measurement in arms: head (the checkout of SyntaxIR), control (a byte-identical
@@ -408,10 +409,10 @@ type row struct {
 	name            string
 	head, lo, hi    float64 // head's median and its interval
 	headCI          bool
-	aa              float64 // median(control) / median(head)
+	aa              float64 // stats.Median(control) / stats.Median(head)
 	noisy           bool
 	hasBase         bool
-	ratio, rLo, rHi float64 // median(head) / median(base) and its interval
+	ratio, rLo, rHi float64 // stats.Median(head) / stats.Median(base) and its interval
 	ratioCI         bool
 	p               float64 // Mann-Whitney p-value of head against base
 	verdict         verdict
@@ -467,9 +468,9 @@ func analyze(samples map[string]map[string][]float64, order []string) (*analysis
 		if len(h) == 0 || len(c) == 0 {
 			return nil, fmt.Errorf("%s: missing in the head or control arm", name)
 		}
-		r := row{name: name, head: median(h)}
-		r.lo, r.hi, r.headCI = medianCI(h, confidence)
-		r.aa = median(c) / r.head
+		r := row{name: name, head: stats.Median(h)}
+		r.lo, r.hi, r.headCI = stats.MedianCI(h, stats.Confidence)
+		r.aa = stats.Median(c) / r.head
 		r.noisy = math.Abs(r.aa-1) > aaLimit
 		logSum += math.Log(r.aa)
 		n++
@@ -477,8 +478,8 @@ func analyze(samples map[string]map[string][]float64, order []string) (*analysis
 			r.verdict = verdictNotInBase
 		} else if len(b) > 0 {
 			r.hasBase = true
-			r.ratio, r.rLo, r.rHi, r.ratioCI = ratioCI(b, h, confidence)
-			_, r.p = mannWhitney(h, b)
+			r.ratio, r.rLo, r.rHi, r.ratioCI = stats.RatioCI(b, h, stats.Confidence)
+			_, r.p = stats.MannWhitney(h, b)
 			r.verdict = judge(r.aa, r.ratio, r.rLo, r.rHi, r.ratioCI)
 		}
 		a.rows = append(a.rows, r)

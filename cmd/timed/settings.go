@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/syntaxir/bench/internal/workloads"
+	"github.com/syntaxir/bench/stats"
 )
 
 // The settings part times each optimization flag of the checkout set against each profile, the
@@ -316,9 +317,9 @@ func (r *settingsRun) summarize(flag string) settingSummary {
 			s.failed++
 			continue
 		}
-		ratio, lo, hi, ok := ratioCI(h, v, confidence)
+		ratio, lo, hi, ok := stats.RatioCI(h, v, stats.Confidence)
 		logT += math.Log(ratio)
-		switch d := judge(median(c)/median(h), ratio, lo, hi, ok); {
+		switch d := judge(stats.Median(c)/stats.Median(h), ratio, lo, hi, ok); {
 		case strings.HasPrefix(string(d), "faster"):
 			s.faster++
 		case strings.HasPrefix(string(d), "slower"):

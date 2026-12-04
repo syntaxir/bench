@@ -11,6 +11,8 @@ import (
 	"strconv"
 	"strings"
 	"text/template"
+
+	"github.com/syntaxir/bench/stats"
 )
 
 //go:embed results.md.tmpl
@@ -136,7 +138,7 @@ func parseBenchLines(data []byte, benchmem bool) (*results, error) {
 					xs = append(xs, x)
 				}
 			}
-			m := median(xs)
+			m := stats.Median(xs)
 			switch u {
 			case "ns/op":
 				res.ns = m
@@ -166,16 +168,6 @@ func sameMetricSet(a, b map[string]float64) bool {
 		}
 	}
 	return true
-}
-
-func median(xs []float64) float64 {
-	s := slices.Clone(xs)
-	slices.Sort(s)
-	n := len(s)
-	if n%2 == 1 {
-		return s[n/2]
-	}
-	return (s[n/2-1] + s[n/2]) / 2
 }
 
 // render renders the document from the results of the Go benchmarks alone.
