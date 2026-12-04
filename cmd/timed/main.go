@@ -10,6 +10,7 @@
 //	go run ./cmd/timed stale -main ../syntaxir -since 2026-12-01
 //	go run ./cmd/timed release -tag results-v3            # publish them as a release
 //	go run ./cmd/timed pin -main ../syntaxir -tag results-v3
+//	go run ./cmd/timed board build -main ../syntaxir -dir CAPTURE -out BOARD   # see board.go
 //
 // The checkout is used through its commands, go test of its bench package and its public packages
 // only: the harness builds its sxir command, runs the benchmarks of its bench package, reads the
@@ -128,6 +129,8 @@ func main() {
 			err = pinCmd(os.Args[2:])
 		case "release":
 			err = releaseCmd(os.Args[2:])
+		case "board":
+			err = boardCmd(os.Args[2:])
 		case "stale":
 			err = staleCmd(os.Args[2:], os.Stdout)
 		default:

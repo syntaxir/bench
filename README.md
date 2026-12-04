@@ -76,6 +76,29 @@ A sweep's header names its corpus and the commits it ran, and the timed part ref
 other commits. A scaling run parses once and then repeats the parse for `-warm`, and its time is
 the mean of the repeats; its peak memory is that of the whole process.
 
+## Publishing the board
+
+A board version is one signed commit of the `board` branch, which shares no history with `main`
+and holds one capture: `board.json`, `RESULTS.md`, `figures.json`, the capture's raw files under
+`results/`, and `manifest.json` with the SHA-256 of every other file. SyntaxIR's
+`site/benchmarks.json` pins the commit and the manifest's digest. A capture directory holds the
+timed parts `go`, `ts`, `wedge`, `size`, `hostile` and `scaling` of one SyntaxIR commit, and the
+two sweeps as `sweep-hostile.jsonl` and `sweep-scaling.jsonl`; then:
+
+```bash
+go run ./cmd/timed board exact -main ../syntaxir -dir capture          # classes.json, promise.json
+go run ./cmd/timed board build -main ../syntaxir -dir capture -out board-dir
+go run ./cmd/timed board publish -dir board-dir                        # commit on board; prints the pin
+```
+
+`exact` adds the files that do not depend on the machine: the classifier's class of each grammar
+of the corpora, and SyntaxIR's export of its complexity controls and random-grammar check, both at
+the capture's commit (the checkout must be clean there). `build` computes every value, rank,
+verdict and marker of `board.json` and refuses a board that does not validate, or a capture whose
+parts measured different commits, machines or environments, or ran on battery. `publish` checks the
+directory against its manifest, refuses a second board of the same commits, and commits without
+pushing.
+
 ## Settings
 
 The `settings` part, which runs only when `-parts` names it, times each optimization flag of the
