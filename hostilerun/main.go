@@ -1,6 +1,7 @@
 // Command hostilerun parses one input of the hostile corpus with one entrant, once, and prints one
 // line of JSON: the time of the parse, how it ended and, for SyntaxIR, its compute units. With an
-// edit, it times the edit and the reparse instead (see config). The
+// edit, it times the edit and the reparse instead (see config). With -warm-ns, it then repeats the
+// parse, warm, for that long and reports the mean time of the repeated parses instead. The
 // harness starts it in a fresh process per run, enforces the external caps from outside and reads
 // the peak memory from the process's resource usage; a run that the harness kills, or that ends
 // abnormally by itself, prints nothing.
@@ -31,6 +32,9 @@ type Result struct {
 	Units *uint64 `json:"units,omitempty"`
 	// Message is the first line of the error.
 	Message string `json:"message,omitempty"`
+	// Iterations is, for a warm run, the number of repeated parses that Ns is the mean of; absent
+	// for a single parse.
+	Iterations int `json:"iterations,omitempty"`
 	// CancelNs is, for a cancellation run, the time from the cancel of the parse's context to the
 	// return of the parse; absent when the parse returned before the cancel.
 	CancelNs *int64 `json:"cancelNs,omitempty"`
@@ -92,6 +96,7 @@ func main() {
 	editEnd := flag.Int("edit-end", -1, "the end of the edit, in code points")
 	editText := flag.String("edit-text", "", "the text of the edit")
 	cancelAfter := flag.Int64("cancel-after-ns", 0, "cancel the parse's context this many nanoseconds after it starts (0: no cancel)")
+	warm := flag.Int64("warm-ns", 0, "after the first parse, repeat it for this many nanoseconds and report the mean of the repeats (0: one parse)")
 	flag.Parse()
 	if *list {
 		for _, k := range sortedKeys(entrants) {
@@ -117,14 +122,42 @@ func main() {
 		}
 		cfg.edit = &edit{start: *editStart, end: *editEnd, text: *editText}
 	}
+	if *warm > 0 && cfg.cancelAfter > 0 {
+		fmt.Fprintln(os.Stderr, "hostilerun: a cancellation run is a single parse; -warm-ns goes without -cancel-after-ns")
+		os.Exit(64)
+	}
 	parse, err := e(*gram, cfg)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "hostilerun:", err)
 		os.Exit(65)
 	}
 	r := parse(in)
+	if *warm > 0 && (r.End == EndOK || r.End == EndSyntaxError) {
+		r = repeat(parse, in, r, time.Duration(*warm))
+	}
 	out, _ := json.Marshal(r)
 	fmt.Println(string(out))
+}
+
+// repeat parses the input again until the repeats have taken at least d of wall time, and returns
+// first with Ns the mean of the repeats' own times, which leave out any setup of a parse (an edit's
+// Document), and Iterations their number. The first parse, cold, is not among them. A repeat that
+// ends otherwise than the first is a fault of the entrant, which ends the run as a crash.
+func repeat(parse parseFunc, in []byte, first Result, d time.Duration) Result {
+	var sum int64
+	n := 0
+	start := time.Now()
+	for n == 0 || time.Since(start) < d {
+		r := parse(in)
+		if r.End != first.End {
+			fmt.Fprintf(os.Stderr, "hostilerun: a repeat ended %s, the first parse %s\n", r.End, first.End)
+			os.Exit(70)
+		}
+		sum += r.Ns
+		n++
+	}
+	first.Ns, first.Iterations = sum/int64(n), n
+	return first
 }
 
 // timed runs f and returns its wall time.

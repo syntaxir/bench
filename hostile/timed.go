@@ -70,8 +70,10 @@ func TimedUnits(runs []Run) ([]Unit, error) {
 // Timed measures the units by the timed method: rounds in which every unit still measured runs
 // once in the head arm and once in the control arm, the units and the arms in an order that
 // rotates every round, until the continuation rule ends each unit's rounds. The time of a run is
-// that of its parse; a run that does not complete, which the sweep did, fails the part.
-func (s Sweep) Timed(control Runner, rule stats.Continuation, units []Unit) error {
+// that of its one parse in a fresh process, or with warm above 0, the mean of the parse repeated
+// warm for that long after the first. A run that does not complete, which the sweep did, fails the
+// part.
+func (s Sweep) Timed(control Runner, rule stats.Continuation, units []Unit, warm time.Duration) error {
 	type state struct {
 		head, control []float64
 		done          bool
@@ -108,7 +110,12 @@ func (s Sweep) Timed(control Runner, rule stats.Continuation, units []Unit) erro
 			grammarPath := Grammars[u.Case.Grammar].Path(s.Root, s.Harness)
 			for a := range arms {
 				arm := arms[(round+i+a)%2]
-				r, err := RunOnce(arm.rn, s.Caps, u.Case, u.Entrant, grammarPath, path, in)
+				var r Run
+				if warm > 0 {
+					r, err = RunWarm(arm.rn, s.Caps, u.Case, u.Entrant, grammarPath, path, in, warm)
+				} else {
+					r, err = RunOnce(arm.rn, s.Caps, u.Case, u.Entrant, grammarPath, path, in)
+				}
 				if err != nil {
 					return err
 				}

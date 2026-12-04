@@ -4,12 +4,13 @@
 //   {"ns":123456,"end":"ok|syntax-error|limit","units":789,"message":"..."}
 //
 //   node --experimental-strip-types scripts/hostile-ts.mjs --module DIR/parser.ts --input FILE
-//        [--missing N] [--edit-start S --edit-end E --edit-text T] [--cancel-after-ns D]
+//        [--missing N] [--edit-start S --edit-end E --edit-text T] [--cancel-after-ns D] [--warm-ns W]
 //
 // With --cancel-after-ns, the parse gets a cancellation signal that turns aborted D nanoseconds after
 // the parse starts; the parse polls it, and the line carries cancelNs, the time from then to the
 // parse's return. With an edit, --module is a parser generated with -document: the script opens a Document on the
-// input, parses it, and times the edit and the reparse. A thrown exception (a stack overflow, a heap
+// input, parses it, and times the edit and the reparse. With --warm-ns, the run then repeats its
+// timed part for W nanoseconds and reports the mean of the repeats, with their number as iterations. A thrown exception (a stack overflow, a heap
 // limit) is not caught: the process then ends abnormally, and the harness records a crash.
 import {readFileSync} from "node:fs";
 import {resolve} from "node:path";
@@ -62,21 +63,15 @@ if (cancelAfter > 0n) {
   options.signal = {get aborted() { return process.hrtime.bigint() >= cancelAt; }, reason: "canceled"};
 }
 
-let ns, result, returned;
-if (args["edit-start"] === undefined) {
-  if (typeof mod.parseWithOptions !== "function") {
-    console.error("hostile-ts: the module has no parseWithOptions");
-    process.exit(65);
-  }
-  const start = process.hrtime.bigint();
-  if (cancelAfter > 0n) cancelAt = start + cancelAfter;
-  result = mod.parseWithOptions(input, options);
-  returned = process.hrtime.bigint();
-  ns = Number(returned - start);
-} else {
-  if (typeof mod.createDocument !== "function") {
-    console.error("hostile-ts: the module has no createDocument");
-    process.exit(65);
+// once runs the timed part of a run: the parse, or the edit and the reparse of a Document opened on
+// the input and parsed first, untimed. It returns the time, the result and when the call returned.
+function once() {
+  if (args["edit-start"] === undefined) {
+    const start = process.hrtime.bigint();
+    if (cancelAfter > 0n) cancelAt = start + cancelAfter;
+    const result = mod.parseWithOptions(input, options);
+    const returned = process.hrtime.bigint();
+    return {ns: Number(returned - start), result, returned};
   }
   const {document, error} = mod.createDocument(input, missing > 0 ? {missingTokens: missing} : undefined);
   if (error) {
@@ -92,11 +87,44 @@ if (args["edit-start"] === undefined) {
   const start = process.hrtime.bigint();
   if (cancelAfter > 0n) cancelAt = start + cancelAfter;
   const editError = document.edit(s, e, args["edit-text"] ?? "");
-  result = editError ? {error: editError} : document.parse({computeReport: report, signal: options.signal});
-  returned = process.hrtime.bigint();
-  ns = Number(returned - start);
+  const result = editError ? {error: editError} : document.parse({computeReport: report, signal: options.signal});
+  const returned = process.hrtime.bigint();
+  return {ns: Number(returned - start), result, returned};
 }
-const line = {ns, ...end(result.error), units: report.units};
+
+if (args["edit-start"] === undefined ? typeof mod.parseWithOptions !== "function" : typeof mod.createDocument !== "function") {
+  console.error("hostile-ts: the module has no", args["edit-start"] === undefined ? "parseWithOptions" : "createDocument");
+  process.exit(65);
+}
+const warm = args["warm-ns"] === undefined ? 0n : BigInt(args["warm-ns"]);
+if (warm > 0n && cancelAfter > 0n) {
+  console.error("hostile-ts: a cancellation run is a single parse; --warm-ns goes without --cancel-after-ns");
+  process.exit(64);
+}
+let {ns, result, returned} = once();
+// The units of the first parse: the repeats of a warm run, the same parse, do not change them.
+const units = report.units;
+let iterations;
+// With --warm-ns, the parse is repeated, warm, until the repeats have taken that long, and ns is the
+// mean of the repeats' own times; the first parse, cold, is not among them.
+const firstEnd = end(result.error).end;
+if (warm > 0n && (firstEnd === "ok" || firstEnd === "syntax-error")) {
+  let sum = 0, n = 0;
+  const start = process.hrtime.bigint();
+  while (n === 0 || process.hrtime.bigint() - start < warm) {
+    const r = once();
+    if (end(r.result.error).end !== firstEnd) {
+      console.error(`hostile-ts: a repeat ended ${end(r.result.error).end}, the first parse ${firstEnd}`);
+      process.exit(70);
+    }
+    sum += r.ns;
+    n++;
+  }
+  ns = Math.round(sum / n);
+  iterations = n;
+}
+const line = {ns, ...end(result.error), units};
+if (iterations !== undefined) line.iterations = iterations;
 // A cancel that comes after the parse returned is no cancellation of it.
 if (cancelAt !== null && cancelAt <= returned) line.cancelNs = Number(returned - cancelAt);
 console.log(JSON.stringify(line));

@@ -68,15 +68,26 @@ type Run struct {
 	// parse returned first.
 	CancelAfterNs int64  `json:"cancelAfterNs,omitempty"`
 	CancelNs      *int64 `json:"cancelNs,omitempty"`
+	// WarmNs is, for a warm run, how long the runner repeated the parse after the first; ParseNs is
+	// then the mean of the Iterations repeats.
+	WarmNs     int64 `json:"warmNs,omitempty"`
+	Iterations int   `json:"iterations,omitempty"`
 }
 
 // runnerResult is the line that hostilerun prints.
 type runnerResult struct {
-	Ns       int64   `json:"ns"`
-	End      string  `json:"end"`
-	Units    *uint64 `json:"units"`
-	Message  string  `json:"message"`
-	CancelNs *int64  `json:"cancelNs"`
+	Ns         int64   `json:"ns"`
+	End        string  `json:"end"`
+	Units      *uint64 `json:"units"`
+	Message    string  `json:"message"`
+	CancelNs   *int64  `json:"cancelNs"`
+	Iterations int     `json:"iterations"`
+}
+
+// mode is how a run parses besides its case: once, canceled after cancelAfter, or warm, repeated
+// for warm after the first parse.
+type mode struct {
+	cancelAfter, warm time.Duration
 }
 
 // ErrSetup is returned by RunOnce when the runner could not prepare the parse: a fault of the
@@ -93,7 +104,7 @@ type Runner struct {
 }
 
 // command returns the command of one run of the entrant on the case's input in inputPath.
-func (rn Runner) command(c Case, e Entrant, grammarPath, inputPath string, input []byte, cancelAfter time.Duration) *exec.Cmd {
+func (rn Runner) command(c Case, e Entrant, grammarPath, inputPath string, input []byte, m mode) *exec.Cmd {
 	var args []string
 	if e.TS {
 		module := pkgName(c.Grammar)
@@ -116,8 +127,11 @@ func (rn Runner) command(c Case, e Entrant, grammarPath, inputPath string, input
 		ed := c.Edit(input)
 		args = append(args, dash+"edit-start", strconv.Itoa(ed.Start), dash+"edit-end", strconv.Itoa(ed.End), dash+"edit-text", ed.Text)
 	}
-	if cancelAfter > 0 {
-		args = append(args, dash+"cancel-after-ns", strconv.FormatInt(cancelAfter.Nanoseconds(), 10))
+	if m.cancelAfter > 0 {
+		args = append(args, dash+"cancel-after-ns", strconv.FormatInt(m.cancelAfter.Nanoseconds(), 10))
+	}
+	if m.warm > 0 {
+		args = append(args, dash+"warm-ns", strconv.FormatInt(m.warm.Nanoseconds(), 10))
 	}
 	if e.TS {
 		return exec.Command(rn.Node, args...)
@@ -129,7 +143,15 @@ func (rn Runner) command(c Case, e Entrant, grammarPath, inputPath string, input
 // holds, and classifies the outcome. It kills the process when it passes a cap: the wall cap, or
 // the memory cap, which it watches by polling the resident size of the process.
 func RunOnce(rn Runner, caps Caps, c Case, e Entrant, grammarPath, inputPath string, input []byte) (Run, error) {
-	return runOnce(rn, caps, c, e, grammarPath, inputPath, input, 0)
+	return runOnce(rn, caps, c, e, grammarPath, inputPath, input, mode{})
+}
+
+// RunWarm is RunOnce for a warm run: after the first parse, the runner repeats it for warm and
+// reports the mean time of the repeats as ParseNs.
+func RunWarm(rn Runner, caps Caps, c Case, e Entrant, grammarPath, inputPath string, input []byte, warm time.Duration) (Run, error) {
+	r, err := runOnce(rn, caps, c, e, grammarPath, inputPath, input, mode{warm: warm})
+	r.WarmNs = warm.Nanoseconds()
+	return r, err
 }
 
 // RunCancel is RunOnce for a cancellation run: the runner cancels the parse's context cancelAfter
@@ -138,14 +160,14 @@ func RunCancel(rn Runner, caps Caps, c Case, e Entrant, grammarPath, inputPath s
 	if e.NoContext {
 		return Run{}, fmt.Errorf("%s takes no context", e.ID)
 	}
-	r, err := runOnce(rn, caps, c, e, grammarPath, inputPath, input, cancelAfter)
+	r, err := runOnce(rn, caps, c, e, grammarPath, inputPath, input, mode{cancelAfter: cancelAfter})
 	r.CancelAfterNs = cancelAfter.Nanoseconds()
 	return r, err
 }
 
-func runOnce(rn Runner, caps Caps, c Case, e Entrant, grammarPath, inputPath string, input []byte, cancelAfter time.Duration) (Run, error) {
+func runOnce(rn Runner, caps Caps, c Case, e Entrant, grammarPath, inputPath string, input []byte, m mode) (Run, error) {
 	r := Run{Case: c.ID, Entrant: e.ID, InputBytes: len(input)}
-	cmd := rn.command(c, e, grammarPath, inputPath, input, cancelAfter)
+	cmd := rn.command(c, e, grammarPath, inputPath, input, m)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	start := time.Now()
@@ -178,7 +200,7 @@ func runOnce(rn Runner, caps Caps, c Case, e Entrant, grammarPath, inputPath str
 		r.Message = crashMessage(cmd, stderr.Bytes())
 		return r, nil
 	}
-	r.End, r.ParseNs, r.Units, r.Message, r.CancelNs = res.End, res.Ns, res.Units, res.Message, res.CancelNs
+	r.End, r.ParseNs, r.Units, r.Message, r.CancelNs, r.Iterations = res.End, res.Ns, res.Units, res.Message, res.CancelNs, res.Iterations
 	switch res.End {
 	case "limit", "canceled":
 		r.Outcome = ControlledStop

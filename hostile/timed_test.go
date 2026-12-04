@@ -82,7 +82,7 @@ func TestTimedContinues(t *testing.T) {
 	c := Case{ID: "c", Grammar: "json", Valid: true, Make: func(n int) []byte { return bytes.Repeat([]byte("1"), n) }}
 	units := []Unit{{c, Entrant{ID: "ok"}, 1024}, {c, Entrant{ID: "jitter"}, 2048}}
 	rule := stats.Continuation{MinRounds: 6, MaxRounds: 8, MaxWidth: 0.01, AALimit: 0.015}
-	if err := s.Timed(Runner{Bin: bin}, rule, units); err != nil {
+	if err := s.Timed(Runner{Bin: bin}, rule, units, 0); err != nil {
 		t.Fatal(err)
 	}
 	count := map[string]map[string]int{}
@@ -111,8 +111,27 @@ func TestTimedFailsOnAStop(t *testing.T) {
 	bin := fakeRunner(t)
 	s := Sweep{Runner: Runner{Bin: bin}, Caps: Caps{Wall: 5 * time.Second, MemoryBytes: 4 << 30}, Dir: t.TempDir(), Emit: func(Run) error { return nil }}
 	c := Case{ID: "c", Grammar: "json", Valid: true, Make: func(n int) []byte { return make([]byte, n) }}
-	err := s.Timed(Runner{Bin: bin}, stats.BoardContinuation, []Unit{{c, Entrant{ID: "limit"}, 16}})
+	err := s.Timed(Runner{Bin: bin}, stats.BoardContinuation, []Unit{{c, Entrant{ID: "limit"}, 16}}, 0)
 	if err == nil || !strings.Contains(err.Error(), "completed in the sweep") {
 		t.Errorf("err %v", err)
+	}
+}
+
+func TestTimedWarm(t *testing.T) {
+	bin := fakeRunner(t)
+	var runs []Run
+	s := Sweep{Runner: Runner{Bin: bin}, Caps: Caps{Wall: 5 * time.Second, MemoryBytes: 4 << 30}, Dir: t.TempDir(),
+		Emit: func(r Run) error { runs = append(runs, r); return nil }}
+	c := Case{ID: "c", Grammar: "json", Valid: true, Make: func(n int) []byte { return make([]byte, n) }}
+	if err := s.Timed(Runner{Bin: bin}, stats.BoardContinuation, []Unit{{c, Entrant{ID: "warm"}, 16}}, time.Second); err != nil {
+		t.Fatal(err)
+	}
+	if len(runs) != 2*stats.BoardContinuation.MinRounds {
+		t.Fatalf("%d runs", len(runs))
+	}
+	for _, r := range runs {
+		if r.WarmNs != time.Second.Nanoseconds() || r.Iterations != 1234 || r.ParseNs != 800 {
+			t.Errorf("run %+v", r)
+		}
 	}
 }

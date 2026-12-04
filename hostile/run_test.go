@@ -16,6 +16,7 @@ func fakeRunner(t *testing.T) string {
 	script := `#!/bin/sh
 case "$2" in
 ok) echo '{"ns":1500,"end":"ok","units":42}' ;;
+warm) echo "{\"ns\":800,\"end\":\"ok\",\"iterations\":1234,\"message\":\"$*\"}" ;;
 jitter) echo "{\"ns\":$(( $$ % 997 + 1000 )),\"end\":\"ok\"}" ;;
 syntax) echo '{"ns":900,"end":"syntax-error","message":"unexpected token"}' ;;
 limit) echo '{"ns":700,"end":"limit","message":"limit exceeded: Depth"}' ;;
@@ -104,20 +105,42 @@ func TestRunnerCommand(t *testing.T) {
 	rn := Runner{Bin: "/w/hostilerun.bin", Node: "node", TSScript: "/h/scripts/hostile-ts.mjs", TSDir: "/w/ts"}
 	c := Case{ID: "c", Grammar: "json-recover", Missing: 3, Edit: middle('1', "2")}
 	in := []byte("[1,1,1]")
-	ts := rn.command(c, Entrant{ID: "syntaxir/ts/generated", TS: true}, "/g/json-recover.sxir", "in", in, 0)
+	ts := rn.command(c, Entrant{ID: "syntaxir/ts/generated", TS: true}, "/g/json-recover.sxir", "in", in, mode{})
 	want := "node --experimental-strip-types /h/scripts/hostile-ts.mjs --module /w/ts/jsonrecoverdoc/parser.ts --input in --missing 3 --edit-start 3 --edit-end 4 --edit-text 2"
 	if got := strings.Join(ts.Args, " "); got != want {
 		t.Errorf("TypeScript run:\n%s\nwant\n%s", got, want)
 	}
 	c.Edit = nil
-	goRun := rn.command(c, Entrant{ID: "syntaxir/go/closure"}, "/g/json-recover.sxir", "in", in, 0)
+	goRun := rn.command(c, Entrant{ID: "syntaxir/go/closure"}, "/g/json-recover.sxir", "in", in, mode{})
 	want = "/w/hostilerun.bin -entrant syntaxir/go/closure -grammar /g/json-recover.sxir -input in -missing 3"
 	if got := strings.Join(goRun.Args, " "); got != want {
 		t.Errorf("Go run:\n%s\nwant\n%s", got, want)
 	}
-	ts = rn.command(c, Entrant{ID: "syntaxir/ts/generated", TS: true}, "/g/json-recover.sxir", "in", in, 0)
+	ts = rn.command(c, Entrant{ID: "syntaxir/ts/generated", TS: true}, "/g/json-recover.sxir", "in", in, mode{})
 	if !strings.Contains(strings.Join(ts.Args, " "), "/w/ts/jsonrecover/parser.ts") {
 		t.Errorf("a parse case runs the parser without Documents: %v", ts.Args)
+	}
+	goRun = rn.command(c, Entrant{ID: "syntaxir/go/closure"}, "/g/json-recover.sxir", "in", in, mode{warm: time.Second})
+	if got := strings.Join(goRun.Args, " "); !strings.HasSuffix(got, " -warm-ns 1000000000") {
+		t.Errorf("warm Go run: %s", got)
+	}
+	ts = rn.command(c, Entrant{ID: "syntaxir/ts/generated", TS: true}, "/g/json-recover.sxir", "in", in, mode{cancelAfter: time.Millisecond})
+	if got := strings.Join(ts.Args, " "); !strings.HasSuffix(got, " --cancel-after-ns 1000000") {
+		t.Errorf("TypeScript cancellation run: %s", got)
+	}
+}
+
+func TestRunWarm(t *testing.T) {
+	bin := fakeRunner(t)
+	r, err := RunWarm(Runner{Bin: bin}, Caps{Wall: 5 * time.Second, MemoryBytes: 4 << 30}, Case{ID: "c", Valid: true}, Entrant{ID: "warm"}, "g", "in", []byte("x"), 300*time.Millisecond)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.Outcome != Completes || r.ParseNs != 800 || r.Iterations != 1234 || r.WarmNs != 300e6 {
+		t.Errorf("warm run %+v", r)
+	}
+	if !strings.Contains(r.Message, "-warm-ns 300000000") {
+		t.Errorf("the runner was not asked for a warm run: %q", r.Message)
 	}
 }
 

@@ -43,6 +43,7 @@ func run() error {
 	part := flag.String("part", "sweep", "the part to run: sweep, cancel or timed")
 	sweepFile := flag.String("sweep", "", "for -part timed, the runs of the sweep whose rungs it measures")
 	node := flag.String("node", "node", "the node command that runs the TypeScript entrant")
+	warm := flag.Duration("warm", 0, "for -part timed, repeat each parse warm for this long after the first and time the repeats (default: one parse per run)")
 	maxBytes := flag.Int("max", hostile.DefaultCaps.InputBytes, "the largest input of a ladder, at most the input cap")
 	flag.Parse()
 	if *root == "" || *out == "" {
@@ -54,6 +55,9 @@ func run() error {
 	}
 	if (*part == "timed") != (*sweepFile != "") {
 		return fmt.Errorf("-sweep goes with -part timed, and only with it")
+	}
+	if *warm != 0 && *part != "timed" {
+		return fmt.Errorf("-warm goes with -part timed, and only with it")
 	}
 	var units []hostile.Unit
 	if *part == "timed" {
@@ -142,7 +146,7 @@ func run() error {
 		}
 		units = selectUnits(units, cs, es)
 		fmt.Fprintf(os.Stderr, "timing %d rungs by %+v\n", len(units), stats.BoardContinuation)
-		err = s.Timed(control, stats.BoardContinuation, units)
+		err = s.Timed(control, stats.BoardContinuation, units, *warm)
 	default:
 		err = s.Run(cs, es)
 	}
