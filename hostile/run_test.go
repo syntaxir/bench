@@ -23,6 +23,7 @@ panic) echo 'panic: boom' >&2; echo 'goroutine 1 [running]:' >&2; exit 2 ;;
 silent) exit 0 ;;
 signal) kill -SEGV $$ ;;
 hang) exec sleep 30 ;;
+args) echo "{\"ns\":1,\"end\":\"ok\",\"message\":\"$*\"}" ;;
 setup) echo 'hostilerun: no such grammar' >&2; exit 65 ;;
 esac
 `
@@ -60,7 +61,7 @@ func TestRunOnceOutcomes(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.entrant+"/"+tc.c.ID+"/"+tc.capName, func(t *testing.T) {
-			r, err := RunOnce(bin, tc.caps, tc.c, Entrant{ID: tc.entrant}, "g", "in", 10)
+			r, err := RunOnce(bin, tc.caps, tc.c, Entrant{ID: tc.entrant}, "g", "in", make([]byte, 10))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -78,18 +79,31 @@ func TestRunOnceOutcomes(t *testing.T) {
 			}
 		})
 	}
-	r, err := RunOnce(bin, caps, valid, Entrant{ID: "ok"}, "g", "in", 10)
+	r, err := RunOnce(bin, caps, valid, Entrant{ID: "ok"}, "g", "in", make([]byte, 10))
 	if err != nil || r.ParseNs != 1500 || r.Units == nil || *r.Units != 42 || r.PeakBytes <= 0 {
 		t.Errorf("ok run: %+v, %v", r, err)
 	}
 }
 
+func TestRunOncePassesTheCaseOptions(t *testing.T) {
+	bin := fakeRunner(t)
+	c := Case{ID: "c", Valid: true, Missing: 7, Edit: middle('1', "2")}
+	r, err := RunOnce(bin, DefaultCaps, c, Entrant{ID: "args"}, "g.sxir", "in", []byte("[1,1,1]"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "-entrant args -grammar g.sxir -input in -missing 7 -edit-start 3 -edit-end 4 -edit-text 2"
+	if r.Message != want {
+		t.Errorf("arguments %q, want %q", r.Message, want)
+	}
+}
+
 func TestRunOnceRefusesHarnessFaults(t *testing.T) {
 	bin := fakeRunner(t)
-	if _, err := RunOnce(bin, DefaultCaps, Case{ID: "c"}, Entrant{ID: "setup"}, "g", "in", 1); !errors.Is(err, ErrSetup) {
+	if _, err := RunOnce(bin, DefaultCaps, Case{ID: "c"}, Entrant{ID: "setup"}, "g", "in", []byte{0}); !errors.Is(err, ErrSetup) {
 		t.Errorf("setup failure: %v, want ErrSetup", err)
 	}
-	if _, err := RunOnce(bin, DefaultCaps, Case{ID: "c"}, Entrant{ID: "strange"}, "g", "in", 1); err == nil || !strings.Contains(err.Error(), "unknown end") {
+	if _, err := RunOnce(bin, DefaultCaps, Case{ID: "c"}, Entrant{ID: "strange"}, "g", "in", []byte{0}); err == nil || !strings.Contains(err.Error(), "unknown end") {
 		t.Errorf("unknown end: %v", err)
 	}
 }
@@ -98,7 +112,7 @@ func TestSweepEndsALadderAtARunaway(t *testing.T) {
 	bin := fakeRunner(t)
 	root := t.TempDir()
 	var runs []Run
-	s := Sweep{Bin: bin, Root: root, Caps: Caps{Wall: 200 * time.Millisecond, MemoryBytes: 4 << 30, InputBytes: 8 << 10},
+	s := Sweep{Bin: bin, Root: root, Harness: root, Caps: Caps{Wall: 200 * time.Millisecond, MemoryBytes: 4 << 30, InputBytes: 8 << 10},
 		Dir: t.TempDir(), Emit: func(r Run) error { runs = append(runs, r); return nil }}
 	c := Case{ID: "c", Grammar: "json", Valid: true, Make: func(n int) []byte { return make([]byte, n) }}
 	if err := s.Run([]Case{c}, []Entrant{{ID: "hang"}, {ID: "ok"}, {ID: "panic", Grammars: []string{"xml"}}}); err != nil {
@@ -117,13 +131,35 @@ func TestSweepEndsALadderAtARunaway(t *testing.T) {
 	}
 }
 
+func TestEntrantRuns(t *testing.T) {
+	edit := Case{Grammar: "json", Edit: middle('1', "2")}
+	parse := Case{Grammar: "json"}
+	for _, tc := range []struct {
+		e          Entrant
+		edit, json bool
+	}{
+		{Entrant{ID: "a"}, true, true},
+		{Entrant{ID: "b", NoEdits: true}, false, true},
+		{Entrant{ID: "c", Grammars: []string{"xml"}}, false, false},
+	} {
+		if got := tc.e.Runs(edit); got != tc.edit {
+			t.Errorf("%s runs an edit case: %v", tc.e.ID, got)
+		}
+		if got := tc.e.Runs(parse); got != tc.json {
+			t.Errorf("%s runs a JSON case: %v", tc.e.ID, got)
+		}
+	}
+}
+
 func TestGeneratedSource(t *testing.T) {
 	src := generatedSource()
 	for _, g := range GrammarNames {
 		if _, ok := Grammars[g]; !ok {
 			t.Errorf("%s has no grammar file", g)
 		}
-		for _, want := range []string{runnerModule + "/gen/" + g + `"`, runnerModule + "/gen/" + g + `nolimits"`, `"` + g + `": func`} {
+		p := pkgName(g)
+		for _, want := range []string{runnerModule + "/gen/" + p + `"`, runnerModule + "/gen/" + p + `nolimits"`, runnerModule + "/gen/" + p + `doc"`,
+			`"` + g + `": {parse: func`, "newDocument: g" + p + "doc.NewDocument"} {
 			if !strings.Contains(src, want) {
 				t.Errorf("generated.go lacks %s", want)
 			}

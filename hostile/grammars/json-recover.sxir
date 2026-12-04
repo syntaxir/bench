@@ -1,0 +1,23 @@
+// JSON that recovers, as an editor's grammar does: a member or element that does not parse is
+// skipped up to the next ",", "]" or "}" (#recover), and a closing bracket or brace that is absent is
+// inserted (#missing) when the parse enables missing tokens. Valid JSON parses as with json.sxir; the
+// hostile cases of the missing-token storms and of error-dense input run on this grammar.
+package jsonrecover
+
+@start
+rule main = ws value ws $$
+
+rule value = object / array / string / number / "true" / "false" / "null"
+
+rule object = "{" ws (member (ws "," ws member)*)? ws ("}" #missing)
+rule member = (string ws ":" ws value) #recover(skip=[^,\]}]+)
+
+rule array = "[" ws (element (ws "," ws element)*)? ws ("]" #missing)
+rule element = value #recover(skip=[^,\]}]+)
+
+rule string = ("\"" ([^"\\\u{0}-\u{1f}]+ / escape)* "\"") #atomic
+rule escape = "\\" (["\\/bfnrt] / "u" [0-9a-fA-F] [0-9a-fA-F] [0-9a-fA-F] [0-9a-fA-F])
+
+rule number = ("-"? ("0" / [1-9] [0-9]*) ("." [0-9]+)? ([eE] [+\-]? [0-9]+)?) #atomic
+
+rule ws = [ \t\r\n]*

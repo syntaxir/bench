@@ -73,12 +73,20 @@ type runnerResult struct {
 // harness, not an outcome.
 var ErrSetup = errors.New("the runner could not prepare the parse")
 
-// RunOnce runs the runner bin once, in a fresh process, on one input file, and classifies the
-// outcome. It kills the process when it passes a cap: the wall cap, or the memory cap, which it
+// RunOnce runs the runner bin once, in a fresh process, on one input, which the file at inputPath
+// holds, and classifies the outcome. It kills the process when it passes a cap: the wall cap, or the memory cap, which it
 // watches by polling the resident size of the process.
-func RunOnce(bin string, caps Caps, c Case, e Entrant, grammarPath, inputPath string, inputBytes int) (Run, error) {
-	r := Run{Case: c.ID, Entrant: e.ID, InputBytes: inputBytes}
-	cmd := exec.Command(bin, "-entrant", e.ID, "-grammar", grammarPath, "-input", inputPath)
+func RunOnce(bin string, caps Caps, c Case, e Entrant, grammarPath, inputPath string, input []byte) (Run, error) {
+	r := Run{Case: c.ID, Entrant: e.ID, InputBytes: len(input)}
+	args := []string{"-entrant", e.ID, "-grammar", grammarPath, "-input", inputPath}
+	if c.Missing > 0 {
+		args = append(args, "-missing", strconv.Itoa(c.Missing))
+	}
+	if c.Edit != nil {
+		ed := c.Edit(input)
+		args = append(args, "-edit-start", strconv.Itoa(ed.Start), "-edit-end", strconv.Itoa(ed.End), "-edit-text", ed.Text)
+	}
+	cmd := exec.Command(bin, args...)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	start := time.Now()

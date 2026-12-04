@@ -1,5 +1,6 @@
 // Command hostilerun parses one input of the hostile corpus with one entrant, once, and prints one
-// line of JSON: the time of the parse, how it ended and, for SyntaxIR, its compute units. The
+// line of JSON: the time of the parse, how it ended and, for SyntaxIR, its compute units. With an
+// edit, it times the edit and the reparse instead (see config). The
 // harness starts it in a fresh process per run, enforces the external caps from outside and reads
 // the peak memory from the process's resource usage; a run that the harness kills, or that ends
 // abnormally by itself, prints nothing.
@@ -43,9 +44,33 @@ const (
 // timed.
 type parseFunc func(in []byte) Result
 
+// config is what a case asks of a run besides its input.
+type config struct {
+	// missing, when above 0, is the missing-token limit of a SyntaxIR parse.
+	missing int
+	// edit, when set, makes the run an edit: SyntaxIR opens a Document on the input, parses it,
+	// applies the edit and parses again, timing the edit and the second parse; an entrant without
+	// Documents parses the edited input.
+	edit *edit
+}
+
+// edit replaces [start, end) of the input, in code points, with text.
+type edit struct {
+	start, end int
+	text       string
+}
+
+// apply returns the input with the edit applied, its positions taken as bytes: the edit cases have
+// ASCII inputs.
+func (e *edit) apply(in []byte) []byte {
+	out := append([]byte{}, in[:e.start]...)
+	out = append(out, e.text...)
+	return append(out, in[e.end:]...)
+}
+
 // entrant prepares a parse of a grammar's inputs: grammarPath is the SyntaxIR grammar file, which
 // standard-library entrants ignore.
-type entrant func(grammarPath string) (parseFunc, error)
+type entrant func(grammarPath string, cfg config) (parseFunc, error)
 
 // entrants are every entrant the command runs, by id; generated.go adds the generated parsers.
 var entrants = map[string]entrant{}
@@ -55,6 +80,10 @@ func main() {
 	gram := flag.String("grammar", "", "the SyntaxIR grammar file of the case")
 	input := flag.String("input", "", "the input file (required)")
 	list := flag.Bool("list", false, "list the entrants and exit")
+	missing := flag.Int("missing", 0, "the missing-token limit of a SyntaxIR parse (0: none inserted)")
+	editStart := flag.Int("edit-start", -1, "the start of the edit, in code points (-1: no edit)")
+	editEnd := flag.Int("edit-end", -1, "the end of the edit, in code points")
+	editText := flag.String("edit-text", "", "the text of the edit")
 	flag.Parse()
 	if *list {
 		for _, k := range sortedKeys(entrants) {
@@ -72,7 +101,15 @@ func main() {
 		fmt.Fprintln(os.Stderr, "hostilerun:", err)
 		os.Exit(64)
 	}
-	parse, err := e(*gram)
+	cfg := config{missing: *missing}
+	if *editStart >= 0 {
+		if *editEnd < *editStart || *editEnd > len(in) {
+			fmt.Fprintf(os.Stderr, "hostilerun: edit [%d, %d) outside the input of %d bytes\n", *editStart, *editEnd, len(in))
+			os.Exit(64)
+		}
+		cfg.edit = &edit{start: *editStart, end: *editEnd, text: *editText}
+	}
+	parse, err := e(*gram, cfg)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "hostilerun:", err)
 		os.Exit(65)

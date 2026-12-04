@@ -96,7 +96,7 @@ func run() error {
 	}
 	defer f.Close()
 	enc := json.NewEncoder(f)
-	s := hostile.Sweep{Bin: bin, Root: absRoot, Caps: caps, Dir: dir, Emit: func(r hostile.Run) error {
+	s := hostile.Sweep{Bin: bin, Root: absRoot, Harness: harness, Caps: caps, Dir: dir, Emit: func(r hostile.Run) error {
 		fmt.Fprintf(os.Stderr, "%s %s %d: %s %s %.3fs %d MB %s\n", r.Case, r.Entrant, r.InputBytes, r.Outcome, r.End,
 			float64(r.WallNs)/1e9, r.PeakBytes>>20, r.Message)
 		return enc.Encode(r)

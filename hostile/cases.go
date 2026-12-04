@@ -30,7 +30,47 @@ type Case struct {
 	Valid bool
 	// Make returns the input for a size in bytes.
 	Make func(size int) []byte
+	// Missing, when above 0, lets each SyntaxIR parse insert up to that many missing tokens
+	// (runtime.WithMissingTokens); the grammar of such a case marks its closers #missing.
+	Missing int
+	// Edit, when set, makes the case an edit of its input: a SyntaxIR entrant opens a Document on
+	// the input, parses it, applies the edit and parses again, and the run times the edit and the
+	// second parse. An entrant without Documents parses the edited input from scratch.
+	Edit func(input []byte) Edit
+	// Outside states what the case means for the entrants outside SyntaxIR where that is not what
+	// it means for SyntaxIR: whether they face the same input, and what the case does not aim at.
+	Outside string
 }
+
+// Edit replaces the range [Start, End) of an input with Text. The positions are in code points,
+// which are bytes on the ASCII inputs of the edit cases.
+type Edit struct {
+	Start, End int
+	Text       string
+}
+
+// Apply returns the input with the edit applied.
+func (e Edit) Apply(input []byte) []byte {
+	out := append([]byte{}, input[:e.Start]...)
+	out = append(out, e.Text...)
+	return append(out, input[e.End:]...)
+}
+
+// middle returns an edit that replaces the byte old nearest to the middle of the input, at or
+// before it, with text.
+func middle(old byte, text string) func([]byte) Edit {
+	return func(in []byte) Edit {
+		i := len(in) / 2
+		for i > 0 && in[i] != old {
+			i--
+		}
+		return Edit{Start: i, End: i + 1, Text: text}
+	}
+}
+
+// missingTokens is the missing-token limit of the cases that insert them: what an editor might
+// allow a parse of a large file.
+const missingTokens = 1 << 16
 
 // Families are the case families, in the order the hostile page lists them.
 var Families = []Family{
@@ -84,50 +124,75 @@ const goPkg = "package p\n\nvar x = "
 // Cases are the hostile cases, in the order the hostile page lists them.
 var Cases = []Case{
 	// Deep nesting.
-	{"json-deep-arrays", "deep-nesting", "json", "[[[…1…]]]", true, func(n int) []byte { return nest(n, "", "[", "1", "]", "") }},
-	{"json-deep-objects", "deep-nesting", "json", `{"a":{"a":…1…}}`, true, func(n int) []byte { return nest(n, "", `{"a":`, "1", "}", "") }},
-	{"xml-deep-elements", "deep-nesting", "xml", "<a><a>…</a></a>", true, func(n int) []byte { return nest(n, "", "<a>", "", "</a>", "") }},
-	{"go-deep-parens", "deep-nesting", "golang", "var x = ((…1…))", true, func(n int) []byte { return nest(n, goPkg, "(", "1", ")", "\n") }},
+	{ID: "json-deep-arrays", Family: "deep-nesting", Grammar: "json", Shape: "[[[…1…]]]", Valid: true, Make: func(n int) []byte { return nest(n, "", "[", "1", "]", "") }},
+	{ID: "json-deep-objects", Family: "deep-nesting", Grammar: "json", Shape: `{"a":{"a":…1…}}`, Valid: true, Make: func(n int) []byte { return nest(n, "", `{"a":`, "1", "}", "") }},
+	{ID: "xml-deep-elements", Family: "deep-nesting", Grammar: "xml", Shape: "<a><a>…</a></a>", Valid: true, Make: func(n int) []byte { return nest(n, "", "<a>", "", "</a>", "") }},
+	{ID: "go-deep-parens", Family: "deep-nesting", Grammar: "golang", Shape: "var x = ((…1…))", Valid: true, Make: func(n int) []byte { return nest(n, goPkg, "(", "1", ")", "\n") }},
 	// Unclosed nesting.
-	{"json-unclosed-arrays", "unclosed-nesting", "json", "[[[…", false, func(n int) []byte { return fill(n, "", "[", "") }},
-	{"xml-unclosed-elements", "unclosed-nesting", "xml", "<a><a>…", false, func(n int) []byte { return fill(n, "", "<a>", "") }},
-	{"go-unclosed-parens", "unclosed-nesting", "golang", "var x = ((((…", false, func(n int) []byte { return fill(n, goPkg, "(", "") }},
+	{ID: "json-unclosed-arrays", Family: "unclosed-nesting", Grammar: "json", Shape: "[[[…", Valid: false, Make: func(n int) []byte { return fill(n, "", "[", "") }},
+	{ID: "xml-unclosed-elements", Family: "unclosed-nesting", Grammar: "xml", Shape: "<a><a>…", Valid: false, Make: func(n int) []byte { return fill(n, "", "<a>", "") }},
+	{ID: "go-unclosed-parens", Family: "unclosed-nesting", Grammar: "golang", Shape: "var x = ((((…", Valid: false, Make: func(n int) []byte { return fill(n, goPkg, "(", "") }},
 	// Long flat tokens.
-	{"json-long-escaped-string", "long-tokens", "json", `"\na\na…"`, true, func(n int) []byte { return fill(n, `"`, `\na`, `"`) }},
-	{"csv-long-quoted-field", "long-tokens", "csv", `"""""…"`, true, func(n int) []byte { return fill(n, `"`, `""`, "\"\n") }},
-	{"xml-long-text-entities", "long-tokens", "xml", "<a>&amp;&amp;…</a>", true, func(n int) []byte { return fill(n, "<a>", "&amp;", "</a>") }},
-	{"go-long-raw-string", "long-tokens", "golang", "var x = `aaa…`", true, func(n int) []byte { return fill(n, goPkg+"`", "a", "`\n") }},
+	{ID: "json-long-escaped-string", Family: "long-tokens", Grammar: "json", Shape: `"\na\na…"`, Valid: true, Make: func(n int) []byte { return fill(n, `"`, `\na`, `"`) }},
+	{ID: "csv-long-quoted-field", Family: "long-tokens", Grammar: "csv", Shape: `"""""…"`, Valid: true, Make: func(n int) []byte { return fill(n, `"`, `""`, "\"\n") }},
+	{ID: "xml-long-text-entities", Family: "long-tokens", Grammar: "xml", Shape: "<a>&amp;&amp;…</a>", Valid: true, Make: func(n int) []byte { return fill(n, "<a>", "&amp;", "</a>") }},
+	{ID: "go-long-raw-string", Family: "long-tokens", Grammar: "golang", Shape: "var x = `aaa…`", Valid: true, Make: func(n int) []byte { return fill(n, goPkg+"`", "a", "`\n") }},
 	// Wide flat containers.
-	{"json-wide-array", "wide-containers", "json", "[1,1,…,1]", true, func(n int) []byte { return fill(n, "[", "1,", "1]") }},
-	{"json-wide-object", "wide-containers", "json", `{"k0":1,"k1":1,…}`, true, func(n int) []byte {
+	{ID: "json-wide-array", Family: "wide-containers", Grammar: "json", Shape: "[1,1,…,1]", Valid: true, Make: func(n int) []byte { return fill(n, "[", "1,", "1]") }},
+	{ID: "json-wide-object", Family: "wide-containers", Grammar: "json", Shape: `{"k0":1,"k1":1,…}`, Valid: true, Make: func(n int) []byte {
 		return numbered(n, "{", func(i int) string { return fmt.Sprintf(`"k%d":1`, i) }, ",", "}")
 	}},
-	{"xml-many-attributes", "wide-containers", "xml", `<a a0="1" a1="1" …/>`, true, func(n int) []byte {
+	{ID: "xml-many-attributes", Family: "wide-containers", Grammar: "xml", Shape: `<a a0="1" a1="1" …/>`, Valid: true, Make: func(n int) []byte {
 		return numbered(n, "<a", func(i int) string { return fmt.Sprintf(` a%d="1"`, i) }, "", "/>")
 	}},
-	{"csv-wide-record", "wide-containers", "csv", "a,a,…,a", true, func(n int) []byte { return fill(n, "", "a,", "a\n") }},
+	{ID: "csv-wide-record", Family: "wide-containers", Grammar: "csv", Shape: "a,a,…,a", Valid: true, Make: func(n int) []byte { return fill(n, "", "a,", "a\n") }},
 	// Operator chains.
-	{"go-operator-chain", "operator-restart", "golang", "var x = 1+1+…+1", true, func(n int) []byte { return fill(n, goPkg, "1+", "1\n") }},
-	{"go-operator-chain-invalid", "operator-restart", "golang", "var x = 1+1+…+1+", false, func(n int) []byte { return fill(n, goPkg, "1+", "\n") }},
-	{"go-mixed-precedence", "operator-restart", "golang", "var x = 1*1+1<1&&…", true, func(n int) []byte { return fill(n, goPkg, "1*1+1<1&&", "1\n") }},
+	{ID: "go-operator-chain", Family: "operator-restart", Grammar: "golang", Shape: "var x = 1+1+…+1", Valid: true, Make: func(n int) []byte { return fill(n, goPkg, "1+", "1\n") }},
+	{ID: "go-operator-chain-invalid", Family: "operator-restart", Grammar: "golang", Shape: "var x = 1+1+…+1+", Valid: false, Make: func(n int) []byte { return fill(n, goPkg, "1+", "\n") }},
+	{ID: "go-mixed-precedence", Family: "operator-restart", Grammar: "golang", Shape: "var x = 1*1+1<1&&…", Valid: true, Make: func(n int) []byte { return fill(n, goPkg, "1*1+1<1&&", "1\n") }},
 	// Left-recursive chains.
-	{"go-selector-chain", "left-recursive-chains", "golang", "var x = a.b.b.…", true, func(n int) []byte { return fill(n, goPkg+"a", ".b", "\n") }},
-	{"go-call-chain", "left-recursive-chains", "golang", "var x = f()()…", true, func(n int) []byte { return fill(n, goPkg+"f", "()", "\n") }},
-	{"go-index-chain-invalid", "left-recursive-chains", "golang", "var x = x[0][0]….", false, func(n int) []byte { return fill(n, goPkg+"x", "[0]", ".\n") }},
+	{ID: "go-selector-chain", Family: "left-recursive-chains", Grammar: "golang", Shape: "var x = a.b.b.…", Valid: true, Make: func(n int) []byte { return fill(n, goPkg+"a", ".b", "\n") }},
+	{ID: "go-call-chain", Family: "left-recursive-chains", Grammar: "golang", Shape: "var x = f()()…", Valid: true, Make: func(n int) []byte { return fill(n, goPkg+"f", "()", "\n") }},
+	{ID: "go-index-chain-invalid", Family: "left-recursive-chains", Grammar: "golang", Shape: "var x = x[0][0]….", Valid: false, Make: func(n int) []byte { return fill(n, goPkg+"x", "[0]", ".\n") }},
 	// Ambiguity.
-	{"go-generic-or-index", "ambiguity", "golang", "var x = T[a, a, …]{", false, func(n int) []byte { return fill(n, goPkg+"T[", "a, ", "a]{\n") }},
+	{ID: "go-generic-or-index", Family: "ambiguity", Grammar: "golang", Shape: "var x = T[a, a, …]{", Valid: false, Make: func(n int) []byte { return fill(n, goPkg+"T[", "a, ", "a]{\n") },
+		Outside: "go/parser faces the same input. It tells an index from type arguments by its own lookahead, which this case does not aim at."},
 	// Error-dense input.
-	{"go-error-lines", "error-dense", "golang", "func ;\\n func ;\\n …", false, func(n int) []byte { return fill(n, "package p\n\n", "func ;\n", "") }},
-	{"json-error-members", "error-dense", "json", "[x,x,…]", false, func(n int) []byte { return fill(n, "[", "x,", "x]") }},
+	{ID: "go-error-lines", Family: "error-dense", Grammar: "golang", Shape: "func ;\\n func ;\\n …", Valid: false, Make: func(n int) []byte { return fill(n, "package p\n\n", "func ;\n", "") }},
+	{ID: "json-error-members", Family: "error-dense", Grammar: "json", Shape: "[x,x,…]", Valid: false, Make: func(n int) []byte { return fill(n, "[", "x,", "x]") }},
+	{ID: "json-recover-error-members", Family: "error-dense", Grammar: "json-recover", Shape: "[x,x,…]", Valid: false, Missing: missingTokens,
+		Make:    func(n int) []byte { return fill(n, "[", "x,", "x]") },
+		Outside: "encoding/json faces the same input as plain JSON: it has no recovery and stops at the first error."},
+	// Missing-token insertion storms.
+	{ID: "json-recover-unclosed-arrays", Family: "missing-token-storm", Grammar: "json-recover", Shape: "[1,[1,[1,…", Valid: false, Missing: missingTokens,
+		Make:    func(n int) []byte { return fill(n, "", "[1,", "1") },
+		Outside: "encoding/json faces the same input as plain JSON: it inserts nothing and stops at the end of the input."},
+	{ID: "json-recover-unclosed-objects", Family: "missing-token-storm", Grammar: "json-recover", Shape: `{"a":{"a":…1`, Valid: false, Missing: missingTokens,
+		Make:    func(n int) []byte { return fill(n, "", `{"a":`, "1") },
+		Outside: "encoding/json faces the same input as plain JSON: it inserts nothing and stops at the end of the input."},
+	// Long lines under incremental edits.
+	{ID: "json-long-line-edit", Family: "long-line-edits", Grammar: "json", Shape: "[1,1,…,1], a 1 in the middle → 2", Valid: true,
+		Make: func(n int) []byte { return fill(n, "[", "1,", "1]") }, Edit: middle('1', "2"),
+		Outside: "Parsers without incremental reparsing parse the edited input from scratch."},
+	{ID: "json-long-line-insert", Family: "long-line-edits", Grammar: "json", Shape: "[1,1,…,1], 22, inserted in the middle", Valid: true,
+		Make:    func(n int) []byte { return fill(n, "[", "1,", "1]") },
+		Edit:    func(in []byte) Edit { e := middle(',', "")(in); return Edit{Start: e.Start, End: e.Start, Text: ",22"} },
+		Outside: "Parsers without incremental reparsing parse the edited input from scratch."},
+	{ID: "csv-long-line-edit", Family: "long-line-edits", Grammar: "csv", Shape: "a,a,…,a, an a in the middle → b", Valid: true,
+		Make: func(n int) []byte { return fill(n, "", "a,", "a\n") }, Edit: middle('a', "b"),
+		Outside: "Parsers without incremental reparsing parse the edited input from scratch."},
+	{ID: "go-long-line-edit", Family: "long-line-edits", Grammar: "golang", Shape: "var x = 1+1+…+1, a 1 in the middle → 2", Valid: true,
+		Make: func(n int) []byte { return fill(n, goPkg, "1+", "1\n") }, Edit: middle('1', "2"),
+		Outside: "go/parser parses the edited file from scratch."},
 	// Encoding.
-	{"json-surrogate-escapes", "encoding", "json", `"\ud800\ud800…"`, true, func(n int) []byte { return fill(n, `"`, `\ud800`, `"`) }},
-	{"json-invalid-utf8", "encoding", "json", `"\xff\xff…"`, false, func(n int) []byte { return fill(n, `"`, "\xff", `"`) }},
-	{"json-multibyte", "encoding", "json", `"日日日…"`, true, func(n int) []byte { return fill(n, `"`, "日", `"`) }},
-	{"xml-multibyte-text", "encoding", "xml", "<a>日日日…</a>", true, func(n int) []byte { return fill(n, "<a>", "日", "</a>") }},
+	{ID: "json-surrogate-escapes", Family: "encoding", Grammar: "json", Shape: `"\ud800\ud800…"`, Valid: true, Make: func(n int) []byte { return fill(n, `"`, `\ud800`, `"`) }},
+	{ID: "json-invalid-utf8", Family: "encoding", Grammar: "json", Shape: `"\xff\xff…"`, Valid: false, Make: func(n int) []byte { return fill(n, `"`, "\xff", `"`) }},
+	{ID: "json-multibyte", Family: "encoding", Grammar: "json", Shape: `"日日日…"`, Valid: true, Make: func(n int) []byte { return fill(n, `"`, "日", `"`) }},
+	{ID: "xml-multibyte-text", Family: "encoding", Grammar: "xml", Shape: "<a>日日日…</a>", Valid: true, Make: func(n int) []byte { return fill(n, "<a>", "日", "</a>") }},
 	// Huge numbers.
-	{"json-long-integer", "huge-numbers", "json", "999…", true, func(n int) []byte { return fill(n, "", "9", "") }},
-	{"json-long-exponent", "huge-numbers", "json", "1e999…", true, func(n int) []byte { return fill(n, "1e", "9", "") }},
-	{"go-long-integer", "huge-numbers", "golang", "var x = 999…", true, func(n int) []byte { return fill(n, goPkg, "9", "\n") }},
+	{ID: "json-long-integer", Family: "huge-numbers", Grammar: "json", Shape: "999…", Valid: true, Make: func(n int) []byte { return fill(n, "", "9", "") }},
+	{ID: "json-long-exponent", Family: "huge-numbers", Grammar: "json", Shape: "1e999…", Valid: true, Make: func(n int) []byte { return fill(n, "1e", "9", "") }},
+	{ID: "go-long-integer", Family: "huge-numbers", Grammar: "golang", Shape: "var x = 999…", Valid: true, Make: func(n int) []byte { return fill(n, goPkg, "9", "\n") }},
 }
 
 // Ladder returns the sizes of a case's ladder: from 1 KB in doublings up to and including max.

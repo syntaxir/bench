@@ -25,10 +25,17 @@ func init() {
 	})
 }
 
-// runtimeEntrant compiles the grammar with compile and parses with Parse of the parser, which
-// convert may replace.
+// target is a SyntaxIR parser of one grammar: its Parse with the tree discarded, and its
+// NewDocument, which a parser generated without Documents lacks.
+type target struct {
+	parse       func(string, ...sxirruntime.ParseOption) error
+	newDocument func(string, ...sxirruntime.ParseOption) (sxirruntime.Document, error)
+}
+
+// runtimeEntrant compiles the grammar with compile and parses with the parser, which convert may
+// replace.
 func runtimeEntrant(compile func(grammar.Source, ...compiler.Option) (sxirruntime.Parser, error), convert func(sxirruntime.Parser) sxirruntime.Parser) entrant {
-	return func(path string) (parseFunc, error) {
+	return func(path string, cfg config) (parseFunc, error) {
 		src, err := os.ReadFile(path)
 		if err != nil {
 			return nil, err
@@ -40,29 +47,97 @@ func runtimeEntrant(compile func(grammar.Source, ...compiler.Option) (sxirruntim
 		if convert != nil {
 			p = convert(p)
 		}
-		return syntaxirParse(func(in string, opts ...sxirruntime.ParseOption) error {
-			_, err := p.Parse(in, opts...)
-			return err
-		}), nil
+		return syntaxirRun(target{
+			parse: func(in string, opts ...sxirruntime.ParseOption) error {
+				_, err := p.Parse(in, opts...)
+				return err
+			},
+			newDocument: p.NewDocument,
+		}, cfg, true)
 	}
 }
 
-// syntaxirParse times one parse with its compute report and classifies its end.
-func syntaxirParse(parse func(string, ...sxirruntime.ParseOption) error) parseFunc {
-	return func(in []byte) Result {
-		s := string(in)
-		var units uint64
-		var err error
-		ns := timed(func() { err = parse(s, sxirruntime.WithComputeReport(&units)) })
-		r := Result{Ns: ns, End: EndOK, Units: &units}
-		switch {
-		case errors.Is(err, sxirruntime.ErrLimit):
-			r.End, r.Message = EndLimit, firstLine(err)
-		case err != nil:
-			r.End, r.Message = EndSyntaxError, firstLine(err)
+// generatedEntrant parses with the generated parser of the case's grammar, chosen by the name of
+// the grammar file without its extension. A parser generated with -no-limits has no compute
+// limit, so it reports no units (units false).
+func generatedEntrant(targets map[string]target, units bool) entrant {
+	return func(path string, cfg config) (parseFunc, error) {
+		name := strings.TrimSuffix(filepath.Base(path), filepath.Ext(path))
+		t, ok := targets[name]
+		if !ok {
+			return nil, fmt.Errorf("no generated parser of the grammar %q", name)
 		}
-		return r
+		return syntaxirRun(t, cfg, units)
 	}
+}
+
+// syntaxirRun returns the run of a case on a SyntaxIR parser: one timed parse of the input, or,
+// for an edit, a Document opened on the input and parsed, then the edit and the reparse timed.
+// With units, the timed parse reports its compute units.
+func syntaxirRun(t target, cfg config, units bool) (parseFunc, error) {
+	var opts []sxirruntime.ParseOption
+	if cfg.missing > 0 {
+		opts = append(opts, sxirruntime.WithMissingTokens(cfg.missing))
+	}
+	if cfg.edit != nil && t.newDocument == nil {
+		return nil, errors.New("the parser has no Documents")
+	}
+	return func(in []byte) Result {
+		var n uint64
+		timedOpts := opts
+		if units {
+			timedOpts = append(slices.Clip(opts), sxirruntime.WithComputeReport(&n))
+		}
+		var err error
+		var ns int64
+		if cfg.edit == nil {
+			s := string(in)
+			ns = timed(func() { err = t.parse(s, timedOpts...) })
+		} else {
+			doc, derr := t.newDocument(string(in), opts...)
+			if derr == nil {
+				_, derr = doc.Parse()
+			}
+			if derr != nil && !isSyntaxError(derr) {
+				return endOf(Result{}, derr)
+			}
+			ns = timed(func() {
+				if err = doc.Edit(cfg.edit.start, cfg.edit.end, cfg.edit.text); err == nil {
+					_, err = doc.Parse(timedOpts...)
+				}
+			})
+		}
+		r := Result{Ns: ns}
+		if units {
+			r.Units = &n
+		}
+		return endOf(r, err)
+	}, nil
+}
+
+// endOf sets the end of a run from the error of its parse. Exhausting the missing-token limit is a
+// limit of the parse too, though it is not an ErrLimit.
+func endOf(r Result, err error) Result {
+	r.End = EndOK
+	switch {
+	case isLimit(err):
+		r.End, r.Message = EndLimit, firstLine(err)
+	case err != nil:
+		r.End, r.Message = EndSyntaxError, firstLine(err)
+	}
+	return r
+}
+
+// isLimit reports whether err comes from a limit of the parse.
+func isLimit(err error) bool {
+	var missing *sxirruntime.MissingTokenLimitError
+	return errors.Is(err, sxirruntime.ErrLimit) || errors.As(err, &missing)
+}
+
+// isSyntaxError reports whether err is an ordinary syntax error of the input, which leaves a
+// Document open for the edit.
+func isSyntaxError(err error) bool {
+	return err != nil && !isLimit(err)
 }
 
 func sortedKeys[V any](m map[string]V) []string {
@@ -72,33 +147,4 @@ func sortedKeys[V any](m map[string]V) []string {
 	}
 	slices.Sort(ks)
 	return ks
-}
-
-// generatedParse is the Parse function of a generated parser package, its tree discarded.
-type generatedParse func(string, ...sxirruntime.ParseOption) error
-
-// generatedEntrant parses with the generated parser of the case's grammar, chosen by the name of
-// the grammar file without its extension. A parser generated with -no-limits has no compute
-// limit, so it reports no units (units false).
-func generatedEntrant(parsers map[string]generatedParse, units bool) entrant {
-	return func(path string) (parseFunc, error) {
-		name := strings.TrimSuffix(filepath.Base(path), filepath.Ext(path))
-		parse, ok := parsers[name]
-		if !ok {
-			return nil, fmt.Errorf("no generated parser of the grammar %q", name)
-		}
-		if units {
-			return syntaxirParse(parse), nil
-		}
-		return func(in []byte) Result {
-			s := string(in)
-			var err error
-			ns := timed(func() { err = parse(s) })
-			r := Result{Ns: ns, End: EndOK}
-			if err != nil {
-				r.End, r.Message = EndSyntaxError, firstLine(err)
-			}
-			return r
-		}, nil
-	}
 }

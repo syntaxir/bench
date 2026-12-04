@@ -54,9 +54,15 @@ var stdLimitMessages = []string{
 	"exceeded max nesting depth", // go/parser
 }
 
+// stdEntrant times parse on the input, or on the edited input of an edit: the standard library
+// has no incremental reparsing, so an edit costs it a parse from scratch. It inserts no missing
+// tokens.
 func stdEntrant(parse func([]byte) error) entrant {
-	return func(string) (parseFunc, error) {
+	return func(_ string, cfg config) (parseFunc, error) {
 		return func(in []byte) Result {
+			if cfg.edit != nil {
+				in = cfg.edit.apply(in)
+			}
 			var err error
 			ns := timed(func() { err = parse(in) })
 			r := Result{Ns: ns, End: EndOK}

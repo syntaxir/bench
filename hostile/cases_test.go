@@ -17,7 +17,7 @@ import (
 // for a grammar without one.
 func stdAccepts(grammar string, in []byte) (accepts, has bool) {
 	switch grammar {
-	case "json":
+	case "json", "json-recover":
 		return json.Valid(in), true
 	case "xml":
 		d := xml.NewDecoder(bytes.NewReader(in))
@@ -71,11 +71,49 @@ func TestCases(t *testing.T) {
 				t.Errorf("%s at %d: not deterministic", c.ID, n)
 			}
 		}
+		if _, ok := Grammars[c.Grammar]; !ok {
+			t.Errorf("%s: unknown grammar %q", c.ID, c.Grammar)
+		}
+		if (c.Missing > 0) != (c.Grammar == "json-recover") {
+			t.Errorf("%s: missing tokens %d on the grammar %s", c.ID, c.Missing, c.Grammar)
+		}
 		for _, n := range []int{1 << 10, 4 << 10} {
-			if ok, has := stdAccepts(c.Grammar, c.Make(n)); has && ok != (c.Valid || stdLenient[c.ID]) {
+			in := c.Make(n)
+			if ok, has := stdAccepts(c.Grammar, in); has && ok != (c.Valid || stdLenient[c.ID]) {
 				t.Errorf("%s at %d: the standard library accepts it: %v, the case says valid: %v", c.ID, n, ok, c.Valid)
 			}
+			if c.Edit == nil {
+				continue
+			}
+			for _, b := range in {
+				if b >= 0x80 {
+					t.Fatalf("%s: an edit case needs an ASCII input, whose code points are bytes", c.ID)
+				}
+			}
+			e := c.Edit(in)
+			if e.Start < len(in)/4 || e.End > len(in)*3/4 || e.Start > e.End {
+				t.Errorf("%s at %d: edit %+v is not in the middle of %d bytes", c.ID, n, e, len(in))
+			}
+			if ok, _ := stdAccepts(c.Grammar, e.Apply(in)); ok != c.Valid {
+				t.Errorf("%s at %d: the edited input is accepted: %v, the case says valid: %v", c.ID, n, ok, c.Valid)
+			}
+			if bytes.Equal(e.Apply(in), in) {
+				t.Errorf("%s at %d: the edit changes nothing", c.ID, n)
+			}
 		}
+	}
+}
+
+func TestEditApply(t *testing.T) {
+	in := []byte("[1,1,1]")
+	if got := string((Edit{Start: 3, End: 4, Text: "2"}).Apply(in)); got != "[1,2,1]" {
+		t.Errorf("replace: %s", got)
+	}
+	if got := string((Edit{Start: 2, End: 2, Text: ",22"}).Apply(in)); got != "[1,22,1,1]" {
+		t.Errorf("insert: %s", got)
+	}
+	if string(in) != "[1,1,1]" {
+		t.Errorf("Apply changed its input: %s", in)
 	}
 }
 

@@ -9,9 +9,10 @@ import (
 // Sweep is the outcome sweep of the hostile part: one run per rung of each case's ladder for each
 // entrant that parses the case's grammar.
 type Sweep struct {
-	// Bin is the runner that Prepare built; Root the SyntaxIR checkout of the grammars.
-	Bin, Root string
-	Caps      Caps
+	// Bin is the runner that Prepare built; Root the SyntaxIR checkout and Harness the harness,
+	// whose grammars the cases name.
+	Bin, Root, Harness string
+	Caps               Caps
 	// Dir holds the input of the current rung.
 	Dir string
 	// Emit receives every run as it ends.
@@ -23,14 +24,14 @@ type Sweep struct {
 // the same shape only takes it further past the cap.
 func (s Sweep) Run(cases []Case, entrants []Entrant) error {
 	for _, c := range cases {
-		grammarFile, ok := Grammars[c.Grammar]
+		g, ok := Grammars[c.Grammar]
 		if !ok {
 			return fmt.Errorf("%s: unknown grammar %q", c.ID, c.Grammar)
 		}
-		grammarPath := filepath.Join(s.Root, filepath.FromSlash(grammarFile))
+		grammarPath := g.Path(s.Root, s.Harness)
 		var active []Entrant
 		for _, e := range entrants {
-			if e.Parses(c.Grammar) {
+			if e.Runs(c) {
 				active = append(active, e)
 			}
 		}
@@ -48,7 +49,7 @@ func (s Sweep) Run(cases []Case, entrants []Entrant) error {
 				if stopped[e.ID] {
 					continue
 				}
-				r, err := RunOnce(s.Bin, s.Caps, c, e, grammarPath, path, len(in))
+				r, err := RunOnce(s.Bin, s.Caps, c, e, grammarPath, path, in)
 				if err != nil {
 					return err
 				}

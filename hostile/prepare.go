@@ -9,16 +9,37 @@ import (
 	"strings"
 )
 
-// Grammars are the grammars of the corpus, by name: the file of each in a SyntaxIR checkout.
-var Grammars = map[string]string{
-	"json":   "testdata/grammars/json/json.sxir",
-	"xml":    "testdata/grammars/xml/xml.sxir",
-	"csv":    "testdata/grammars/csv/csv.sxir",
-	"golang": "testdata/grammars/golang/golang.sxir",
+// Grammar is a grammar of the corpus.
+type Grammar struct {
+	// File is the grammar file, relative to the SyntaxIR checkout, or to the harness for a grammar
+	// of the harness's own.
+	File    string
+	Harness bool
+}
+
+// Grammars are the grammars of the corpus, by name: SyntaxIR's grammars of the board, and the
+// recovering JSON of the harness (grammars/json-recover.sxir in this package).
+var Grammars = map[string]Grammar{
+	"json":         {File: "testdata/grammars/json/json.sxir"},
+	"xml":          {File: "testdata/grammars/xml/xml.sxir"},
+	"csv":          {File: "testdata/grammars/csv/csv.sxir"},
+	"golang":       {File: "testdata/grammars/golang/golang.sxir"},
+	"json-recover": {File: "hostile/grammars/json-recover.sxir", Harness: true},
 }
 
 // GrammarNames are the names of Grammars, in the order the generated parsers are written.
-var GrammarNames = []string{"csv", "golang", "json", "xml"}
+var GrammarNames = []string{"csv", "golang", "json", "json-recover", "xml"}
+
+// Path returns the grammar file under the SyntaxIR checkout root or the harness.
+func (g Grammar) Path(root, harness string) string {
+	if g.Harness {
+		return filepath.Join(harness, filepath.FromSlash(g.File))
+	}
+	return filepath.Join(root, filepath.FromSlash(g.File))
+}
+
+// pkgName is the name of the generated packages of a grammar: its name without hyphens.
+func pkgName(grammar string) string { return strings.ReplaceAll(grammar, "-", "") }
 
 // Entrant is a parser that the hostile part runs.
 type Entrant struct {
@@ -27,6 +48,14 @@ type Entrant struct {
 	Grammars []string
 	// Units reports whether it reports compute units.
 	Units bool
+	// NoEdits marks a SyntaxIR parser built without Documents, which does not run the edit cases.
+	// The standard library's parsers run them as parses of the edited input from scratch.
+	NoEdits bool
+}
+
+// Runs reports whether the entrant runs the case.
+func (e Entrant) Runs(c Case) bool {
+	return e.Parses(c.Grammar) && !(c.Edit != nil && e.NoEdits)
 }
 
 // Parses reports whether the entrant parses the grammar.
@@ -50,9 +79,9 @@ var Entrants = []Entrant{
 	{ID: "syntaxir/go/vm-recursive", Units: true},
 	{ID: "syntaxir/go/vm-iterative", Units: true},
 	{ID: "syntaxir/go/generated", Units: true},
-	{ID: "syntaxir/go/generated-no-limits"},
-	{ID: "go-stdlib/encoding-json", Grammars: []string{"json"}},
-	{ID: "go-stdlib/json-valid", Grammars: []string{"json"}},
+	{ID: "syntaxir/go/generated-no-limits", NoEdits: true},
+	{ID: "go-stdlib/encoding-json", Grammars: []string{"json", "json-recover"}},
+	{ID: "go-stdlib/json-valid", Grammars: []string{"json", "json-recover"}},
 	{ID: "go-stdlib/encoding-xml", Grammars: []string{"xml"}},
 	{ID: "go-stdlib/encoding-csv", Grammars: []string{"csv"}},
 	{ID: "go-stdlib/go-parser", Grammars: []string{"golang"}},
@@ -97,13 +126,11 @@ func Prepare(harness, root, work string) (string, error) {
 		return nil
 	}
 	for _, g := range GrammarNames {
-		src := filepath.Join(root, filepath.FromSlash(Grammars[g]))
-		for _, v := range []struct{ suffix, flag string }{{"", ""}, {"nolimits", "-no-limits"}} {
-			pkg := "gen/" + g + v.suffix
+		src := Grammars[g].Path(root, harness)
+		for _, v := range generatedVariants {
+			pkg := "gen/" + pkgName(g) + v.suffix
 			args := []string{"run", "syntaxir.dev/sxir/cmd/sxir", "gen", "-g", src, "-module", runnerModule + "/" + pkg, "-lib", "import", "-o", pkg}
-			if v.flag != "" {
-				args = append(args, v.flag)
-			}
+			args = append(args, v.flags...)
 			if err := run(args...); err != nil {
 				return "", fmt.Errorf("generating %s: %w", pkg, err)
 			}
@@ -119,14 +146,25 @@ func Prepare(harness, root, work string) (string, error) {
 	return bin, nil
 }
 
+// generatedVariants are the parsers generated from each grammar: the default parser, the parser
+// without limit controls, and the default parser with Documents, which the edit cases use and which
+// is kept apart so that the other cases run the parser that the board's other parts measure.
+var generatedVariants = []struct {
+	suffix string
+	flags  []string
+}{{"", nil}, {"nolimits", []string{"-no-limits"}}, {"doc", []string{"-document"}}}
+
 // generatedSource returns generated.go of the runner: the generated parsers registered as the
 // entrants syntaxir/go/generated and syntaxir/go/generated-no-limits.
 func generatedSource() string {
 	var imp, lim, nolim strings.Builder
 	for _, g := range GrammarNames {
-		fmt.Fprintf(&imp, "\tg%s %q\n\tg%snolimits %q\n", g, runnerModule+"/gen/"+g, g, runnerModule+"/gen/"+g+"nolimits")
-		fmt.Fprintf(&lim, "\t\t%q: func(s string, o ...sxirruntime.ParseOption) error { _, err := g%s.Parse(s, o...); return err },\n", g, g)
-		fmt.Fprintf(&nolim, "\t\t%q: func(s string, o ...sxirruntime.ParseOption) error { _, err := g%snolimits.Parse(s, o...); return err },\n", g, g)
+		p := pkgName(g)
+		for _, v := range generatedVariants {
+			fmt.Fprintf(&imp, "\tg%s%s %q\n", p, v.suffix, runnerModule+"/gen/"+p+v.suffix)
+		}
+		fmt.Fprintf(&lim, "\t\t%q: {parse: func(s string, o ...sxirruntime.ParseOption) error { _, err := g%s.Parse(s, o...); return err }, newDocument: g%sdoc.NewDocument},\n", g, p, p)
+		fmt.Fprintf(&nolim, "\t\t%q: {parse: func(s string, o ...sxirruntime.ParseOption) error { _, err := g%snolimits.Parse(s, o...); return err }},\n", g, p)
 	}
 	return fmt.Sprintf(`// Code generated by the hostile part of the harness. DO NOT EDIT.
 
@@ -138,9 +176,9 @@ import (
 )
 
 func init() {
-	entrants["syntaxir/go/generated"] = generatedEntrant(map[string]generatedParse{
+	entrants["syntaxir/go/generated"] = generatedEntrant(map[string]target{
 %s	}, true)
-	entrants["syntaxir/go/generated-no-limits"] = generatedEntrant(map[string]generatedParse{
+	entrants["syntaxir/go/generated-no-limits"] = generatedEntrant(map[string]target{
 %s	}, false)
 }
 `, imp.String(), lim.String(), nolim.String())
