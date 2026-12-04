@@ -16,6 +16,7 @@ func fakeRunner(t *testing.T) string {
 	script := `#!/bin/sh
 case "$2" in
 ok) echo '{"ns":1500,"end":"ok","units":42}' ;;
+jitter) echo "{\"ns\":$(( $$ % 997 + 1000 )),\"end\":\"ok\"}" ;;
 syntax) echo '{"ns":900,"end":"syntax-error","message":"unexpected token"}' ;;
 limit) echo '{"ns":700,"end":"limit","message":"limit exceeded: Depth"}' ;;
 strange) echo '{"ns":1,"end":"maybe"}' ;;

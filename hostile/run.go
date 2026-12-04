@@ -43,7 +43,10 @@ type Run struct {
 	Case       string `json:"case"`
 	Entrant    string `json:"entrant"`
 	InputBytes int    `json:"inputBytes"`
-	Outcome    string `json:"outcome"`
+	// Arm and Round place a run of the timed part: head or control, and its round from 1.
+	Arm     string `json:"arm,omitempty"`
+	Round   int    `json:"round,omitempty"`
+	Outcome string `json:"outcome"`
 	// End is the runner's end of a run that returned: ok, syntax-error or limit.
 	End string `json:"end,omitempty"`
 	// Unexpected marks a run that returned an end that the input does not call for: a syntax error

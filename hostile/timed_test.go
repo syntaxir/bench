@@ -1,0 +1,118 @@
+package hostile
+
+import (
+	"bytes"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/syntaxir/bench/stats"
+)
+
+func TestTimedUnits(t *testing.T) {
+	c, e := Cases[0], Entrants[0]
+	runs := []Run{
+		{Case: c.ID, Entrant: e.ID, InputBytes: 1024, Outcome: Completes, ParseNs: 5000},
+		{Case: c.ID, Entrant: e.ID, InputBytes: 2048, Outcome: Completes, ParseNs: TimedLimit.Nanoseconds()},
+		{Case: c.ID, Entrant: e.ID, InputBytes: 4096, Outcome: Completes, ParseNs: TimedLimit.Nanoseconds() + 1},
+		{Case: c.ID, Entrant: e.ID, InputBytes: 1024, Outcome: ControlledStop, ParseNs: 10},
+		{Case: c.ID, Entrant: e.ID, InputBytes: 1024, Outcome: Runaway},
+		{Case: c.ID, Entrant: e.ID, InputBytes: 1024, Outcome: Completes, ParseNs: 10, Arm: ArmHead, Round: 1},
+		{Case: c.ID, Entrant: e.ID, InputBytes: 1024, Outcome: Completes, ParseNs: 10, CancelAfterNs: 1},
+	}
+	units, err := TimedUnits(runs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(units) != 2 || units[0].InputBytes != 1024 || units[1].InputBytes != 2048 || units[0].Case.ID != c.ID || units[0].Entrant.ID != e.ID {
+		t.Fatalf("units %+v", units)
+	}
+	if _, err := TimedUnits([]Run{{Case: "nope", Entrant: e.ID, Outcome: Completes}}); err == nil {
+		t.Error("an unknown case was accepted")
+	}
+	if _, err := TimedUnits([]Run{{Case: c.ID, Entrant: "nope", Outcome: Completes}}); err == nil {
+		t.Error("an unknown entrant was accepted")
+	}
+}
+
+func TestControlCopiesTheRunners(t *testing.T) {
+	dir := t.TempDir()
+	bin := filepath.Join(dir, "hostilerun.bin")
+	if err := os.WriteFile(bin, []byte("binary"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	ts := filepath.Join(dir, "ts")
+	if err := os.MkdirAll(filepath.Join(ts, "json"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(ts, "json", "parser.ts"), []byte("parser"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	head := Runner{Bin: bin, Node: "node", TSScript: "script", TSDir: ts}
+	c, err := Control(head, dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.Bin == head.Bin || c.TSDir == head.TSDir || c.Node != head.Node || c.TSScript != head.TSScript {
+		t.Fatalf("control %+v of %+v", c, head)
+	}
+	for from, to := range map[string]string{bin: c.Bin, filepath.Join(ts, "json", "parser.ts"): filepath.Join(c.TSDir, "json", "parser.ts")} {
+		a, _ := os.ReadFile(from)
+		b, err := os.ReadFile(to)
+		if err != nil || !bytes.Equal(a, b) {
+			t.Errorf("%s is no copy of %s: %v", to, from, err)
+		}
+	}
+	if fi, err := os.Stat(c.Bin); err != nil || fi.Mode()&0o100 == 0 {
+		t.Errorf("the control runner is not executable: %v", err)
+	}
+}
+
+func TestTimedContinues(t *testing.T) {
+	bin := fakeRunner(t)
+	var runs []Run
+	s := Sweep{
+		Runner: Runner{Bin: bin},
+		Caps:   Caps{Wall: 5 * time.Second, MemoryBytes: 4 << 30},
+		Dir:    t.TempDir(),
+		Emit:   func(r Run) error { runs = append(runs, r); return nil },
+	}
+	c := Case{ID: "c", Grammar: "json", Valid: true, Make: func(n int) []byte { return bytes.Repeat([]byte("1"), n) }}
+	units := []Unit{{c, Entrant{ID: "ok"}, 1024}, {c, Entrant{ID: "jitter"}, 2048}}
+	rule := stats.Continuation{MinRounds: 6, MaxRounds: 8, MaxWidth: 0.01, AALimit: 0.015}
+	if err := s.Timed(Runner{Bin: bin}, rule, units); err != nil {
+		t.Fatal(err)
+	}
+	count := map[string]map[string]int{}
+	rounds := map[string]int{}
+	for _, r := range runs {
+		if count[r.Entrant] == nil {
+			count[r.Entrant] = map[string]int{}
+		}
+		count[r.Entrant][r.Arm]++
+		rounds[r.Entrant] = max(rounds[r.Entrant], r.Round)
+		if r.Outcome != Completes || r.Round < 1 {
+			t.Errorf("run %+v", r)
+		}
+	}
+	// The steady unit has a zero-width interval and stops at the least rounds; the jittery one is
+	// wider than 1% of its median and runs to the most.
+	if count["ok"][ArmHead] != 6 || count["ok"][ArmControl] != 6 || rounds["ok"] != 6 {
+		t.Errorf("steady unit: %v arms, %d rounds", count["ok"], rounds["ok"])
+	}
+	if count["jitter"][ArmHead] != 8 || count["jitter"][ArmControl] != 8 || rounds["jitter"] != 8 {
+		t.Errorf("jittery unit: %v arms, %d rounds", count["jitter"], rounds["jitter"])
+	}
+}
+
+func TestTimedFailsOnAStop(t *testing.T) {
+	bin := fakeRunner(t)
+	s := Sweep{Runner: Runner{Bin: bin}, Caps: Caps{Wall: 5 * time.Second, MemoryBytes: 4 << 30}, Dir: t.TempDir(), Emit: func(Run) error { return nil }}
+	c := Case{ID: "c", Grammar: "json", Valid: true, Make: func(n int) []byte { return make([]byte, n) }}
+	err := s.Timed(Runner{Bin: bin}, stats.BoardContinuation, []Unit{{c, Entrant{ID: "limit"}, 16}})
+	if err == nil || !strings.Contains(err.Error(), "completed in the sweep") {
+		t.Errorf("err %v", err)
+	}
+}
