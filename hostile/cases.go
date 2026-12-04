@@ -37,9 +37,9 @@ type Case struct {
 	// the input, parses it, applies the edit and parses again, and the run times the edit and the
 	// second parse. An entrant without Documents parses the edited input from scratch.
 	Edit func(input []byte) Edit
-	// Outside states what the case means for the entrants outside SyntaxIR where that is not what
+	// OtherTools states what the case means for the entrants outside SyntaxIR where that is not what
 	// it means for SyntaxIR: whether they face the same input, and what the case does not aim at.
-	Outside string
+	OtherTools string
 }
 
 // Edit replaces the range [Start, End) of an input with Text. The positions are in code points,
@@ -156,34 +156,34 @@ var Cases = []Case{
 	{ID: "go-index-chain-invalid", Family: "left-recursive-chains", Grammar: "golang", Shape: "var x = x[0][0]….", Valid: false, Make: func(n int) []byte { return fill(n, goPkg+"x", "[0]", ".\n") }},
 	// Ambiguity.
 	{ID: "go-generic-or-index", Family: "ambiguity", Grammar: "golang", Shape: "var x = T[a, a, …]{", Valid: false, Make: func(n int) []byte { return fill(n, goPkg+"T[", "a, ", "a]{\n") },
-		Outside: "go/parser faces the same input. It tells an index from type arguments by its own lookahead, which this case does not aim at."},
+		OtherTools: "go/parser faces the same input. It tells an index from type arguments by its own lookahead, which this case does not aim at."},
 	// Error-dense input.
 	{ID: "go-error-lines", Family: "error-dense", Grammar: "golang", Shape: "func ;\\n func ;\\n …", Valid: false, Make: func(n int) []byte { return fill(n, "package p\n\n", "func ;\n", "") }},
 	{ID: "json-error-members", Family: "error-dense", Grammar: "json", Shape: "[x,x,…]", Valid: false, Make: func(n int) []byte { return fill(n, "[", "x,", "x]") }},
 	{ID: "json-recover-error-members", Family: "error-dense", Grammar: "json-recover", Shape: "[x,x,…]", Valid: false, Missing: missingTokens,
-		Make:    func(n int) []byte { return fill(n, "[", "x,", "x]") },
-		Outside: "encoding/json faces the same input as plain JSON: it has no recovery and stops at the first error."},
+		Make:       func(n int) []byte { return fill(n, "[", "x,", "x]") },
+		OtherTools: "encoding/json faces the same input as plain JSON: it has no recovery and stops at the first error."},
 	// Missing-token insertion storms.
 	{ID: "json-recover-unclosed-arrays", Family: "missing-token-storm", Grammar: "json-recover", Shape: "[1,[1,[1,…", Valid: false, Missing: missingTokens,
-		Make:    func(n int) []byte { return fill(n, "", "[1,", "1") },
-		Outside: "encoding/json faces the same input as plain JSON: it inserts nothing and stops at the end of the input."},
+		Make:       func(n int) []byte { return fill(n, "", "[1,", "1") },
+		OtherTools: "encoding/json faces the same input as plain JSON: it inserts nothing and stops at the end of the input."},
 	{ID: "json-recover-unclosed-objects", Family: "missing-token-storm", Grammar: "json-recover", Shape: `{"a":{"a":…1`, Valid: false, Missing: missingTokens,
-		Make:    func(n int) []byte { return fill(n, "", `{"a":`, "1") },
-		Outside: "encoding/json faces the same input as plain JSON: it inserts nothing and stops at the end of the input."},
+		Make:       func(n int) []byte { return fill(n, "", `{"a":`, "1") },
+		OtherTools: "encoding/json faces the same input as plain JSON: it inserts nothing and stops at the end of the input."},
 	// Long lines under incremental edits.
 	{ID: "json-long-line-edit", Family: "long-line-edits", Grammar: "json", Shape: "[1,1,…,1], a 1 in the middle → 2", Valid: true,
 		Make: func(n int) []byte { return fill(n, "[", "1,", "1]") }, Edit: middle('1', "2"),
-		Outside: "Parsers without incremental reparsing parse the edited input from scratch."},
+		OtherTools: "Parsers without incremental reparsing parse the edited input from scratch."},
 	{ID: "json-long-line-insert", Family: "long-line-edits", Grammar: "json", Shape: "[1,1,…,1], 22, inserted in the middle", Valid: true,
-		Make:    func(n int) []byte { return fill(n, "[", "1,", "1]") },
-		Edit:    func(in []byte) Edit { e := middle(',', "")(in); return Edit{Start: e.Start, End: e.Start, Text: ",22"} },
-		Outside: "Parsers without incremental reparsing parse the edited input from scratch."},
+		Make:       func(n int) []byte { return fill(n, "[", "1,", "1]") },
+		Edit:       func(in []byte) Edit { e := middle(',', "")(in); return Edit{Start: e.Start, End: e.Start, Text: ",22"} },
+		OtherTools: "Parsers without incremental reparsing parse the edited input from scratch."},
 	{ID: "csv-long-line-edit", Family: "long-line-edits", Grammar: "csv", Shape: "a,a,…,a, an a in the middle → b", Valid: true,
 		Make: func(n int) []byte { return fill(n, "", "a,", "a\n") }, Edit: middle('a', "b"),
-		Outside: "Parsers without incremental reparsing parse the edited input from scratch."},
+		OtherTools: "Parsers without incremental reparsing parse the edited input from scratch."},
 	{ID: "go-long-line-edit", Family: "long-line-edits", Grammar: "golang", Shape: "var x = 1+1+…+1, a 1 in the middle → 2", Valid: true,
 		Make: func(n int) []byte { return fill(n, goPkg, "1+", "1\n") }, Edit: middle('1', "2"),
-		Outside: "go/parser parses the edited file from scratch."},
+		OtherTools: "go/parser parses the edited file from scratch."},
 	// Encoding.
 	{ID: "json-surrogate-escapes", Family: "encoding", Grammar: "json", Shape: `"\ud800\ud800…"`, Valid: true, Make: func(n int) []byte { return fill(n, `"`, `\ud800`, `"`) }},
 	{ID: "json-invalid-utf8", Family: "encoding", Grammar: "json", Shape: `"\xff\xff…"`, Valid: false, Make: func(n int) []byte { return fill(n, `"`, "\xff", `"`) }},

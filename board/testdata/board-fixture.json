@@ -809,7 +809,8 @@
           4096
         ],
         "classification": "Polynomial of degree 2",
-        "outsideConditions": true
+        "outsideConditions": true,
+        "otherTools": "The other tools face the same input."
       }
     ],
     "cells": [

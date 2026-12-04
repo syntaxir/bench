@@ -401,6 +401,9 @@ type Case struct {
 	Classification string `json:"classification"`
 	// OutsideConditions is true when the grammar is outside the conditions for linear cost.
 	OutsideConditions bool `json:"outsideConditions"`
+	// OtherTools states what the case means for the tools other than SyntaxIR where that is not
+	// what it means for SyntaxIR: whether they face the same input, and what it does not aim at.
+	OtherTools string `json:"otherTools,omitempty"`
 }
 
 // Cell is one case on one entrant: the runs of the ladder until the first run that does not

@@ -154,7 +154,8 @@ func fixture() *Board {
 			},
 			Cases: []Case{
 				{ID: "json-deep", Family: "deep-nesting", Grammar: "json", Generator: "[[[...]]]", SizesBytes: []int64{1024, 2048, 4096}, Classification: "Linear"},
-				{ID: "calc-restart", Family: "operator-restart", Grammar: "calc", Generator: "1+1+...+1+", SizesBytes: []int64{1024, 2048, 4096}, Classification: "Polynomial of degree 2", OutsideConditions: true},
+				{ID: "calc-restart", Family: "operator-restart", Grammar: "calc", Generator: "1+1+...+1+", SizesBytes: []int64{1024, 2048, 4096}, Classification: "Polynomial of degree 2", OutsideConditions: true,
+					OtherTools: "The other tools face the same input."},
 			},
 			Cells: []Cell{
 				{Case: "json-deep", Entrant: gen, Outcome: OutcomeControlledStop, TimeGrowth: GrowthClass{Class: "linear", Slope: f(1.0)}, MemoryGrowth: GrowthClass{Class: "linear", Slope: f(1.0)}, UnitsGrowth: &GrowthClass{Class: "linear", Slope: f(1.0)},
