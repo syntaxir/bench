@@ -69,6 +69,13 @@ func captureTS(c *timedConfig, prov *provenance, node string) ([]byte, error) {
 	if len(units) == 0 {
 		return nil, fmt.Errorf("-bench %q selects no TypeScript row (TS/MODE/WORKLOAD)", c.bench)
 	}
+	var inputNames, rels []string
+	for _, w := range used {
+		inputNames, rels = append(inputNames, w.Name), append(rels, w.Input)
+	}
+	if err := prov.recordInputs(m, inputNames, rels); err != nil {
+		return nil, err
+	}
 	notInBase := map[string]bool{}
 	for _, arm := range c.arms() {
 		dir := filepath.Join(c.work, "ts", arm)

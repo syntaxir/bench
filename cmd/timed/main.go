@@ -357,6 +357,20 @@ func capture(harness, dir string, o options) error {
 	}
 	goPart := func(part, name, title string, suites []goSuite, cfg *timedConfig) error {
 		prov := newProv()
+		if part == "go" {
+			// The inputs of the rows of BenchmarkParse and the benchmarks that share its table.
+			m, err := cfg.manifest()
+			if err != nil {
+				return err
+			}
+			var names, rels []string
+			for _, w := range m.Go {
+				names, rels = append(names, w.Name), append(rels, w.Input)
+			}
+			if err := prov.recordInputs(m, names, rels); err != nil {
+				return err
+			}
+		}
 		body, hashes, err := runGoSuites(cfg, part, suites, prov)
 		if err != nil {
 			return err

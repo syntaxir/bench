@@ -28,6 +28,7 @@ func manifest(t *testing.T, text string) string {
 
 const valid = `{
   "version": 1,
+  "go": [{"name": "A", "grammar": "g/a.sxir", "input": "ts/a.txt"}, {"name": "R", "grammar": "g/a.sxir", "input": "matrix/x/b.txt", "partial": true}],
   "ts": [{"name": "A", "grammar": "g/a.sxir", "input": "ts/a.txt"}],
   "matrix": [
     {"name": "x", "grammar": "g/x.sxir", "gen": ["-types"], "program": "parse", "inputs": ["matrix/x/b.txt"]},
@@ -48,6 +49,9 @@ func TestLoad(t *testing.T) {
 	}
 	if len(m.TS) != 1 || m.TS[0].Name != "A" || m.Path(m.TS[0].Input) != filepath.Join(dir, "ts", "a.txt") {
 		t.Errorf("TS = %+v", m.TS)
+	}
+	if len(m.Go) != 2 || m.Go[0].Partial || !m.Go[1].Partial || m.Path(m.Go[1].Input) != filepath.Join(dir, "matrix", "x", "b.txt") {
+		t.Errorf("Go = %+v", m.Go)
 	}
 	if got := strings.Join(m.RowNames(), " "); got != "x x-stream" {
 		t.Errorf("rows = %s", got)
@@ -73,12 +77,40 @@ func TestLoadRefuses(t *testing.T) {
 		"input":         {`"matrix/x/c.txt"`, `"matrix/x/d.txt"`, "missing input"},
 		"no inputs":     {`"inputs": ["matrix/x/c.txt"]`, `"inputs": []`, "no inputs"},
 		"twice":         {`"name": "x-stream"`, `"name": "x"`, "twice"},
+		"go twice":      {`"name": "R"`, `"name": "A"`, "Go workload A twice"},
+		"go input":      {`"input": "matrix/x/b.txt", "partial"`, `"input": "go/r.txt", "partial"`, "missing input"},
 		"setting twice": {`"profile": "size", "flag": "guards"`, `"profile": "speed", "flag": "guards"`, "twice"},
 		"setting args":  {`"args": ["-optimize", "size",`, `"args": ["-optimize", "speed",`, "do not start with -optimize size"},
 	} {
 		_, err := Load(manifest(t, strings.Replace(valid, c.old, c.new, 1)))
 		if err == nil || !strings.Contains(err.Error(), c.want) {
 			t.Errorf("%s: err = %v, want one containing %q", name, err, c.want)
+		}
+	}
+}
+
+// TestDescribe checks the size and SHA-256 of an input and that its header form reads back.
+func TestDescribe(t *testing.T) {
+	m, err := Load(manifest(t, valid))
+	if err != nil {
+		t.Fatal(err)
+	}
+	in, err := m.Describe("A", m.Go[0].Input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The SHA-256 of "input".
+	want := "A 5 sha256:c96c6d5be8d08a12e7b5cdc1b207fa6b2430974c86803d8891675e76fd992c20"
+	if in.String() != want {
+		t.Errorf("input = %s, want %s", in, want)
+	}
+	back, err := ParseInput(in.String())
+	if err != nil || back != in {
+		t.Errorf("ParseInput(%s) = %+v, %v", in, back, err)
+	}
+	for _, bad := range []string{"A 5", "A x sha256:" + strings.Repeat("0", 64), "A 5 sha256:abc", "A 5 md5:" + strings.Repeat("0", 64), "A 5 sha256:" + strings.Repeat("G", 64)} {
+		if _, err := ParseInput(bad); err == nil {
+			t.Errorf("ParseInput(%q) accepted", bad)
 		}
 	}
 }

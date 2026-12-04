@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/syntaxir/bench/internal/workloads"
 )
 
 // armResults returns benchfmt results of two benchmarks in rounds, with each arm's ns/op a factor
@@ -301,6 +303,26 @@ func TestProvenanceHeader(t *testing.T) {
 	}
 	if _, err := parseResults([]byte(h + "BenchmarkX-16 1 10 ns/op 0 B/op 0 allocs/op\n")); err != nil {
 		t.Errorf("the header does not parse as results: %v", err)
+	}
+	// The inputs of a part are recorded by size and SHA-256 and read back.
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "a.txt"), []byte("input"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.recordInputs(&workloads.Manifest{Dir: dir}, []string{"JSON"}, []string{"a.txt"}); err != nil {
+		t.Fatal(err)
+	}
+	h = string(p.header())
+	i := strings.Index(h, "# input: ")
+	if i < 0 {
+		t.Fatalf("header lacks the input:\n%s", h)
+	}
+	line := strings.TrimPrefix(strings.SplitN(h[i:], "\n", 2)[0], "# input: ")
+	if in, err := workloads.ParseInput(line); err != nil || in.Name != "JSON" || in.Bytes != 5 {
+		t.Errorf("input line %q: %+v, %v", line, in, err)
+	}
+	if err := p.recordInputs(&workloads.Manifest{Dir: dir}, []string{"CSV"}, []string{"missing.txt"}); err == nil {
+		t.Error("a missing input was recorded")
 	}
 	// The load after the run is read when the samples end, and an equal value says it was not updated.
 	p.loadStart, p.loadEnd = "1.00 2.00 3.00", "1.00 2.00 3.00"

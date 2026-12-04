@@ -9,12 +9,16 @@
 package workloads
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strconv"
+	"strings"
 )
 
 // Version is the version of the manifest's format that this package reads.
@@ -23,6 +27,9 @@ const Version = 1
 // Manifest is the description of the workloads, read from a directory that holds it and its inputs.
 type Manifest struct {
 	Version int `json:"version"`
+	// Go are the workloads of the checkout's Go benchmarks (BenchmarkParse and the benchmarks that
+	// share its table), by the names of their rows. A checkout that predates them exports none.
+	Go []Go `json:"go"`
 	// TS are the workloads measured on the generated TypeScript parsers.
 	TS []TS `json:"ts"`
 	// Matrix are the rows of the language-grammar matrix.
@@ -32,6 +39,16 @@ type Manifest struct {
 	Settings []Setting `json:"settings"`
 	// Dir is the directory of the manifest, which the paths of the inputs are relative to.
 	Dir string `json:"-"`
+}
+
+// Go is a workload of the checkout's Go benchmarks: a grammar of the checkout and the full-size
+// input of the benchmarks' rows of that name.
+type Go struct {
+	Name    string `json:"name"`
+	Grammar string `json:"grammar"` // relative to the root of the checkout
+	Input   string `json:"input"`   // relative to the manifest's directory
+	// Partial says that the input has syntax errors that the parse recovers from.
+	Partial bool `json:"partial,omitempty"`
 }
 
 // TS is a workload of a generated TypeScript parser: a grammar of the checkout and an input.
@@ -102,6 +119,14 @@ func Load(dir string) (*Manifest, error) {
 	}
 	m.Dir = dir
 	var inputs []string
+	goNames := map[string]bool{}
+	for _, w := range m.Go {
+		if goNames[w.Name] {
+			return nil, fmt.Errorf("the workload manifest has the Go workload %s twice", w.Name)
+		}
+		goNames[w.Name] = true
+		inputs = append(inputs, w.Input)
+	}
 	for _, w := range m.TS {
 		inputs = append(inputs, w.Input)
 	}
@@ -140,6 +165,44 @@ func Load(dir string) (*Manifest, error) {
 
 // Path returns the path of an input that the manifest names.
 func (m *Manifest) Path(rel string) string { return filepath.Join(m.Dir, filepath.FromSlash(rel)) }
+
+// Input is an input of the manifest by its size and SHA-256, which a capture records so that a
+// board can state the size of every contest's input and a reader can check that it is the same input.
+type Input struct {
+	Name   string
+	Bytes  int64
+	SHA256 string // lowercase hex
+}
+
+// String returns the input as a capture's header records it: NAME BYTES sha256:HEX.
+func (in Input) String() string { return fmt.Sprintf("%s %d sha256:%s", in.Name, in.Bytes, in.SHA256) }
+
+// ParseInput reads an input from its String form.
+func ParseInput(s string) (Input, error) {
+	f := strings.Fields(s)
+	if len(f) != 3 || !strings.HasPrefix(f[2], "sha256:") {
+		return Input{}, fmt.Errorf("input %q: want NAME BYTES sha256:HEX", s)
+	}
+	n, err := strconv.ParseInt(f[1], 10, 64)
+	if err != nil || n < 0 {
+		return Input{}, fmt.Errorf("input %q: bad size", s)
+	}
+	h := strings.TrimPrefix(f[2], "sha256:")
+	if len(h) != 64 || strings.Trim(h, "0123456789abcdef") != "" {
+		return Input{}, fmt.Errorf("input %q: bad SHA-256", s)
+	}
+	return Input{Name: f[0], Bytes: n, SHA256: h}, nil
+}
+
+// Describe returns the size and SHA-256 of the input of the manifest named rel, under name.
+func (m *Manifest) Describe(name, rel string) (Input, error) {
+	data, err := os.ReadFile(m.Path(rel))
+	if err != nil {
+		return Input{}, err
+	}
+	sum := sha256.Sum256(data)
+	return Input{Name: name, Bytes: int64(len(data)), SHA256: hex.EncodeToString(sum[:])}, nil
+}
 
 // Row returns the matrix row of a name.
 func (m *Manifest) Row(name string) (Row, bool) {

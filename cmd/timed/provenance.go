@@ -13,6 +13,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/syntaxir/bench/internal/workloads"
 )
 
 // provenance is what the header of every results file records about the run: what was measured
@@ -43,6 +45,19 @@ type provenance struct {
 func newProvenance(commit, lock string, rounds int, benchtime string, arms []string, baseRev string) *provenance {
 	return &provenance{commit: commit, rounds: rounds, benchtime: benchtime, arms: arms, baseRev: baseRev,
 		lock: lock, loadStart: loadAverage(), binaries: map[string]string{}, powerStart: readPower()}
+}
+
+// recordInputs adds a header line per input of the manifest, by name and path: its size and
+// SHA-256 (workloads.Input), which a board reads for the size of a contest's input.
+func (p *provenance) recordInputs(m *workloads.Manifest, names, rels []string) error {
+	for i, name := range names {
+		in, err := m.Describe(name, rels[i])
+		if err != nil {
+			return err
+		}
+		p.extra = append(p.extra, "input: "+in.String())
+	}
+	return nil
 }
 
 // measured records the load and the power right after the last sample of a capture, before its
