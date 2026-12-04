@@ -1,0 +1,140 @@
+package hostile
+
+import (
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+)
+
+// fakeRunner writes a shell script that behaves as the runner does for the entrant it is given.
+func fakeRunner(t *testing.T) string {
+	t.Helper()
+	bin := filepath.Join(t.TempDir(), "runner")
+	script := `#!/bin/sh
+case "$2" in
+ok) echo '{"ns":1500,"end":"ok","units":42}' ;;
+syntax) echo '{"ns":900,"end":"syntax-error","message":"unexpected token"}' ;;
+limit) echo '{"ns":700,"end":"limit","message":"limit exceeded: Depth"}' ;;
+strange) echo '{"ns":1,"end":"maybe"}' ;;
+panic) echo 'panic: boom' >&2; echo 'goroutine 1 [running]:' >&2; exit 2 ;;
+silent) exit 0 ;;
+signal) kill -SEGV $$ ;;
+hang) exec sleep 30 ;;
+setup) echo 'hostilerun: no such grammar' >&2; exit 65 ;;
+esac
+`
+	if err := os.WriteFile(bin, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	return bin
+}
+
+func TestRunOnceOutcomes(t *testing.T) {
+	bin := fakeRunner(t)
+	caps := Caps{Wall: 2 * time.Second, MemoryBytes: 4 << 30, InputBytes: 1 << 20}
+	valid := Case{ID: "valid", Valid: true}
+	invalid := Case{ID: "invalid", Valid: false}
+	cases := []struct {
+		entrant    string
+		c          Case
+		caps       Caps
+		outcome    string
+		end        string
+		unexpected bool
+		capName    string
+		message    string
+	}{
+		{"ok", valid, caps, Completes, "ok", false, "", ""},
+		{"ok", invalid, caps, Completes, "ok", true, "", ""},
+		{"syntax", invalid, caps, Completes, "syntax-error", false, "", "unexpected token"},
+		{"syntax", valid, caps, Completes, "syntax-error", true, "", "unexpected token"},
+		{"limit", valid, caps, ControlledStop, "limit", false, "", "limit exceeded: Depth"},
+		{"panic", valid, caps, Crash, "", false, "", "panic: boom"},
+		{"silent", valid, caps, Crash, "", false, "", "exit status 0"},
+		{"signal", valid, caps, Crash, "", false, "", "segmentation fault"},
+		{"hang", valid, Caps{Wall: 300 * time.Millisecond, MemoryBytes: 4 << 30}, Runaway, "", false, "wall", "killed at the wall cap"},
+		{"hang", valid, Caps{Wall: 5 * time.Second, MemoryBytes: 1}, Runaway, "", false, "memory", "killed at the memory cap"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.entrant+"/"+tc.c.ID+"/"+tc.capName, func(t *testing.T) {
+			r, err := RunOnce(bin, tc.caps, tc.c, Entrant{ID: tc.entrant}, "g", "in", 10)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if r.Outcome != tc.outcome || r.End != tc.end || r.Unexpected != tc.unexpected || r.Cap != tc.capName {
+				t.Errorf("got %+v, want outcome %s end %q unexpected %v cap %q", r, tc.outcome, tc.end, tc.unexpected, tc.capName)
+			}
+			if !strings.Contains(r.Message, tc.message) {
+				t.Errorf("message %q, want it to contain %q", r.Message, tc.message)
+			}
+			if r.Case != tc.c.ID || r.Entrant != tc.entrant || r.InputBytes != 10 || r.WallNs <= 0 {
+				t.Errorf("record %+v", r)
+			}
+			if tc.outcome == Runaway && r.WallNs > (tc.caps.Wall+2*time.Second).Nanoseconds() {
+				t.Errorf("killed after %v, the wall cap is %v", time.Duration(r.WallNs), tc.caps.Wall)
+			}
+		})
+	}
+	r, err := RunOnce(bin, caps, valid, Entrant{ID: "ok"}, "g", "in", 10)
+	if err != nil || r.ParseNs != 1500 || r.Units == nil || *r.Units != 42 || r.PeakBytes <= 0 {
+		t.Errorf("ok run: %+v, %v", r, err)
+	}
+}
+
+func TestRunOnceRefusesHarnessFaults(t *testing.T) {
+	bin := fakeRunner(t)
+	if _, err := RunOnce(bin, DefaultCaps, Case{ID: "c"}, Entrant{ID: "setup"}, "g", "in", 1); !errors.Is(err, ErrSetup) {
+		t.Errorf("setup failure: %v, want ErrSetup", err)
+	}
+	if _, err := RunOnce(bin, DefaultCaps, Case{ID: "c"}, Entrant{ID: "strange"}, "g", "in", 1); err == nil || !strings.Contains(err.Error(), "unknown end") {
+		t.Errorf("unknown end: %v", err)
+	}
+}
+
+func TestSweepEndsALadderAtARunaway(t *testing.T) {
+	bin := fakeRunner(t)
+	root := t.TempDir()
+	var runs []Run
+	s := Sweep{Bin: bin, Root: root, Caps: Caps{Wall: 200 * time.Millisecond, MemoryBytes: 4 << 30, InputBytes: 8 << 10},
+		Dir: t.TempDir(), Emit: func(r Run) error { runs = append(runs, r); return nil }}
+	c := Case{ID: "c", Grammar: "json", Valid: true, Make: func(n int) []byte { return make([]byte, n) }}
+	if err := s.Run([]Case{c}, []Entrant{{ID: "hang"}, {ID: "ok"}, {ID: "panic", Grammars: []string{"xml"}}}); err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, r := range runs {
+		got = append(got, r.Entrant+":"+r.Outcome)
+	}
+	want := "hang:runaway ok:completes ok:completes ok:completes ok:completes"
+	if strings.Join(got, " ") != want {
+		t.Errorf("runs %v, want %s", got, want)
+	}
+	if runs[len(runs)-1].InputBytes != 8<<10 {
+		t.Errorf("last rung %d, want %d", runs[len(runs)-1].InputBytes, 8<<10)
+	}
+}
+
+func TestGeneratedSource(t *testing.T) {
+	src := generatedSource()
+	for _, g := range GrammarNames {
+		if _, ok := Grammars[g]; !ok {
+			t.Errorf("%s has no grammar file", g)
+		}
+		for _, want := range []string{runnerModule + "/gen/" + g + `"`, runnerModule + "/gen/" + g + `nolimits"`, `"` + g + `": func`} {
+			if !strings.Contains(src, want) {
+				t.Errorf("generated.go lacks %s", want)
+			}
+		}
+	}
+	if len(GrammarNames) != len(Grammars) {
+		t.Errorf("GrammarNames %v and Grammars differ", GrammarNames)
+	}
+	for _, c := range Cases {
+		if _, ok := Grammars[c.Grammar]; !ok {
+			t.Errorf("%s: grammar %q is not in Grammars", c.ID, c.Grammar)
+		}
+	}
+}

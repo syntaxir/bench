@@ -1,0 +1,183 @@
+package hostile
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os/exec"
+	"runtime"
+	"strconv"
+	"strings"
+	"syscall"
+	"time"
+)
+
+// Caps are the external caps of a run, the same for every entrant.
+type Caps struct {
+	Wall time.Duration
+	// MemoryBytes caps the resident memory of the process.
+	MemoryBytes int64
+	// InputBytes is the largest input of a ladder.
+	InputBytes int
+}
+
+// DefaultCaps are the caps of the board: 10 s of wall time, 4 GB of memory, inputs up to 64 MB.
+var DefaultCaps = Caps{Wall: 10 * time.Second, MemoryBytes: 4 << 30, InputBytes: 64 << 20}
+
+// Outcomes of a run.
+const (
+	// Completes: the parse returned a result or an ordinary syntax error.
+	Completes = "completes"
+	// ControlledStop: the parse returned an error from the entrant's own limit.
+	ControlledStop = "controlled-stop"
+	// Runaway: the harness killed the process at a cap.
+	Runaway = "runaway"
+	// Crash: the process ended abnormally by itself before either cap.
+	Crash = "crash"
+)
+
+// Run is the record of one run of an entrant on one input.
+type Run struct {
+	Case       string `json:"case"`
+	Entrant    string `json:"entrant"`
+	InputBytes int    `json:"inputBytes"`
+	Outcome    string `json:"outcome"`
+	// End is the runner's end of a run that returned: ok, syntax-error or limit.
+	End string `json:"end,omitempty"`
+	// Unexpected marks a run that returned an end that the input does not call for: a syntax error
+	// on a valid input or a result on an invalid one.
+	Unexpected bool `json:"unexpected,omitempty"`
+	// ParseNs is the time of the parse call that the runner measured; WallNs the time of the whole
+	// process, which is all that is known of a run that did not return.
+	ParseNs int64 `json:"parseNs,omitempty"`
+	WallNs  int64 `json:"wallNs"`
+	// PeakBytes is the peak resident memory of the process.
+	PeakBytes int64   `json:"peakBytes"`
+	Units     *uint64 `json:"units,omitempty"`
+	// Cap names the cap that stopped a runaway: wall or memory.
+	Cap string `json:"cap,omitempty"`
+	// Message is the runner's error message, or how the process ended.
+	Message string `json:"message,omitempty"`
+}
+
+// runnerResult is the line that hostilerun prints.
+type runnerResult struct {
+	Ns      int64   `json:"ns"`
+	End     string  `json:"end"`
+	Units   *uint64 `json:"units"`
+	Message string  `json:"message"`
+}
+
+// ErrSetup is returned by RunOnce when the runner could not prepare the parse: a fault of the
+// harness, not an outcome.
+var ErrSetup = errors.New("the runner could not prepare the parse")
+
+// RunOnce runs the runner bin once, in a fresh process, on one input file, and classifies the
+// outcome. It kills the process when it passes a cap: the wall cap, or the memory cap, which it
+// watches by polling the resident size of the process.
+func RunOnce(bin string, caps Caps, c Case, e Entrant, grammarPath, inputPath string, inputBytes int) (Run, error) {
+	r := Run{Case: c.ID, Entrant: e.ID, InputBytes: inputBytes}
+	cmd := exec.Command(bin, "-entrant", e.ID, "-grammar", grammarPath, "-input", inputPath)
+	var stdout, stderr bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &stdout, &stderr
+	start := time.Now()
+	if err := cmd.Start(); err != nil {
+		return r, err
+	}
+	done := make(chan struct{})
+	capHit := make(chan string, 1)
+	go watch(cmd.Process.Pid, caps, start, done, capHit, func() { _ = cmd.Process.Kill() })
+	err := cmd.Wait()
+	close(done)
+	r.WallNs = time.Since(start).Nanoseconds()
+	if u, ok := cmd.ProcessState.SysUsage().(*syscall.Rusage); ok {
+		r.PeakBytes = maxrssBytes(u.Maxrss)
+	}
+	select {
+	case cp := <-capHit:
+		r.Outcome, r.Cap = Runaway, cp
+		r.Message = "killed at the " + cp + " cap"
+		return r, nil
+	default:
+	}
+	code := cmd.ProcessState.ExitCode()
+	if err != nil && (code == 64 || code == 65) {
+		return r, fmt.Errorf("%w: %s on %s: %s", ErrSetup, e.ID, c.ID, strings.TrimSpace(stderr.String()))
+	}
+	var res runnerResult
+	if err != nil || json.Unmarshal(bytes.TrimSpace(stdout.Bytes()), &res) != nil || res.End == "" {
+		r.Outcome = Crash
+		r.Message = crashMessage(cmd, stderr.Bytes())
+		return r, nil
+	}
+	r.End, r.ParseNs, r.Units, r.Message = res.End, res.Ns, res.Units, res.Message
+	switch res.End {
+	case "limit":
+		r.Outcome = ControlledStop
+	case "ok", "syntax-error":
+		r.Outcome = Completes
+		r.Unexpected = (res.End == "ok") != c.Valid
+	default:
+		return r, fmt.Errorf("%s on %s: unknown end %q", e.ID, c.ID, res.End)
+	}
+	return r, nil
+}
+
+// watch kills the process when it passes the wall cap or the memory cap, and reports which.
+func watch(pid int, caps Caps, start time.Time, done <-chan struct{}, capHit chan<- string, kill func()) {
+	tick := time.NewTicker(20 * time.Millisecond)
+	defer tick.Stop()
+	deadline := time.NewTimer(caps.Wall - time.Since(start))
+	defer deadline.Stop()
+	for {
+		select {
+		case <-done:
+			return
+		case <-deadline.C:
+			capHit <- "wall"
+			kill()
+			return
+		case <-tick.C:
+			if rss, ok := residentBytes(pid); ok && rss > caps.MemoryBytes {
+				capHit <- "memory"
+				kill()
+				return
+			}
+		}
+	}
+}
+
+// residentBytes returns the resident size of a process, as ps reports it.
+func residentBytes(pid int) (int64, bool) {
+	out, err := exec.Command("ps", "-o", "rss=", "-p", strconv.Itoa(pid)).Output()
+	if err != nil {
+		return 0, false
+	}
+	kb, err := strconv.ParseInt(strings.TrimSpace(string(out)), 10, 64)
+	if err != nil {
+		return 0, false
+	}
+	return kb << 10, true
+}
+
+// maxrssBytes converts ru_maxrss to bytes: darwin reports bytes, other systems kilobytes.
+func maxrssBytes(v int64) int64 {
+	if runtime.GOOS == "darwin" {
+		return v
+	}
+	return v << 10
+}
+
+// crashMessage describes how a process ended abnormally, with the first line of what it printed
+// that names the fault.
+func crashMessage(cmd *exec.Cmd, stderr []byte) string {
+	how := cmd.ProcessState.String()
+	for _, line := range strings.Split(string(stderr), "\n") {
+		line = strings.TrimSpace(line)
+		if strings.HasPrefix(line, "fatal error:") || strings.HasPrefix(line, "panic:") || strings.HasPrefix(line, "runtime:") {
+			return how + ": " + line
+		}
+	}
+	return how
+}
