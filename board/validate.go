@@ -100,20 +100,20 @@ func (v *validator) value(where string, x Value) {
 		if !oneOf(x.Marker, markers) {
 			v.fail("%s: unknown marker %q", where, x.Marker)
 		}
-		if x.Kind != "" || x.Lo != nil || x.Hi != nil || x.AA != nil || x.Noisy {
+		if x.Kind != "" || x.Lo != nil || x.Hi != nil || x.AA != nil || x.Noisy || x.Rounds != 0 {
 			v.fail("%s: a marker with measurement fields", where)
 		}
 	case x.Kind == KindTimed:
-		if x.Lo == nil || x.Hi == nil || x.AA == nil {
-			v.fail("%s: a timed value without its interval and A/A ratio", where)
+		if x.Lo == nil || x.Hi == nil || x.AA == nil || x.Rounds <= 0 {
+			v.fail("%s: a timed value without its interval, A/A ratio and rounds", where)
 			return
 		}
 		if !(*x.Lo <= *x.Value && *x.Value <= *x.Hi) {
 			v.fail("%s: the value %g outside its interval [%g, %g]", where, *x.Value, *x.Lo, *x.Hi)
 		}
 	case x.Kind == KindExact || x.Kind == KindSingle:
-		if x.Lo != nil || x.Hi != nil || x.AA != nil || x.Noisy {
-			v.fail("%s: a value of kind %s with an interval, A/A ratio or noise flag", where, x.Kind)
+		if x.Lo != nil || x.Hi != nil || x.AA != nil || x.Noisy || x.Rounds != 0 {
+			v.fail("%s: a value of kind %s with an interval, A/A ratio, noise flag or rounds", where, x.Kind)
 		}
 	default:
 		v.fail("%s: unknown value kind %q", where, x.Kind)

@@ -355,14 +355,16 @@
             "kind": "timed",
             "lo": 3870000,
             "hi": 3910000,
-            "aa": 1.003
+            "aa": 1.003,
+            "rounds": 6
           },
           "bytesPerSecond": {
             "value": 67400000,
             "kind": "timed",
             "lo": 67000000,
             "hi": 67700000,
-            "aa": 1.003
+            "aa": 1.003,
+            "rounds": 6
           },
           "allocBytes": {
             "value": 2580000,
@@ -382,14 +384,16 @@
             "kind": "timed",
             "lo": 39800000,
             "hi": 40500000,
-            "aa": 0.997
+            "aa": 0.997,
+            "rounds": 6
           },
           "bytesPerSecond": {
             "value": 6540000,
             "kind": "timed",
             "lo": 6470000,
             "hi": 6590000,
-            "aa": 0.997
+            "aa": 0.997,
+            "rounds": 6
           },
           "allocBytes": {
             "value": 51200000,
@@ -408,14 +412,16 @@
             "kind": "timed",
             "lo": 3680000,
             "hi": 3730000,
-            "aa": 1.001
+            "aa": 1.001,
+            "rounds": 6
           },
           "bytesPerSecond": {
             "value": 70800000,
             "kind": "timed",
             "lo": 70300000,
             "hi": 71200000,
-            "aa": 1.001
+            "aa": 1.001,
+            "rounds": 6
           },
           "allocBytes": {
             "value": 2580000,
@@ -435,14 +441,16 @@
             "kind": "timed",
             "lo": 3490000,
             "hi": 3520000,
-            "aa": 1
+            "aa": 1,
+            "rounds": 6
           },
           "bytesPerSecond": {
             "value": 74900000,
             "kind": "timed",
             "lo": 74500000,
             "hi": 75100000,
-            "aa": 1
+            "aa": 1,
+            "rounds": 6
           },
           "allocBytes": {
             "value": 2190000,
@@ -461,7 +469,8 @@
             "kind": "timed",
             "lo": 8200000,
             "hi": 10400000,
-            "aa": 1.031
+            "aa": 1.031,
+            "rounds": 6
           },
           "bytesPerSecond": {
             "value": 28800000,
@@ -469,6 +478,7 @@
             "lo": 25200000,
             "hi": 32000000,
             "aa": 1.031,
+            "rounds": 20,
             "noisy": true
           },
           "allocBytes": {
@@ -494,14 +504,16 @@
             "kind": "timed",
             "lo": 313000,
             "hi": 316000,
-            "aa": 1
+            "aa": 1,
+            "rounds": 6
           },
           "bytesPerSecond": {
             "value": 835000000,
             "kind": "timed",
             "lo": 830000000,
             "hi": 838000000,
-            "aa": 1
+            "aa": 1,
+            "rounds": 6
           },
           "allocBytes": {
             "value": 0,
@@ -521,14 +533,16 @@
             "kind": "timed",
             "lo": 2510000,
             "hi": 2550000,
-            "aa": 1.002
+            "aa": 1.002,
+            "rounds": 6
           },
           "bytesPerSecond": {
             "value": 104000000,
             "kind": "timed",
             "lo": 103000000,
             "hi": 105000000,
-            "aa": 1.002
+            "aa": 1.002,
+            "rounds": 6
           },
           "allocBytes": {
             "value": 4096,
@@ -601,7 +615,8 @@
                     "kind": "timed",
                     "lo": 59000000,
                     "hi": 61000000,
-                    "aa": 1
+                    "aa": 1,
+                    "rounds": 6
                   }
                 },
                 {
@@ -611,7 +626,8 @@
                     "kind": "timed",
                     "lo": 62000000,
                     "hi": 64000000,
-                    "aa": 1
+                    "aa": 1,
+                    "rounds": 6
                   }
                 },
                 {
@@ -621,7 +637,8 @@
                     "kind": "timed",
                     "lo": 64000000,
                     "hi": 66000000,
-                    "aa": 1
+                    "aa": 1,
+                    "rounds": 6
                   }
                 },
                 {
@@ -631,7 +648,8 @@
                     "kind": "timed",
                     "lo": 65000000,
                     "hi": 67000000,
-                    "aa": 1
+                    "aa": 1,
+                    "rounds": 6
                   }
                 },
                 {
@@ -641,7 +659,8 @@
                     "kind": "timed",
                     "lo": 65000000,
                     "hi": 67000000,
-                    "aa": 1
+                    "aa": 1,
+                    "rounds": 6
                   }
                 },
                 {
@@ -651,7 +670,8 @@
                     "kind": "timed",
                     "lo": 66000000,
                     "hi": 68000000,
-                    "aa": 1
+                    "aa": 1,
+                    "rounds": 6
                   }
                 }
               ],
@@ -672,7 +692,8 @@
                     "kind": "timed",
                     "lo": 8000000,
                     "hi": 10000000,
-                    "aa": 1
+                    "aa": 1,
+                    "rounds": 6
                   }
                 },
                 {
@@ -682,7 +703,8 @@
                     "kind": "timed",
                     "lo": 10000000,
                     "hi": 12000000,
-                    "aa": 1
+                    "aa": 1,
+                    "rounds": 6
                   }
                 }
               ],
@@ -729,7 +751,8 @@
                     "kind": "timed",
                     "lo": 12900,
                     "hi": 13100,
-                    "aa": 1
+                    "aa": 1,
+                    "rounds": 6
                   }
                 },
                 {
@@ -826,14 +849,16 @@
               "kind": "timed",
               "lo": 19600,
               "hi": 20400,
-              "aa": 1
+              "aa": 1,
+              "rounds": 6
             },
             "peakBytes": {
               "value": 8000000,
               "kind": "timed",
               "lo": 7920000,
               "hi": 8080000,
-              "aa": 1
+              "aa": 1,
+              "rounds": 6
             },
             "units": 4100
           },
@@ -904,14 +929,16 @@
               "kind": "timed",
               "lo": 8820,
               "hi": 9180,
-              "aa": 1
+              "aa": 1,
+              "rounds": 6
             },
             "peakBytes": {
               "value": 6000000,
               "kind": "timed",
               "lo": 5940000,
               "hi": 6060000,
-              "aa": 1
+              "aa": 1,
+              "rounds": 6
             },
             "message": "invalid character"
           },
@@ -923,14 +950,16 @@
               "kind": "timed",
               "lo": 17640,
               "hi": 18360,
-              "aa": 1
+              "aa": 1,
+              "rounds": 6
             },
             "peakBytes": {
               "value": 6000000,
               "kind": "timed",
               "lo": 5940000,
               "hi": 6060000,
-              "aa": 1
+              "aa": 1,
+              "rounds": 6
             }
           },
           {
@@ -941,14 +970,16 @@
               "kind": "timed",
               "lo": 35280,
               "hi": 36720,
-              "aa": 1
+              "aa": 1,
+              "rounds": 6
             },
             "peakBytes": {
               "value": 6000000,
               "kind": "timed",
               "lo": 5940000,
               "hi": 6060000,
-              "aa": 1
+              "aa": 1,
+              "rounds": 6
             }
           }
         ],
@@ -974,14 +1005,16 @@
               "kind": "timed",
               "lo": 980000,
               "hi": 1020000,
-              "aa": 1
+              "aa": 1,
+              "rounds": 6
             },
             "peakBytes": {
               "value": 8000000,
               "kind": "timed",
               "lo": 7920000,
               "hi": 8080000,
-              "aa": 1
+              "aa": 1,
+              "rounds": 6
             },
             "units": 270000
           },
@@ -993,14 +1026,16 @@
               "kind": "timed",
               "lo": 3920000,
               "hi": 4080000,
-              "aa": 1
+              "aa": 1,
+              "rounds": 6
             },
             "peakBytes": {
               "value": 8000000,
               "kind": "timed",
               "lo": 7920000,
               "hi": 8080000,
-              "aa": 1
+              "aa": 1,
+              "rounds": 6
             },
             "units": 1080000
           },
@@ -1012,14 +1047,16 @@
               "kind": "timed",
               "lo": 15680000,
               "hi": 16320000,
-              "aa": 1
+              "aa": 1,
+              "rounds": 6
             },
             "peakBytes": {
               "value": 8000000,
               "kind": "timed",
               "lo": 7920000,
               "hi": 8080000,
-              "aa": 1
+              "aa": 1,
+              "rounds": 6
             },
             "units": 4320000
           }
@@ -1364,7 +1401,8 @@
           "kind": "timed",
           "lo": 11000,
           "hi": 14000,
-          "aa": 1.01
+          "aa": 1.01,
+          "rounds": 6
         }
       },
       {
@@ -1499,14 +1537,16 @@
         "kind": "timed",
         "lo": 1790,
         "hi": 1810,
-        "aa": 1
+        "aa": 1,
+        "rounds": 6
       },
       "p99Ns": {
         "value": 2600,
         "kind": "timed",
         "lo": 2500,
         "hi": 2800,
-        "aa": 1
+        "aa": 1,
+        "rounds": 6
       }
     },
     {
@@ -1519,7 +1559,8 @@
         "kind": "timed",
         "lo": 93000,
         "hi": 97000,
-        "aa": 1
+        "aa": 1,
+        "rounds": 6
       },
       "p99Ns": {
         "marker": "not-measured"
@@ -1537,14 +1578,16 @@
         "kind": "timed",
         "lo": 41000,
         "hi": 43000,
-        "aa": 1
+        "aa": 1,
+        "rounds": 6
       },
       "p99Ns": {
         "value": 90000,
         "kind": "timed",
         "lo": 85000,
         "hi": 96000,
-        "aa": 1
+        "aa": 1,
+        "rounds": 6
       }
     },
     {
@@ -1559,14 +1602,16 @@
         "kind": "timed",
         "lo": 305000000,
         "hi": 315000000,
-        "aa": 1
+        "aa": 1,
+        "rounds": 6
       },
       "p99Ns": {
         "value": 330000000,
         "kind": "timed",
         "lo": 320000000,
         "hi": 340000000,
-        "aa": 1
+        "aa": 1,
+        "rounds": 6
       },
       "fullReparse": true
     }
@@ -1617,7 +1662,9 @@
     }
   ],
   "method": {
-    "rounds": 20,
+    "minRounds": 6,
+    "maxRounds": 20,
+    "maxWidth": 0.01,
     "confidence": 0.95,
     "aaLimit": 0.015,
     "bounds": {

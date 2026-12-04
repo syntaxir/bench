@@ -21,7 +21,7 @@ func i64(x int64) *int64   { return &x }
 func rank(n int) *int      { return &n }
 
 func timed(med, lo, hi, aa float64) Value {
-	return Value{Value: f(med), Kind: KindTimed, Lo: f(lo), Hi: f(hi), AA: f(aa)}
+	return Value{Value: f(med), Kind: KindTimed, Lo: f(lo), Hi: f(hi), AA: f(aa), Rounds: 6}
 }
 func exact(x float64) Value  { return Value{Value: f(x), Kind: KindExact} }
 func single(x float64) Value { return Value{Value: f(x), Kind: KindSingle} }
@@ -118,7 +118,7 @@ func fixture() *Board {
 				{Entrant: "pigeon/go", TimeNs: timed(40.1e6, 39.8e6, 40.5e6, 0.997), BytesPerSecond: timed(6.54e6, 6.47e6, 6.59e6, 0.997), AllocBytes: exact(51.2e6), Allocs: exact(812000), Unranked: UnrankedUnchecked},
 				{Entrant: gen + "/limits-off", TimeNs: timed(3.70e6, 3.68e6, 3.73e6, 1.001), BytesPerSecond: timed(70.8e6, 70.3e6, 71.2e6, 1.001), AllocBytes: exact(2.58e6), Allocs: exact(258), Unranked: UnrankedVariant, VersusFastest: "0.95× the fastest's time"},
 				{Entrant: "go-stdlib/encoding-json", TimeNs: timed(3.50e6, 3.49e6, 3.52e6, 1.000), BytesPerSecond: timed(74.9e6, 74.5e6, 75.1e6, 1.000), AllocBytes: exact(2.19e6), Allocs: exact(53340), Unranked: UnrankedReference},
-				{Entrant: "syntaxir/ts/generated", TimeNs: timed(9.1e6, 8.2e6, 10.4e6, 1.031), BytesPerSecond: Value{Value: f(28.8e6), Kind: KindTimed, Lo: f(25.2e6), Hi: f(32.0e6), AA: f(1.031), Noisy: true}, AllocBytes: marked(MarkerNotMeasured), Allocs: marked(MarkerNotMeasured), Unranked: UnrankedNoisy},
+				{Entrant: "syntaxir/ts/generated", TimeNs: timed(9.1e6, 8.2e6, 10.4e6, 1.031), BytesPerSecond: Value{Value: f(28.8e6), Kind: KindTimed, Lo: f(25.2e6), Hi: f(32.0e6), AA: f(1.031), Noisy: true, Rounds: 20}, AllocBytes: marked(MarkerNotMeasured), Allocs: marked(MarkerNotMeasured), Unranked: UnrankedNoisy},
 			}},
 			{Grammar: "json", InputBytes: 262144, InputName: "256 KB", OutputClass: ClassMatching, Rows: []Row{
 				{Entrant: "go-stdlib/json-valid", TimeNs: timed(0.314e6, 0.313e6, 0.316e6, 1.0), BytesPerSecond: timed(835e6, 830e6, 838e6, 1.0), AllocBytes: exact(0), Allocs: exact(0), Rank: rank(1), VersusFastest: "fastest"},
@@ -232,7 +232,7 @@ func fixture() *Board {
 			{Grammar: "json", Entrant: "syntaxir/ts/generated", GeneratedSourceBytes: exact(150000), ProgramBytes: marked(MarkerNotMeasured), GzipBytes: exact(21000)},
 			{Grammar: "calc", Entrant: "pigeon/go", GeneratedSourceBytes: marked(MarkerGeneratesNothing), ProgramBytes: marked(MarkerNotYetMeasured), GzipBytes: marked(MarkerNotMeasured)},
 		},
-		Method: Method{Rounds: 20, Confidence: 0.95, AALimit: 0.015, EditBound: 0.10, ComplexityBand: 2.2191,
+		Method: Method{MinRounds: 6, MaxRounds: 20, MaxWidth: 0.01, Confidence: 0.95, AALimit: 0.015, EditBound: 0.10, ComplexityBand: 2.2191,
 			Bounds: map[Measure]float64{MeasureTime: 1.10, MeasureThroughput: 1.10, MeasurePeakMemory: 1.10, MeasureAllocBytes: 1.05, MeasureUnits: 1.05}},
 	}
 }

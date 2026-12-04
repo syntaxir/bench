@@ -80,9 +80,11 @@ type Toolchain struct {
 
 // Part is one harness part of the capture.
 type Part struct {
-	Name   string `json:"name"`   // go, gen, ts, matrix, wedge, size, ladder, hostile, latency, exact
-	Timed  bool   `json:"timed"`  // timed parts have rounds and an A/A judgment
-	Rounds int    `json:"rounds"` // 0 for an untimed part
+	Name  string `json:"name"`  // go, gen, ts, matrix, wedge, size, ladder, hostile, latency, exact
+	Timed bool   `json:"timed"` // timed parts have rounds and an A/A judgment
+	// Rounds is the most rounds that a value of the part took under the continuation rule; 0 for an
+	// untimed part.
+	Rounds int `json:"rounds"`
 	// AAGeomean is the geomean of the part's control/head medians; 0 for an untimed part.
 	AAGeomean float64 `json:"aaGeomean"`
 }
@@ -234,6 +236,9 @@ type Value struct {
 	Hi *float64 `json:"hi,omitempty"`
 	// AA is the row's A/A ratio, median(control)/median(head), of a timed measure.
 	AA *float64 `json:"aa,omitempty"`
+	// Rounds is the number of rounds of a timed measure: the continuation rule ends each value's
+	// rounds on its own.
+	Rounds int `json:"rounds,omitempty"`
 	// Noisy is true when the row's A/A ratio exceeds the limit: shown, never ranked or cited.
 	Noisy  bool   `json:"noisy,omitempty"`
 	Marker Marker `json:"marker,omitempty"`
@@ -553,7 +558,11 @@ type Size struct {
 
 // Method is the numbers that the method section states.
 type Method struct {
-	Rounds     int     `json:"rounds"`
+	// MinRounds and MaxRounds bound the rounds of a timed value, and MaxWidth is the widest interval
+	// of a median, as a fraction of it, that ends them (the continuation rule: 6, 20, 0.01).
+	MinRounds  int     `json:"minRounds"`
+	MaxRounds  int     `json:"maxRounds"`
+	MaxWidth   float64 `json:"maxWidth"`
 	Confidence float64 `json:"confidence"` // 0.95
 	AALimit    float64 `json:"aaLimit"`    // 0.015
 	// Bounds are the slope bounds of the verdicts by measure, and of an edit.

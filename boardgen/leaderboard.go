@@ -26,7 +26,7 @@ func Timed(head, control []float64) board.Value {
 	if len(head) == 0 || !ok {
 		return board.Value{Marker: board.MarkerNotMeasured}
 	}
-	v := board.Value{Value: &m, Kind: board.KindTimed, Lo: &lo, Hi: &hi}
+	v := board.Value{Value: &m, Kind: board.KindTimed, Lo: &lo, Hi: &hi, Rounds: len(head)}
 	if len(control) > 0 {
 		aa := stats.Median(control) / m
 		v.AA = &aa
@@ -48,7 +48,7 @@ func throughput(t board.Value, inputBytes int64) board.Value {
 		x := float64(inputBytes) / *ns * 1e9
 		return &x
 	}
-	return board.Value{Value: per(t.Value), Kind: t.Kind, Lo: per(t.Hi), Hi: per(t.Lo), AA: t.AA, Noisy: t.Noisy}
+	return board.Value{Value: per(t.Value), Kind: t.Kind, Lo: per(t.Hi), Hi: per(t.Lo), AA: t.AA, Noisy: t.Noisy, Rounds: t.Rounds}
 }
 
 // unmeasured is the value of a measure that the leaderboard's rows do not carry yet.
