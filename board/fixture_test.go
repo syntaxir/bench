@@ -21,9 +21,21 @@ func i64(x int64) *int64   { return &x }
 func rank(n int) *int      { return &n }
 
 func timed(med, lo, hi, aa float64) Value {
-	return Value{Value: f(med), Lo: f(lo), Hi: f(hi), AA: f(aa)}
+	return Value{Value: f(med), Kind: KindTimed, Lo: f(lo), Hi: f(hi), AA: f(aa)}
 }
-func exact(x float64) Value { return Value{Value: f(x), Exact: true} }
+func exact(x float64) Value  { return Value{Value: f(x), Kind: KindExact} }
+func single(x float64) Value { return Value{Value: f(x), Kind: KindSingle} }
+
+// rung is a hostile run: timed when it completed within a second, a single run otherwise.
+func rung(bytes int64, o Outcome, ns, peak float64, units *int64, msg string) HostileRun {
+	r := HostileRun{InputBytes: bytes, Outcome: o, Units: units, Message: msg}
+	if o == OutcomeCompletes && ns <= 1e9 {
+		r.TimeNs, r.PeakBytes = timed(ns, ns*0.98, ns*1.02, 1.0), timed(peak, peak*0.99, peak*1.01, 1.0)
+	} else {
+		r.TimeNs, r.PeakBytes = single(ns), single(peak)
+	}
+	return r
+}
 func marked(m Marker) Value { return Value{Marker: m} }
 
 func fixture() *Board {
@@ -106,7 +118,7 @@ func fixture() *Board {
 				{Entrant: "pigeon/go", TimeNs: timed(40.1e6, 39.8e6, 40.5e6, 0.997), BytesPerSecond: timed(6.54e6, 6.47e6, 6.59e6, 0.997), AllocBytes: exact(51.2e6), Allocs: exact(812000), Unranked: UnrankedUnchecked},
 				{Entrant: gen + "/limits-off", TimeNs: timed(3.70e6, 3.68e6, 3.73e6, 1.001), BytesPerSecond: timed(70.8e6, 70.3e6, 71.2e6, 1.001), AllocBytes: exact(2.58e6), Allocs: exact(258), Unranked: UnrankedVariant, VersusFastest: "0.95× the fastest's time"},
 				{Entrant: "go-stdlib/encoding-json", TimeNs: timed(3.50e6, 3.49e6, 3.52e6, 1.000), BytesPerSecond: timed(74.9e6, 74.5e6, 75.1e6, 1.000), AllocBytes: exact(2.19e6), Allocs: exact(53340), Unranked: UnrankedReference},
-				{Entrant: "syntaxir/ts/generated", TimeNs: timed(9.1e6, 8.2e6, 10.4e6, 1.031), BytesPerSecond: Value{Value: f(28.8e6), Lo: f(25.2e6), Hi: f(32.0e6), AA: f(1.031), Noisy: true}, AllocBytes: marked(MarkerNotMeasured), Allocs: marked(MarkerNotMeasured), Unranked: UnrankedNoisy},
+				{Entrant: "syntaxir/ts/generated", TimeNs: timed(9.1e6, 8.2e6, 10.4e6, 1.031), BytesPerSecond: Value{Value: f(28.8e6), Kind: KindTimed, Lo: f(25.2e6), Hi: f(32.0e6), AA: f(1.031), Noisy: true}, AllocBytes: marked(MarkerNotMeasured), Allocs: marked(MarkerNotMeasured), Unranked: UnrankedNoisy},
 			}},
 			{Grammar: "json", InputBytes: 262144, InputName: "256 KB", OutputClass: ClassMatching, Rows: []Row{
 				{Entrant: "go-stdlib/json-valid", TimeNs: timed(0.314e6, 0.313e6, 0.316e6, 1.0), BytesPerSecond: timed(835e6, 830e6, 838e6, 1.0), AllocBytes: exact(0), Allocs: exact(0), Rank: rank(1), VersusFastest: "fastest"},
@@ -130,7 +142,7 @@ func fixture() *Board {
 			}},
 			{Entrant: "go-stdlib/encoding-json", Fits: []Fit{
 				{Measure: MeasureTime, Bound: 1.10, Verdict: "grows-faster", Doubling: "2× input → 2.4× time", Slope: f(1.26), Points: []Point{
-					{InputBytes: 1024, Value: timed(13000, 12900, 13100, 1.0)}, {InputBytes: 2048, Value: timed(31000, 30800, 31200, 1.0), Outcome: OutcomeRunaway}}},
+					{InputBytes: 1024, Value: timed(13000, 12900, 13100, 1.0)}, {InputBytes: 2048, Value: single(10e9), Outcome: OutcomeRunaway}}, FromSingleRuns: true},
 			}},
 			{Entrant: "pigeon/go", Marker: MarkerNotYetMeasured},
 		}}},
@@ -146,15 +158,15 @@ func fixture() *Board {
 			},
 			Cells: []Cell{
 				{Case: "json-deep", Entrant: gen, Outcome: OutcomeControlledStop, TimeGrowth: GrowthClass{Class: "linear", Slope: f(1.0)}, MemoryGrowth: GrowthClass{Class: "linear", Slope: f(1.0)}, UnitsGrowth: &GrowthClass{Class: "linear", Slope: f(1.0)},
-					Runs: []HostileRun{{InputBytes: 1024, Outcome: OutcomeCompletes, WallNs: 20000, PeakBytes: 8e6, Units: i64(4100)}, {InputBytes: 2048, Outcome: OutcomeControlledStop, WallNs: 35000, PeakBytes: 8e6, Units: i64(8200), Message: "1:1025: nesting limit 1000 exceeded"}}},
+					Runs: []HostileRun{rung(1024, OutcomeCompletes, 20000, 8e6, i64(4100), ""), rung(2048, OutcomeControlledStop, 35000, 8e6, i64(8200), "1:1025: nesting limit 1000 exceeded")}},
 				{Case: "json-deep", Entrant: gen + "/limits-off", Outcome: OutcomeCrash, TimeGrowth: GrowthClass{Class: "undetermined"}, MemoryGrowth: GrowthClass{Class: "undetermined"},
-					Runs: []HostileRun{{InputBytes: 1024, Outcome: OutcomeCrash, WallNs: 900000, PeakBytes: 1.1e9, Message: "goroutine stack exceeds 1000000000-byte limit"}}},
+					Runs: []HostileRun{rung(1024, OutcomeCrash, 900000, 1.1e9, nil, "goroutine stack exceeds 1000000000-byte limit")}},
 				{Case: "json-deep", Entrant: "go-stdlib/encoding-json", Outcome: OutcomeCompletes, TimeGrowth: GrowthClass{Class: "linear", Slope: f(1.02)}, MemoryGrowth: GrowthClass{Class: "linear", Slope: f(1.0)},
-					Runs: []HostileRun{{InputBytes: 1024, Outcome: OutcomeCompletes, WallNs: 9000, PeakBytes: 6e6, Message: "invalid character"}, {InputBytes: 2048, Outcome: OutcomeCompletes, WallNs: 18000, PeakBytes: 6e6}, {InputBytes: 4096, Outcome: OutcomeCompletes, WallNs: 36000, PeakBytes: 6e6}}},
+					Runs: []HostileRun{rung(1024, OutcomeCompletes, 9000, 6e6, nil, "invalid character"), rung(2048, OutcomeCompletes, 18000, 6e6, nil, ""), rung(4096, OutcomeCompletes, 36000, 6e6, nil, "")}},
 				{Case: "calc-restart", Entrant: gen, Outcome: OutcomeCompletes, TimeGrowth: GrowthClass{Class: "polynomial", Degree: f(2.0), Slope: f(1.98)}, MemoryGrowth: GrowthClass{Class: "linear", Slope: f(1.0)}, UnitsGrowth: &GrowthClass{Class: "polynomial", Degree: f(2.0), Slope: f(2.0)},
-					Runs: []HostileRun{{InputBytes: 1024, Outcome: OutcomeCompletes, WallNs: 1e6, PeakBytes: 8e6, Units: i64(270000)}, {InputBytes: 2048, Outcome: OutcomeCompletes, WallNs: 4e6, PeakBytes: 8e6, Units: i64(1080000)}, {InputBytes: 4096, Outcome: OutcomeCompletes, WallNs: 16e6, PeakBytes: 8e6, Units: i64(4320000)}}},
-				{Case: "calc-restart", Entrant: gen + "/limits-off", Outcome: OutcomeRunaway, TimeGrowth: GrowthClass{Class: "exponential"}, MemoryGrowth: GrowthClass{Class: "linear", Slope: f(1.0)},
-					Runs: []HostileRun{{InputBytes: 1024, Outcome: OutcomeCompletes, WallNs: 2e9, PeakBytes: 8e6}, {InputBytes: 2048, Outcome: OutcomeRunaway, WallNs: 10e9, PeakBytes: 9e6}}},
+					Runs: []HostileRun{rung(1024, OutcomeCompletes, 1e6, 8e6, i64(270000), ""), rung(2048, OutcomeCompletes, 4e6, 8e6, i64(1080000), ""), rung(4096, OutcomeCompletes, 16e6, 8e6, i64(4320000), "")}},
+				{Case: "calc-restart", Entrant: gen + "/limits-off", Outcome: OutcomeRunaway, TimeGrowth: GrowthClass{Class: "exponential", FromSingleRuns: true}, MemoryGrowth: GrowthClass{Class: "linear", Slope: f(1.0), FromSingleRuns: true},
+					Runs: []HostileRun{rung(1024, OutcomeCompletes, 2e9, 8e6, nil, ""), rung(2048, OutcomeRunaway, 10e9, 9e6, nil, "")}},
 				{Case: "calc-restart", Entrant: "go-stdlib/encoding-json", Marker: MarkerNoEquivalent},
 				{Case: "json-deep", Entrant: gen + "/tree", Marker: MarkerNotYetMeasured},
 				{Case: "calc-restart", Entrant: gen + "/tree", Marker: MarkerNotWritten},
@@ -181,8 +193,8 @@ func fixture() *Board {
 					ByOutcome: []ClassCount{{Class: "completes", Cases: 1}, {Class: "controlled-stop", Cases: 0}, {Class: "runaway", Cases: 0}, {Class: "crash", Cases: 0}}},
 			},
 			Stops: []Stop{
-				{Case: "json-deep", InputBytes: 2048, Entrant: gen, Outcome: OutcomeControlledStop, WallNs: 35000, PeakBytes: 8e6, Message: "1:1025: nesting limit 1000 exceeded"},
-				{Case: "calc-restart", InputBytes: 2048, Entrant: gen + "/limits-off", Outcome: OutcomeRunaway, WallNs: 10e9, PeakBytes: 9e6},
+				{Case: "json-deep", InputBytes: 2048, Entrant: gen, Outcome: OutcomeControlledStop, TimeNs: single(35000), PeakBytes: single(8e6), Message: "1:1025: nesting limit 1000 exceeded"},
+				{Case: "calc-restart", InputBytes: 2048, Entrant: gen + "/limits-off", Outcome: OutcomeRunaway, TimeNs: single(10e9), PeakBytes: single(9e6)},
 			},
 			Cancel: []Cancellation{
 				{Entrant: gen, Case: "calc-restart", LatencyNs: timed(12000, 11000, 14000, 1.01)},
@@ -239,7 +251,7 @@ func encode(b *Board) ([]byte, error) {
 }
 
 // TestFixture checks that the fixture is valid, covers every enumeration value, and that the
-// committed file is its encoding (go test ./internal/board -update rewrites it).
+// committed file is its encoding (go test ./board -update rewrites it).
 func TestFixture(t *testing.T) {
 	b := fixture()
 	if err := b.Validate(); err != nil {
@@ -262,7 +274,7 @@ func TestFixture(t *testing.T) {
 		t.Fatal(err)
 	}
 	if !bytes.Equal(got, data) {
-		t.Fatalf("%s differs from fixture(); run go test ./internal/board -update", fixturePath)
+		t.Fatalf("%s differs from fixture(); run go test ./board -update", fixturePath)
 	}
 	if _, err := Decode(got); err != nil {
 		t.Fatalf("Decode: %v", err)

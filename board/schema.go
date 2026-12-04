@@ -1,7 +1,9 @@
-// Package board defines board.json, the data of SyntaxIR's performance board, and computes it from
-// the raw results of one capture. The site draws the board's pages from this file alone: every
-// statistic, rank, tie, verdict, growth class, outcome count and marker is computed here, and the
-// site computes none of them.
+// Package board defines the files of SyntaxIR's performance board: board.json, the data that the
+// site draws the board's pages from; manifest.json, the digests of every file of a board commit;
+// and the pin, SyntaxIR's site/benchmarks.json, which names the board commit that the site draws.
+// The harness computes every statistic, rank, tie, verdict, growth class, outcome count and marker
+// of board.json; the site computes none of them. Both use this package's Decode and Validate
+// functions, so that one definition of the format holds on both sides.
 //
 // Conventions of the format:
 //
@@ -207,13 +209,26 @@ const (
 	MarkerGeneratesNothing Marker = "generates-nothing" // a size of a tool that generates no code
 )
 
-// Value is one measured quantity. Exactly one of Value and Marker is set.
-type Value struct {
-	// Value is the median of a timed measure or the exact value.
-	Value *float64 `json:"value,omitempty"`
-	// Exact is true for a machine-independent value (compute units, allocated bytes, allocations,
+// ValueKind is how a value was measured.
+type ValueKind string
+
+const (
+	// KindTimed is the median of the rounds of the timed method, with its interval and A/A ratio.
+	KindTimed ValueKind = "timed"
+	// KindExact is a machine-independent value (compute units, allocated bytes, allocations,
 	// sizes), which has no interval.
-	Exact bool `json:"exact,omitempty"`
+	KindExact ValueKind = "exact"
+	// KindSingle is the value of one run, not repeated: a hostile rung that ran longer than the
+	// timed rounds allow, or the run that ended at a stop or a cap. It has no interval and no A/A
+	// ratio and is never cited as a timed median.
+	KindSingle ValueKind = "single"
+)
+
+// Value is one measured quantity. Exactly one of Value and Marker is set, and Kind is set exactly
+// with Value.
+type Value struct {
+	Value *float64  `json:"value,omitempty"`
+	Kind  ValueKind `json:"kind,omitempty"`
 	// Lo and Hi are the 95% interval of the median of a timed measure.
 	Lo *float64 `json:"lo,omitempty"`
 	Hi *float64 `json:"hi,omitempty"`
@@ -308,6 +323,8 @@ type Fit struct {
 	Slope *float64 `json:"slope,omitempty"`
 	// SlopeNoisy is true when an increment lies within the noise of its two points.
 	SlopeNoisy bool `json:"slopeNoisy,omitempty"`
+	// FromSingleRuns is true when the slope uses a point of kind single.
+	FromSingleRuns bool `json:"fromSingleRuns,omitempty"`
 	// Bound is the slope bound of the verdict: 1.10 for time and peak memory, 1.05 for units and
 	// allocated bytes, 0.10 for an edit against the document's size.
 	Bound float64 `json:"bound"`
@@ -338,6 +355,8 @@ type GrowthClass struct {
 	// Degree is the polynomial degree, rounded to one decimal; absent otherwise.
 	Degree *float64 `json:"degree,omitempty"`
 	Slope  *float64 `json:"slope,omitempty"`
+	// FromSingleRuns is true when the class rests on a value of kind single.
+	FromSingleRuns bool `json:"fromSingleRuns,omitempty"`
 }
 
 // Hostile is the hostile-inputs page.
@@ -403,9 +422,11 @@ type Cell struct {
 type HostileRun struct {
 	InputBytes int64   `json:"inputBytes"`
 	Outcome    Outcome `json:"outcome"`
-	WallNs     int64   `json:"wallNs"`    // at the end, the stop or the cap
-	PeakBytes  int64   `json:"peakBytes"` // peak RSS at the end
-	Units      *int64  `json:"units,omitempty"`
+	// TimeNs and PeakBytes are the wall time and the peak RSS of the run, at its end, its stop or
+	// the cap: timed for a rung that completed within the timed rounds' limit, single otherwise.
+	TimeNs    Value  `json:"timeNs"`
+	PeakBytes Value  `json:"peakBytes"`
+	Units     *int64 `json:"units,omitempty"`
 	// Message is the error of a controlled stop or the crash's first line.
 	Message string `json:"message,omitempty"`
 }
@@ -430,9 +451,10 @@ type Stop struct {
 	InputBytes int64   `json:"inputBytes"`
 	Entrant    string  `json:"entrant"`
 	Outcome    Outcome `json:"outcome"`
-	WallNs     int64   `json:"wallNs"`
-	PeakBytes  int64   `json:"peakBytes"`
-	Message    string  `json:"message,omitempty"`
+	// TimeNs and PeakBytes are the wall time and the peak RSS at the stop or the cap.
+	TimeNs    Value  `json:"timeNs"`
+	PeakBytes Value  `json:"peakBytes"`
+	Message   string `json:"message,omitempty"`
 }
 
 // Cancellation is an entrant's cancellation latency: from the cancel of the parse's context to its

@@ -352,23 +352,25 @@
           "entrant": "syntaxir/go/generated",
           "timeNs": {
             "value": 3890000,
+            "kind": "timed",
             "lo": 3870000,
             "hi": 3910000,
             "aa": 1.003
           },
           "bytesPerSecond": {
             "value": 67400000,
+            "kind": "timed",
             "lo": 67000000,
             "hi": 67700000,
             "aa": 1.003
           },
           "allocBytes": {
             "value": 2580000,
-            "exact": true
+            "kind": "exact"
           },
           "allocs": {
             "value": 260,
-            "exact": true
+            "kind": "exact"
           },
           "rank": 1,
           "versusFastest": "fastest"
@@ -377,23 +379,25 @@
           "entrant": "pigeon/go",
           "timeNs": {
             "value": 40100000,
+            "kind": "timed",
             "lo": 39800000,
             "hi": 40500000,
             "aa": 0.997
           },
           "bytesPerSecond": {
             "value": 6540000,
+            "kind": "timed",
             "lo": 6470000,
             "hi": 6590000,
             "aa": 0.997
           },
           "allocBytes": {
             "value": 51200000,
-            "exact": true
+            "kind": "exact"
           },
           "allocs": {
             "value": 812000,
-            "exact": true
+            "kind": "exact"
           },
           "unranked": "equivalence-not-checked"
         },
@@ -401,23 +405,25 @@
           "entrant": "syntaxir/go/generated/limits-off",
           "timeNs": {
             "value": 3700000,
+            "kind": "timed",
             "lo": 3680000,
             "hi": 3730000,
             "aa": 1.001
           },
           "bytesPerSecond": {
             "value": 70800000,
+            "kind": "timed",
             "lo": 70300000,
             "hi": 71200000,
             "aa": 1.001
           },
           "allocBytes": {
             "value": 2580000,
-            "exact": true
+            "kind": "exact"
           },
           "allocs": {
             "value": 258,
-            "exact": true
+            "kind": "exact"
           },
           "unranked": "variant",
           "versusFastest": "0.95× the fastest's time"
@@ -426,23 +432,25 @@
           "entrant": "go-stdlib/encoding-json",
           "timeNs": {
             "value": 3500000,
+            "kind": "timed",
             "lo": 3490000,
             "hi": 3520000,
             "aa": 1
           },
           "bytesPerSecond": {
             "value": 74900000,
+            "kind": "timed",
             "lo": 74500000,
             "hi": 75100000,
             "aa": 1
           },
           "allocBytes": {
             "value": 2190000,
-            "exact": true
+            "kind": "exact"
           },
           "allocs": {
             "value": 53340,
-            "exact": true
+            "kind": "exact"
           },
           "unranked": "reference"
         },
@@ -450,12 +458,14 @@
           "entrant": "syntaxir/ts/generated",
           "timeNs": {
             "value": 9100000,
+            "kind": "timed",
             "lo": 8200000,
             "hi": 10400000,
             "aa": 1.031
           },
           "bytesPerSecond": {
             "value": 28800000,
+            "kind": "timed",
             "lo": 25200000,
             "hi": 32000000,
             "aa": 1.031,
@@ -481,23 +491,25 @@
           "entrant": "go-stdlib/json-valid",
           "timeNs": {
             "value": 314000,
+            "kind": "timed",
             "lo": 313000,
             "hi": 316000,
             "aa": 1
           },
           "bytesPerSecond": {
             "value": 835000000,
+            "kind": "timed",
             "lo": 830000000,
             "hi": 838000000,
             "aa": 1
           },
           "allocBytes": {
             "value": 0,
-            "exact": true
+            "kind": "exact"
           },
           "allocs": {
             "value": 0,
-            "exact": true
+            "kind": "exact"
           },
           "rank": 1,
           "versusFastest": "fastest"
@@ -506,23 +518,25 @@
           "entrant": "syntaxir/go/vm-recursive/recognize",
           "timeNs": {
             "value": 2530000,
+            "kind": "timed",
             "lo": 2510000,
             "hi": 2550000,
             "aa": 1.002
           },
           "bytesPerSecond": {
             "value": 104000000,
+            "kind": "timed",
             "lo": 103000000,
             "hi": 105000000,
             "aa": 1.002
           },
           "allocBytes": {
             "value": 4096,
-            "exact": true
+            "kind": "exact"
           },
           "allocs": {
             "value": 3,
-            "exact": true
+            "kind": "exact"
           },
           "rank": 2,
           "versusFastest": "8.06× the fastest's time"
@@ -584,6 +598,7 @@
                   "inputBytes": 1024,
                   "value": {
                     "value": 60000000,
+                    "kind": "timed",
                     "lo": 59000000,
                     "hi": 61000000,
                     "aa": 1
@@ -593,6 +608,7 @@
                   "inputBytes": 2048,
                   "value": {
                     "value": 63000000,
+                    "kind": "timed",
                     "lo": 62000000,
                     "hi": 64000000,
                     "aa": 1
@@ -602,6 +618,7 @@
                   "inputBytes": 4096,
                   "value": {
                     "value": 65000000,
+                    "kind": "timed",
                     "lo": 64000000,
                     "hi": 66000000,
                     "aa": 1
@@ -611,6 +628,7 @@
                   "inputBytes": 8192,
                   "value": {
                     "value": 66000000,
+                    "kind": "timed",
                     "lo": 65000000,
                     "hi": 67000000,
                     "aa": 1
@@ -620,6 +638,7 @@
                   "inputBytes": 16384,
                   "value": {
                     "value": 66000000,
+                    "kind": "timed",
                     "lo": 65000000,
                     "hi": 67000000,
                     "aa": 1
@@ -629,6 +648,7 @@
                   "inputBytes": 32768,
                   "value": {
                     "value": 67000000,
+                    "kind": "timed",
                     "lo": 66000000,
                     "hi": 68000000,
                     "aa": 1
@@ -649,6 +669,7 @@
                   "inputBytes": 1024,
                   "value": {
                     "value": 9000000,
+                    "kind": "timed",
                     "lo": 8000000,
                     "hi": 10000000,
                     "aa": 1
@@ -658,6 +679,7 @@
                   "inputBytes": 32768,
                   "value": {
                     "value": 11000000,
+                    "kind": "timed",
                     "lo": 10000000,
                     "hi": 12000000,
                     "aa": 1
@@ -676,14 +698,14 @@
                   "inputBytes": 1024,
                   "value": {
                     "value": 10240,
-                    "exact": true
+                    "kind": "exact"
                   }
                 },
                 {
                   "inputBytes": 2048,
                   "value": {
                     "value": 20480,
-                    "exact": true
+                    "kind": "exact"
                   }
                 }
               ],
@@ -704,6 +726,7 @@
                   "inputBytes": 1024,
                   "value": {
                     "value": 13000,
+                    "kind": "timed",
                     "lo": 12900,
                     "hi": 13100,
                     "aa": 1
@@ -712,15 +735,14 @@
                 {
                   "inputBytes": 2048,
                   "value": {
-                    "value": 31000,
-                    "lo": 30800,
-                    "hi": 31200,
-                    "aa": 1
+                    "value": 10000000000,
+                    "kind": "single"
                   },
                   "outcome": "runaway"
                 }
               ],
               "slope": 1.26,
+              "fromSingleRuns": true,
               "bound": 1.1,
               "verdict": "grows-faster",
               "doubling": "2× input → 2.4× time"
@@ -798,15 +820,33 @@
           {
             "inputBytes": 1024,
             "outcome": "completes",
-            "wallNs": 20000,
-            "peakBytes": 8000000,
+            "timeNs": {
+              "value": 20000,
+              "kind": "timed",
+              "lo": 19600,
+              "hi": 20400,
+              "aa": 1
+            },
+            "peakBytes": {
+              "value": 8000000,
+              "kind": "timed",
+              "lo": 7920000,
+              "hi": 8080000,
+              "aa": 1
+            },
             "units": 4100
           },
           {
             "inputBytes": 2048,
             "outcome": "controlled-stop",
-            "wallNs": 35000,
-            "peakBytes": 8000000,
+            "timeNs": {
+              "value": 35000,
+              "kind": "single"
+            },
+            "peakBytes": {
+              "value": 8000000,
+              "kind": "single"
+            },
             "units": 8200,
             "message": "1:1025: nesting limit 1000 exceeded"
           }
@@ -832,8 +872,14 @@
           {
             "inputBytes": 1024,
             "outcome": "crash",
-            "wallNs": 900000,
-            "peakBytes": 1100000000,
+            "timeNs": {
+              "value": 900000,
+              "kind": "single"
+            },
+            "peakBytes": {
+              "value": 1100000000,
+              "kind": "single"
+            },
             "message": "goroutine stack exceeds 1000000000-byte limit"
           }
         ],
@@ -852,21 +898,57 @@
           {
             "inputBytes": 1024,
             "outcome": "completes",
-            "wallNs": 9000,
-            "peakBytes": 6000000,
+            "timeNs": {
+              "value": 9000,
+              "kind": "timed",
+              "lo": 8820,
+              "hi": 9180,
+              "aa": 1
+            },
+            "peakBytes": {
+              "value": 6000000,
+              "kind": "timed",
+              "lo": 5940000,
+              "hi": 6060000,
+              "aa": 1
+            },
             "message": "invalid character"
           },
           {
             "inputBytes": 2048,
             "outcome": "completes",
-            "wallNs": 18000,
-            "peakBytes": 6000000
+            "timeNs": {
+              "value": 18000,
+              "kind": "timed",
+              "lo": 17640,
+              "hi": 18360,
+              "aa": 1
+            },
+            "peakBytes": {
+              "value": 6000000,
+              "kind": "timed",
+              "lo": 5940000,
+              "hi": 6060000,
+              "aa": 1
+            }
           },
           {
             "inputBytes": 4096,
             "outcome": "completes",
-            "wallNs": 36000,
-            "peakBytes": 6000000
+            "timeNs": {
+              "value": 36000,
+              "kind": "timed",
+              "lo": 35280,
+              "hi": 36720,
+              "aa": 1
+            },
+            "peakBytes": {
+              "value": 6000000,
+              "kind": "timed",
+              "lo": 5940000,
+              "hi": 6060000,
+              "aa": 1
+            }
           }
         ],
         "outcome": "completes",
@@ -886,22 +968,58 @@
           {
             "inputBytes": 1024,
             "outcome": "completes",
-            "wallNs": 1000000,
-            "peakBytes": 8000000,
+            "timeNs": {
+              "value": 1000000,
+              "kind": "timed",
+              "lo": 980000,
+              "hi": 1020000,
+              "aa": 1
+            },
+            "peakBytes": {
+              "value": 8000000,
+              "kind": "timed",
+              "lo": 7920000,
+              "hi": 8080000,
+              "aa": 1
+            },
             "units": 270000
           },
           {
             "inputBytes": 2048,
             "outcome": "completes",
-            "wallNs": 4000000,
-            "peakBytes": 8000000,
+            "timeNs": {
+              "value": 4000000,
+              "kind": "timed",
+              "lo": 3920000,
+              "hi": 4080000,
+              "aa": 1
+            },
+            "peakBytes": {
+              "value": 8000000,
+              "kind": "timed",
+              "lo": 7920000,
+              "hi": 8080000,
+              "aa": 1
+            },
             "units": 1080000
           },
           {
             "inputBytes": 4096,
             "outcome": "completes",
-            "wallNs": 16000000,
-            "peakBytes": 8000000,
+            "timeNs": {
+              "value": 16000000,
+              "kind": "timed",
+              "lo": 15680000,
+              "hi": 16320000,
+              "aa": 1
+            },
+            "peakBytes": {
+              "value": 8000000,
+              "kind": "timed",
+              "lo": 7920000,
+              "hi": 8080000,
+              "aa": 1
+            },
             "units": 4320000
           }
         ],
@@ -928,23 +1046,37 @@
           {
             "inputBytes": 1024,
             "outcome": "completes",
-            "wallNs": 2000000000,
-            "peakBytes": 8000000
+            "timeNs": {
+              "value": 2000000000,
+              "kind": "single"
+            },
+            "peakBytes": {
+              "value": 8000000,
+              "kind": "single"
+            }
           },
           {
             "inputBytes": 2048,
             "outcome": "runaway",
-            "wallNs": 10000000000,
-            "peakBytes": 9000000
+            "timeNs": {
+              "value": 10000000000,
+              "kind": "single"
+            },
+            "peakBytes": {
+              "value": 9000000,
+              "kind": "single"
+            }
           }
         ],
         "outcome": "runaway",
         "timeGrowth": {
-          "class": "exponential"
+          "class": "exponential",
+          "fromSingleRuns": true
         },
         "memoryGrowth": {
           "class": "linear",
-          "slope": 1
+          "slope": 1,
+          "fromSingleRuns": true
         }
       },
       {
@@ -1197,8 +1329,14 @@
         "inputBytes": 2048,
         "entrant": "syntaxir/go/generated",
         "outcome": "controlled-stop",
-        "wallNs": 35000,
-        "peakBytes": 8000000,
+        "timeNs": {
+          "value": 35000,
+          "kind": "single"
+        },
+        "peakBytes": {
+          "value": 8000000,
+          "kind": "single"
+        },
         "message": "1:1025: nesting limit 1000 exceeded"
       },
       {
@@ -1206,8 +1344,14 @@
         "inputBytes": 2048,
         "entrant": "syntaxir/go/generated/limits-off",
         "outcome": "runaway",
-        "wallNs": 10000000000,
-        "peakBytes": 9000000
+        "timeNs": {
+          "value": 10000000000,
+          "kind": "single"
+        },
+        "peakBytes": {
+          "value": 9000000,
+          "kind": "single"
+        }
       }
     ],
     "cancellation": [
@@ -1216,6 +1360,7 @@
         "case": "calc-restart",
         "latencyNs": {
           "value": 12000,
+          "kind": "timed",
           "lo": 11000,
           "hi": 14000,
           "aa": 1.01
@@ -1266,21 +1411,21 @@
             "inputBytes": 1000,
             "value": {
               "value": 4000,
-              "exact": true
+              "kind": "exact"
             }
           },
           {
             "inputBytes": 2000,
             "value": {
               "value": 8000,
-              "exact": true
+              "kind": "exact"
             }
           },
           {
             "inputBytes": 4000,
             "value": {
               "value": 16000,
-              "exact": true
+              "kind": "exact"
             }
           }
         ],
@@ -1299,21 +1444,21 @@
             "inputBytes": 1000,
             "value": {
               "value": 1000000,
-              "exact": true
+              "kind": "exact"
             }
           },
           {
             "inputBytes": 2000,
             "value": {
               "value": 4000000,
-              "exact": true
+              "kind": "exact"
             }
           },
           {
             "inputBytes": 4000,
             "value": {
               "value": 16000000,
-              "exact": true
+              "kind": "exact"
             }
           }
         ],
@@ -1350,12 +1495,14 @@
       "entrant": "syntaxir/go/generated",
       "medianNs": {
         "value": 1800,
+        "kind": "timed",
         "lo": 1790,
         "hi": 1810,
         "aa": 1
       },
       "p99Ns": {
         "value": 2600,
+        "kind": "timed",
         "lo": 2500,
         "hi": 2800,
         "aa": 1
@@ -1368,6 +1515,7 @@
       "entrant": "syntaxir/go/generated",
       "medianNs": {
         "value": 95000,
+        "kind": "timed",
         "lo": 93000,
         "hi": 97000,
         "aa": 1
@@ -1385,12 +1533,14 @@
       "entrant": "syntaxir/go/generated",
       "medianNs": {
         "value": 42000,
+        "kind": "timed",
         "lo": 41000,
         "hi": 43000,
         "aa": 1
       },
       "p99Ns": {
         "value": 90000,
+        "kind": "timed",
         "lo": 85000,
         "hi": 96000,
         "aa": 1
@@ -1405,12 +1555,14 @@
       "entrant": "go-stdlib/encoding-json",
       "medianNs": {
         "value": 310000000,
+        "kind": "timed",
         "lo": 305000000,
         "hi": 315000000,
         "aa": 1
       },
       "p99Ns": {
         "value": 330000000,
+        "kind": "timed",
         "lo": 320000000,
         "hi": 340000000,
         "aa": 1
@@ -1424,11 +1576,11 @@
       "entrant": "syntaxir/go/generated",
       "generatedSourceBytes": {
         "value": 180000,
-        "exact": true
+        "kind": "exact"
       },
       "programBytes": {
         "value": 3100000,
-        "exact": true
+        "kind": "exact"
       },
       "gzipBytes": {
         "marker": "not-measured"
@@ -1439,14 +1591,14 @@
       "entrant": "syntaxir/ts/generated",
       "generatedSourceBytes": {
         "value": 150000,
-        "exact": true
+        "kind": "exact"
       },
       "programBytes": {
         "marker": "not-measured"
       },
       "gzipBytes": {
         "value": 21000,
-        "exact": true
+        "kind": "exact"
       }
     },
     {

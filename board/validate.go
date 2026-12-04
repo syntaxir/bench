@@ -100,23 +100,23 @@ func (v *validator) value(where string, x Value) {
 		if !oneOf(x.Marker, markers) {
 			v.fail("%s: unknown marker %q", where, x.Marker)
 		}
-		if x.Exact || x.Lo != nil || x.Hi != nil || x.AA != nil || x.Noisy {
+		if x.Kind != "" || x.Lo != nil || x.Hi != nil || x.AA != nil || x.Noisy {
 			v.fail("%s: a marker with measurement fields", where)
 		}
-	case x.Exact:
-		if x.Lo != nil || x.Hi != nil || x.AA != nil || x.Noisy {
-			v.fail("%s: an exact value with an interval or A/A ratio", where)
+	case x.Kind == KindTimed:
+		if x.Lo == nil || x.Hi == nil || x.AA == nil {
+			v.fail("%s: a timed value without its interval and A/A ratio", where)
+			return
 		}
-	default:
-		if (x.Lo == nil) != (x.Hi == nil) {
-			v.fail("%s: half an interval", where)
-		}
-		if x.Lo != nil && !(*x.Lo <= *x.Value && *x.Value <= *x.Hi) {
+		if !(*x.Lo <= *x.Value && *x.Value <= *x.Hi) {
 			v.fail("%s: the value %g outside its interval [%g, %g]", where, *x.Value, *x.Lo, *x.Hi)
 		}
-		if x.AA == nil {
-			v.fail("%s: a timed value without its A/A ratio", where)
+	case x.Kind == KindExact || x.Kind == KindSingle:
+		if x.Lo != nil || x.Hi != nil || x.AA != nil || x.Noisy {
+			v.fail("%s: a value of kind %s with an interval, A/A ratio or noise flag", where, x.Kind)
 		}
+	default:
+		v.fail("%s: unknown value kind %q", where, x.Kind)
 	}
 }
 
@@ -227,8 +227,13 @@ func (v *validator) board(b *Board) {
 				if !oneOf(f.Verdict, verdicts) {
 					v.fail("%s: unknown verdict %q", w, f.Verdict)
 				}
+				single := false
 				for _, p := range f.Points {
 					v.value(fmt.Sprintf("%s %s at %d", w, f.Measure, p.InputBytes), p.Value)
+					single = single || p.Value.Kind == KindSingle
+				}
+				if single != f.FromSingleRuns {
+					v.fail("%s %s: fromSingleRuns %v, the points say %v", w, f.Measure, f.FromSingleRuns, single)
 				}
 			}
 		}
@@ -277,7 +282,7 @@ func (v *validator) rank(w string, r Row, e Entrant, last *int) {
 		return
 	}
 	if r.Rank != nil {
-		if !e.Headline || e.Reference || r.TimeNs.Noisy || r.TimeNs.Marker != "" {
+		if !e.Headline || e.Reference || r.TimeNs.Noisy || r.TimeNs.Kind != KindTimed {
 			v.fail("%s: a rank for a row that is not a measured headline entrant", w)
 		}
 		if *r.Rank < 1 || *r.Rank < *last {
@@ -336,7 +341,14 @@ func (v *validator) hostile(b *Board, entrants, cases, families, grammars map[st
 			continue
 		}
 		want := OutcomeCompletes
+		singleTime, singlePeak := false, false
 		for i, r := range c.Runs {
+			v.value(fmt.Sprintf("%s at %d timeNs", w, r.InputBytes), r.TimeNs)
+			v.value(fmt.Sprintf("%s at %d peakBytes", w, r.InputBytes), r.PeakBytes)
+			if r.Outcome == OutcomeCompletes {
+				singleTime = singleTime || r.TimeNs.Kind == KindSingle
+				singlePeak = singlePeak || r.PeakBytes.Kind == KindSingle
+			}
 			if !oneOf(r.Outcome, outcomes) {
 				v.fail("%s: unknown outcome %q", w, r.Outcome)
 			}
@@ -352,6 +364,9 @@ func (v *validator) hostile(b *Board, entrants, cases, families, grammars map[st
 		}
 		v.growth(w+" time", c.TimeGrowth)
 		v.growth(w+" memory", c.MemoryGrowth)
+		if c.TimeGrowth.FromSingleRuns != singleTime || c.MemoryGrowth.FromSingleRuns != singlePeak {
+			v.fail("%s: fromSingleRuns of the growth disagrees with the completed runs", w)
+		}
 		if c.UnitsGrowth != nil {
 			v.growth(w+" units", *c.UnitsGrowth)
 		}
@@ -385,6 +400,8 @@ func (v *validator) hostile(b *Board, entrants, cases, families, grammars map[st
 		if !oneOf(s.Outcome, outcomes) || s.Outcome == OutcomeCompletes {
 			v.fail("stop %s/%s: outcome %q is not a stop", s.Case, s.Entrant, s.Outcome)
 		}
+		v.value("stop "+s.Case+"/"+s.Entrant+" timeNs", s.TimeNs)
+		v.value("stop "+s.Case+"/"+s.Entrant+" peakBytes", s.PeakBytes)
 	}
 	for _, c := range h.Cancel {
 		v.ref("cancellation", "entrant", c.Entrant, entrants)

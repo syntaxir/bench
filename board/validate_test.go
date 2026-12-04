@@ -20,7 +20,12 @@ func TestValidateRejects(t *testing.T) {
 		{"value and marker", func(b *Board) { b.Leaderboard[0].Rows[0].Allocs.Marker = MarkerNotMeasured }, "both a value and a marker"},
 		{"no value", func(b *Board) { b.Leaderboard[0].Rows[0].Allocs = Value{} }, "neither a value nor a marker"},
 		{"outside interval", func(b *Board) { b.Leaderboard[0].Rows[0].TimeNs.Value = f(1) }, "outside its interval"},
-		{"timed without A/A", func(b *Board) { b.Leaderboard[0].Rows[0].TimeNs.AA = nil }, "without its A/A ratio"},
+		{"timed without A/A", func(b *Board) { b.Leaderboard[0].Rows[0].TimeNs.AA = nil }, "without its interval and A/A ratio"},
+		{"single with interval", func(b *Board) { b.Hostile.Stops[0].TimeNs.Lo = f(1) }, "kind single with an interval"},
+		{"unknown kind", func(b *Board) { b.Sizes[0].ProgramBytes.Kind = "guess" }, `unknown value kind "guess"`},
+		{"fit hides single runs", func(b *Board) { b.Scaling[0].Series[1].Fits[0].FromSingleRuns = false }, "fromSingleRuns false"},
+		{"growth hides single runs", func(b *Board) { b.Hostile.Cells[4].TimeGrowth.FromSingleRuns = false }, "fromSingleRuns of the growth"},
+		{"ranked single run", func(b *Board) { b.Leaderboard[0].Rows[0].TimeNs = single(1) }, "not a measured headline entrant"},
 		{"ranked variant", func(b *Board) {
 			r := &b.Leaderboard[0].Rows[2]
 			r.Rank, r.Unranked = rank(2), ""
