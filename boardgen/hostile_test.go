@@ -1,0 +1,106 @@
+package boardgen
+
+import (
+	"testing"
+
+	"github.com/syntaxir/bench/board"
+	"github.com/syntaxir/bench/freshproc"
+)
+
+// TestGrowth checks the growth classes: linear, polynomial with its degree, exponential when the
+// doubling ratio itself grows, and undetermined with too few increments.
+func TestGrowth(t *testing.T) {
+	ladder := func(f func(n float64) float64, k int) []point {
+		var xs []float64
+		for i := range k {
+			xs = append(xs, f(float64(int64(1024)<<i)))
+		}
+		return vals(board.KindSingle, xs...)
+	}
+	if g := growth(board.MeasureTime, ladder(func(n float64) float64 { return 100 + 5*n }, 6)); g.Class != "linear" || g.Degree != nil || !g.FromSingleRuns {
+		t.Errorf("linear: %+v", g)
+	}
+	g := growth(board.MeasureTime, ladder(func(n float64) float64 { return 100 + n*n }, 6))
+	if g.Class != "polynomial" || g.Degree == nil || *g.Degree != 2 {
+		t.Errorf("quadratic: %+v", g)
+	}
+	// A cost whose doubling ratio grows: c(n) = 2^(n/1024).
+	g = growth(board.MeasureTime, vals(board.KindSingle, 2, 4, 16, 256, 65536, 4294967296))
+	if g.Class != "exponential" {
+		t.Errorf("exponential: %+v", g)
+	}
+	if g := growth(board.MeasureUnits, vals(board.KindExact, 5, 6)); g.Class != "undetermined" || g.Slope != nil || g.FromSingleRuns {
+		t.Errorf("one increment: %+v", g)
+	}
+}
+
+// TestHostileCells checks the cells of a small corpus: a cell that completes, one that ends at a
+// runaway, one at a controlled stop that the sweep ran past, and the markers; then the summaries and
+// the stops.
+func TestHostileCells(t *testing.T) {
+	deep := freshproc.Case{ID: "json-deep", Family: "nesting", Grammar: "json"}
+	golang := freshproc.Case{ID: "go-chain", Family: "nesting", Grammar: "golang"}
+	sxir, _ := freshproc.EntrantByID("syntaxir/go/closure")
+	std, _ := freshproc.EntrantByID("go-stdlib/encoding-json")
+	var sweep, timed []freshproc.Run
+	add := func(c freshproc.Case, e string, rung int, out string, ns, wall int64, u *uint64, msg string) {
+		sweep = append(sweep, freshproc.Run{Case: c.ID, Entrant: e, InputBytes: rung, Outcome: out, ParseNs: ns, WallNs: wall,
+			PeakBytes: int64(rung) * 10, Units: u, Message: msg})
+	}
+	for i, rung := range []int{1024, 2048, 4096, 8192} {
+		n := int64(rung)
+		out, msg := freshproc.Completes, ""
+		if i == 2 {
+			out, msg = freshproc.ControlledStop, "nesting limit at 4000"
+		}
+		add(deep, sxir.ID, rung, out, 3*n, 3*n+1e6, units(uint64(2*n)), msg)
+		if i < 2 {
+			add(deep, std.ID, rung, freshproc.Completes, n*n, n*n+1e6, nil, "")
+		}
+	}
+	add(deep, std.ID, 4096, freshproc.Runaway, 0, 10e9, nil, "killed at the wall cap")
+	for round := 1; round <= 6; round++ {
+		for _, arm := range []string{"head", "control"} {
+			timed = append(timed, freshproc.Run{Case: deep.ID, Entrant: sxir.ID, InputBytes: 1024, Arm: arm, Round: round,
+				Outcome: freshproc.Completes, ParseNs: 3072 + int64(round), PeakBytes: 10240})
+		}
+	}
+	cells, err := HostileCells(Ladder{Cases: []freshproc.Case{deep, golang}, Entrants: []freshproc.Entrant{sxir, std},
+		Sweep: sweep, Timed: timed, Size: func(_ freshproc.Case, rung int) int64 { return int64(rung) }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(cells) != 4 {
+		t.Fatalf("cells: %+v", cells)
+	}
+	s, st, gs, gt := cells[0], cells[1], cells[2], cells[3]
+	if s.Outcome != board.OutcomeControlledStop || len(s.Runs) != 3 || s.Runs[2].Message != "nesting limit at 4000" || *s.Runs[2].TimeNs.Value != 3*4096 {
+		t.Errorf("SyntaxIR cell: %+v", s)
+	}
+	if s.Runs[0].TimeNs.Kind != board.KindTimed || s.Runs[1].TimeNs.Kind != board.KindSingle || *s.Runs[1].Units != 4096 {
+		t.Errorf("SyntaxIR runs: %+v", s.Runs)
+	}
+	if s.UnitsGrowth == nil || s.UnitsGrowth.Class != "undetermined" || s.TimeGrowth.Class != "undetermined" || !s.TimeGrowth.FromSingleRuns {
+		t.Errorf("SyntaxIR growth: %+v %+v", s.TimeGrowth, s.UnitsGrowth)
+	}
+	if st.Outcome != board.OutcomeRunaway || len(st.Runs) != 3 || *st.Runs[2].TimeNs.Value != 10e9 || st.UnitsGrowth != nil {
+		t.Errorf("stdlib cell: %+v", st)
+	}
+	if gs.Marker != board.MarkerNotYetMeasured || gt.Marker != board.MarkerNoEquivalent {
+		t.Errorf("markers: %+v %+v", gs, gt)
+	}
+
+	sums := Summaries(cells, []string{sxir.ID, std.ID})
+	if len(sums) != 2 || len(sums[0].ByOutcome) != 4 || sums[0].ByOutcome[1].Cases != 1 || sums[1].ByOutcome[2].Cases != 1 ||
+		len(sums[0].ByGrowth) != 1 || sums[0].ByGrowth[0].Class != "undetermined" || sums[0].ByGrowth[0].Cases != 1 {
+		t.Errorf("summaries: %+v", sums)
+	}
+
+	stops := Stops(cells, deep.ID, 4096)
+	if len(stops) != 2 || stops[0].Entrant != sxir.ID || stops[0].Outcome != board.OutcomeControlledStop || stops[1].Outcome != board.OutcomeRunaway {
+		t.Errorf("stops: %+v", stops)
+	}
+	if got := Stops(cells, deep.ID, 2048); len(got) != 0 {
+		t.Errorf("stops below the stopping rung: %+v", got)
+	}
+}

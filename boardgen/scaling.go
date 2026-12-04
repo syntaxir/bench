@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
-	"slices"
 
 	"github.com/syntaxir/bench/board"
 	"github.com/syntaxir/bench/freshproc"
@@ -63,33 +62,12 @@ type ladderKey struct {
 // of the time; the peak-memory fit the peak resident memory of the process; the units fit, for an
 // entrant that counts them, the exact compute units of the parse. A rung's time and peak memory are
 // timed values where the timed part measured it, and the sweep's single run otherwise; a series
-// ends at its first rung that did not complete, whose point carries the outcome, with the wall time
-// to the end of the run.
+// ends at its first rung that did not complete, whose point carries the outcome, with the time of
+// the parse to a controlled stop, or the wall time of the process to a runaway's cap or a crash.
 func ScalingCards(l Ladder) ([]board.ScalingCard, error) {
-	sweep := map[ladderKey]freshproc.Run{}
-	for _, r := range l.Sweep {
-		if r.Arm != "" || r.CancelAfterNs != 0 {
-			return nil, fmt.Errorf("%s %s %d: a timed or cancellation run among the sweep's", r.Case, r.Entrant, r.InputBytes)
-		}
-		k := ladderKey{r.Case, r.Entrant, r.InputBytes}
-		if _, dup := sweep[k]; dup {
-			return nil, fmt.Errorf("%s %s %d: the sweep has the rung twice", r.Case, r.Entrant, r.InputBytes)
-		}
-		sweep[k] = r
-	}
-	timed := map[ladderKey]map[string][]freshproc.Run{}
-	for _, r := range l.Timed {
-		if r.Arm != "head" && r.Arm != "control" {
-			return nil, fmt.Errorf("%s %s %d: a timed run of arm %q", r.Case, r.Entrant, r.InputBytes, r.Arm)
-		}
-		if r.Outcome != freshproc.Completes {
-			return nil, fmt.Errorf("%s %s %d: a timed run that did not complete (%s)", r.Case, r.Entrant, r.InputBytes, r.Outcome)
-		}
-		k := ladderKey{r.Case, r.Entrant, r.InputBytes}
-		if timed[k] == nil {
-			timed[k] = map[string][]freshproc.Run{}
-		}
-		timed[k][r.Arm] = append(timed[k][r.Arm], r)
+	sweep, timed, err := indexRuns(l)
+	if err != nil {
+		return nil, err
 	}
 	var cards []board.ScalingCard
 	grammars := map[string]bool{}
@@ -106,18 +84,12 @@ func ScalingCards(l Ladder) ([]board.ScalingCard, error) {
 				card.Series = append(card.Series, s)
 				continue
 			}
-			var rungs []int
-			for k := range sweep {
-				if k.cas == c.ID && k.entrant == e.ID {
-					rungs = append(rungs, k.rung)
-				}
-			}
+			rungs := rungsOf(sweep, c.ID, e.ID)
 			if len(rungs) == 0 {
 				s.Marker = board.MarkerNotYetMeasured
 				card.Series = append(card.Series, s)
 				continue
 			}
-			slices.Sort(rungs)
 			fits, err := seriesFits(c, e, rungs, sweep, timed, l.Size)
 			if err != nil {
 				return nil, err
@@ -128,11 +100,8 @@ func ScalingCards(l Ladder) ([]board.ScalingCard, error) {
 		cards = append(cards, card)
 	}
 	for k := range timed {
-		if !grammars[caseGrammar(l.Cases, k.cas)] {
+		if caseGrammar(l.Cases, k.cas) == "" {
 			return nil, fmt.Errorf("the timed runs name case %s, which the ladder does not have", k.cas)
-		}
-		if _, ok := sweep[k]; !ok {
-			return nil, fmt.Errorf("%s %s %d: timed runs of a rung that the sweep did not run", k.cas, k.entrant, k.rung)
 		}
 	}
 	return cards, nil
@@ -147,52 +116,33 @@ func caseGrammar(cases []freshproc.Case, id string) string {
 	return ""
 }
 
-// seriesFits builds the fits of one entrant on one case from its rungs, in increasing order.
+// seriesFits builds the fits of one entrant on one case from its rungs, in increasing order. An
+// ordinary input that a parse rejects, or accepts against its validity, fails the fits.
 func seriesFits(c freshproc.Case, e freshproc.Entrant, rungs []int, sweep map[ladderKey]freshproc.Run,
 	timed map[ladderKey]map[string][]freshproc.Run, size func(freshproc.Case, int) int64) ([]board.Fit, error) {
+	for _, r := range rungs {
+		if run := sweep[ladderKey{c.ID, e.ID, r}]; run.Unexpected {
+			return nil, fmt.Errorf("%s %s %d: the parse ended %s, which the input does not call for", c.ID, e.ID, r, run.End)
+		}
+	}
+	rs, err := ladderRungs(c, e, rungs, sweep, timed, size)
+	if err != nil {
+		return nil, err
+	}
 	var times, peaks, units []point
-	for i, rung := range rungs {
-		if i > 0 && rung != 2*rungs[i-1] {
-			return nil, fmt.Errorf("%s %s: rung %d after %d is not a doubling", c.ID, e.ID, rung, rungs[i-1])
+	for _, r := range rs {
+		o := r.outcome
+		if o == board.OutcomeCompletes {
+			o = ""
 		}
-		k := ladderKey{c.ID, e.ID, rung}
-		r := sweep[k]
-		n := size(c, rung)
-		if r.Unexpected {
-			return nil, fmt.Errorf("%s %s %d: the parse ended %s, which the input does not call for", c.ID, e.ID, rung, r.End)
-		}
-		if r.Outcome != freshproc.Completes {
-			ns, peak := float64(r.WallNs), float64(r.PeakBytes)
-			o := board.Outcome(r.Outcome)
-			times = append(times, point{n: n, v: board.Value{Value: &ns, Kind: board.KindSingle}, outcome: o})
-			peaks = append(peaks, point{n: n, v: board.Value{Value: &peak, Kind: board.KindSingle}, outcome: o})
-			break
-		}
-		if arms, ok := timed[k]; ok {
-			var hn, cn, hp, cp []float64
-			for _, t := range arms["head"] {
-				hn, hp = append(hn, float64(t.ParseNs)), append(hp, float64(t.PeakBytes))
+		times = append(times, point{n: r.n, v: r.time, outcome: o})
+		peaks = append(peaks, point{n: r.n, v: r.peak, outcome: o})
+		if e.Units && r.outcome == board.OutcomeCompletes {
+			if r.units == nil {
+				return nil, fmt.Errorf("%s %s %d: no compute units from an entrant that counts them", c.ID, e.ID, r.n)
 			}
-			for _, t := range arms["control"] {
-				cn, cp = append(cn, float64(t.ParseNs)), append(cp, float64(t.PeakBytes))
-			}
-			tv, pv := Timed(hn, cn), Timed(hp, cp)
-			if tv.Value == nil {
-				return nil, fmt.Errorf("%s %s %d: %d timed rounds, too few for an interval", c.ID, e.ID, rung, len(hn))
-			}
-			times = append(times, point{n: n, v: tv})
-			peaks = append(peaks, point{n: n, v: pv})
-		} else {
-			ns, peak := float64(r.ParseNs), float64(r.PeakBytes)
-			times = append(times, point{n: n, v: board.Value{Value: &ns, Kind: board.KindSingle}})
-			peaks = append(peaks, point{n: n, v: board.Value{Value: &peak, Kind: board.KindSingle}})
-		}
-		if e.Units {
-			if r.Units == nil {
-				return nil, fmt.Errorf("%s %s %d: no compute units from an entrant that counts them", c.ID, e.ID, rung)
-			}
-			u := float64(*r.Units)
-			units = append(units, point{n: n, v: board.Value{Value: &u, Kind: board.KindExact}})
+			u := float64(*r.units)
+			units = append(units, point{n: r.n, v: board.Value{Value: &u, Kind: board.KindExact}})
 		}
 	}
 	thr := fit(board.MeasureThroughput, times)

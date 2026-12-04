@@ -426,8 +426,9 @@ type Cell struct {
 type HostileRun struct {
 	InputBytes int64   `json:"inputBytes"`
 	Outcome    Outcome `json:"outcome"`
-	// TimeNs and PeakBytes are the wall time and the peak RSS of the run, at its end, its stop or
-	// the cap: timed for a rung that completed within the timed rounds' limit, single otherwise.
+	// TimeNs is the time of the parse for a run that returned (it completed or stopped), and the
+	// wall time of the process for a runaway or a crash, which never returned; PeakBytes is the peak
+	// RSS of the process. Both are timed for a rung that the timed part measured, single otherwise.
 	TimeNs    Value  `json:"timeNs"`
 	PeakBytes Value  `json:"peakBytes"`
 	Units     *int64 `json:"units,omitempty"`
@@ -455,7 +456,7 @@ type Stop struct {
 	InputBytes int64   `json:"inputBytes"`
 	Entrant    string  `json:"entrant"`
 	Outcome    Outcome `json:"outcome"`
-	// TimeNs and PeakBytes are the wall time and the peak RSS at the stop or the cap.
+	// TimeNs and PeakBytes are the time and the peak RSS at the stop or the cap, as in HostileRun.
 	TimeNs    Value  `json:"timeNs"`
 	PeakBytes Value  `json:"peakBytes"`
 	Message   string `json:"message,omitempty"`
