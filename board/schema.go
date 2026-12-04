@@ -356,7 +356,8 @@ const (
 
 // GrowthClass is the growth of a cost on a ladder.
 type GrowthClass struct {
-	// Class is linear, polynomial, exponential, or undetermined (too few completed rungs).
+	// Class is linear, polynomial, exponential, or undetermined (too few completed rungs, or a
+	// control's series that the bands of the complexity tests do not order).
 	Class string `json:"class"`
 	// Degree is the polynomial degree, rounded to one decimal; absent otherwise.
 	Degree *float64 `json:"degree,omitempty"`
@@ -486,10 +487,12 @@ type Promise struct {
 	ProofStatus string    `json:"proofStatus"`
 	ProofSource string    `json:"proofSource"`
 	Controls    []Control `json:"controls"`
-	// Held and Total count the controls whose measured class is their predicted class.
-	Held           int         `json:"held"`
-	Total          int         `json:"total"`
-	RandomGrammars RandomCheck `json:"randomGrammars"`
+	// Held and Total count the controls with a predicted bound (every class but Unknown) and those
+	// of them that hold it; ByClass splits them by predicted class.
+	Held           int            `json:"held"`
+	Total          int            `json:"total"`
+	ByClass        []PromiseCount `json:"byClass"`
+	RandomGrammars RandomCheck    `json:"randomGrammars"`
 	// WorstSlopes is the worst units slope of every case set.
 	WorstSlopes []WorstSlope `json:"worstSlopes"`
 }
@@ -500,14 +503,30 @@ type PromiseClass struct {
 	Promise string `json:"promise"`
 }
 
-// Control is one complexity control: a grammar of known class measured in exact units.
+// PromiseCount is the row of a predicted class in the count of the controls that hold it. Promise is
+// true for the classes that promise a bound (Linear and Linear given an environment bound); the
+// bound of the others is an estimate.
+type PromiseCount struct {
+	Class   string `json:"class"`
+	Promise bool   `json:"promise"`
+	Held    int    `json:"held"`
+	Total   int    `json:"total"`
+}
+
+// Control is one complexity control: a grammar of known growth measured in exact units.
 type Control struct {
-	Set       string      `json:"set"`
-	Grammar   string      `json:"grammar"`
-	Predicted string      `json:"predicted"`
-	Points    []Point     `json:"points"` // units against input size
-	Measured  GrowthClass `json:"measured"`
-	Holds     bool        `json:"holds"`
+	Set     string `json:"set"`
+	Grammar string `json:"grammar"`
+	// Predicted is the classifier's class of the grammar at the pinned commit, a class of the
+	// table, with PredictedDegree its degree for Polynomial of degree k.
+	Predicted       string      `json:"predicted"`
+	PredictedDegree *int        `json:"predictedDegree,omitempty"`
+	Points          []Point     `json:"points"` // units against input size
+	Measured        GrowthClass `json:"measured"`
+	// Holds is true when the measured growth stays within the predicted bound: linear for the two
+	// linear classes, at most the degree for a polynomial class, any growth for Exponential. It is
+	// absent for Unknown, which predicts no bound.
+	Holds *bool `json:"holds,omitempty"`
 }
 
 // RandomCheck is the check of random grammars that the classifier calls Linear.
@@ -570,4 +589,18 @@ type Method struct {
 	EditBound float64             `json:"editBound"`
 	// ComplexityBand is the complexity tests' ceiling on a doubling ratio of a linear cost (2^1.15).
 	ComplexityBand float64 `json:"complexityBand"`
+	// PromiseHolds defines, as Markdown, when a complexity control holds its predicted class.
+	PromiseHolds string `json:"promiseHolds"`
 }
+
+// The classes of the classification table of the specification that a control can predict.
+const (
+	ClassLinear      = "Linear"
+	ClassLinearEnv   = "Linear given an environment bound"
+	ClassPolynomial  = "Polynomial of degree k"
+	ClassUnknown     = "Unknown"
+	ClassExponential = "Exponential"
+)
+
+// PromiseClasses says of each class with a bound whether the bound is a promise.
+var PromiseClasses = map[string]bool{ClassLinear: true, ClassLinearEnv: true, ClassPolynomial: false, ClassExponential: false}

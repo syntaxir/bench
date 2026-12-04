@@ -17,8 +17,14 @@ var update = flag.Bool("update", false, "rewrite testdata/board-fixture.json fro
 const fixturePath = "testdata/board-fixture.json"
 
 func f(x float64) *float64 { return &x }
-func i64(x int64) *int64   { return &x }
-func rank(n int) *int      { return &n }
+
+var (
+	yes = func() *bool { b := true; return &b }()
+	two = func() *int { d := 2; return &d }()
+)
+
+func i64(x int64) *int64 { return &x }
+func rank(n int) *int    { return &n }
 
 func timed(med, lo, hi, aa float64) Value {
 	return Value{Value: f(med), Kind: KindTimed, Lo: f(lo), Hi: f(hi), AA: f(aa), Rounds: 6}
@@ -214,10 +220,12 @@ func fixture() *Board {
 			ProofStatus: "The proof is complete except the steps listed as open.",
 			ProofSource: syntaxir + "/blob/0123456789abcdef0123456789abcdef01234567/spec/proofs/linear-cost.md",
 			Controls: []Control{
-				{Set: "linear", Grammar: "list", Predicted: "Linear", Measured: GrowthClass{Class: "linear", Slope: f(1.0)}, Holds: true, Points: []Point{{InputBytes: 1000, Value: exact(4000)}, {InputBytes: 2000, Value: exact(8000)}, {InputBytes: 4000, Value: exact(16000)}}},
-				{Set: "quadratic", Grammar: "restart", Predicted: "Polynomial of degree 2", Measured: GrowthClass{Class: "polynomial", Degree: f(2.0), Slope: f(2.0)}, Holds: true, Points: []Point{{InputBytes: 1000, Value: exact(1e6)}, {InputBytes: 2000, Value: exact(4e6)}, {InputBytes: 4000, Value: exact(16e6)}}},
+				{Set: "linear", Grammar: "list", Predicted: ClassLinear, Measured: GrowthClass{Class: "linear", Slope: f(1.0)}, Holds: yes, Points: []Point{{InputBytes: 1000, Value: exact(4000)}, {InputBytes: 2000, Value: exact(8000)}, {InputBytes: 4000, Value: exact(16000)}}},
+				{Set: "quadratic", Grammar: "restart", Predicted: ClassPolynomial, PredictedDegree: two, Measured: GrowthClass{Class: "polynomial", Degree: f(2.0), Slope: f(2.0)}, Holds: yes, Points: []Point{{InputBytes: 1000, Value: exact(1e6)}, {InputBytes: 2000, Value: exact(4e6)}, {InputBytes: 4000, Value: exact(16e6)}}},
+				{Set: "quadratic", Grammar: "unclassified", Predicted: ClassUnknown, Measured: GrowthClass{Class: "polynomial", Degree: f(2.0), Slope: f(2.0)}, Points: []Point{{InputBytes: 1000, Value: exact(1e6)}, {InputBytes: 2000, Value: exact(4e6)}, {InputBytes: 4000, Value: exact(16e6)}}},
 			},
 			Held: 2, Total: 2,
+			ByClass:        []PromiseCount{{Class: ClassLinear, Promise: true, Held: 1, Total: 1}, {Class: ClassPolynomial, Held: 1, Total: 1}},
 			RandomGrammars: RandomCheck{Seed: "1", Grammars: 1000, Linear: 612, Held: 612},
 			WorstSlopes:    []WorstSlope{{Set: "linear", Measure: MeasureUnits, Slope: 1.02, Case: "list"}},
 		},
@@ -232,7 +240,7 @@ func fixture() *Board {
 			{Grammar: "json", Entrant: "syntaxir/ts/generated", GeneratedSourceBytes: exact(150000), ProgramBytes: marked(MarkerNotMeasured), GzipBytes: exact(21000)},
 			{Grammar: "calc", Entrant: "pigeon/go", GeneratedSourceBytes: marked(MarkerGeneratesNothing), ProgramBytes: marked(MarkerNotYetMeasured), GzipBytes: marked(MarkerNotMeasured)},
 		},
-		Method: Method{MinRounds: 6, MaxRounds: 20, MaxWidth: 0.01, Confidence: 0.95, AALimit: 0.015, EditBound: 0.10, ComplexityBand: 2.2191,
+		Method: Method{MinRounds: 6, MaxRounds: 20, MaxWidth: 0.01, Confidence: 0.95, AALimit: 0.015, EditBound: 0.10, ComplexityBand: 2.2191, PromiseHolds: "A control holds its predicted class when its growth stays within the predicted bound.",
 			Bounds: map[Measure]float64{MeasureTime: 1.10, MeasureThroughput: 1.10, MeasurePeakMemory: 1.10, MeasureAllocBytes: 1.05, MeasureUnits: 1.05}},
 	}
 }

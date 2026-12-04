@@ -46,6 +46,13 @@ func TestValidateRejects(t *testing.T) {
 		{"degree without polynomial", func(b *Board) { b.Hostile.Cells[0].TimeGrowth.Degree = f(1) }, "a degree exactly"},
 		{"stop that completes", func(b *Board) { b.Hostile.Stops[0].Outcome = OutcomeCompletes }, "is not a stop"},
 		{"promise count", func(b *Board) { b.Promise.Held = 1 }, "held 1 of 2"},
+		{"holds undefined", func(b *Board) { b.Method.PromiseHolds = "" }, "no definition of a control that holds"},
+		{"holds without a bound", func(b *Board) { b.Promise.Controls[2].Holds = b.Promise.Controls[0].Holds }, "a holds exactly for a predicted bound"},
+		{"no holds with a bound", func(b *Board) { b.Promise.Controls[0].Holds = nil }, "a holds exactly for a predicted bound"},
+		{"predicted degree", func(b *Board) { b.Promise.Controls[1].PredictedDegree = nil }, "a predicted degree exactly"},
+		{"promise class count", func(b *Board) { b.Promise.ByClass[1].Held = 0 }, "promise class Polynomial of degree k: held 0 of 1"},
+		{"estimate as promise", func(b *Board) { b.Promise.ByClass[1].Promise = true }, "(promise true)"},
+		{"promise class missing", func(b *Board) { b.Promise.ByClass = b.Promise.ByClass[:1] }, "no row for the class Polynomial of degree k"},
 		{"unknown marker", func(b *Board) { b.Sizes[0].GzipBytes.Marker = "gone" }, `unknown marker "gone"`},
 	} {
 		t.Run(c.name, func(t *testing.T) {

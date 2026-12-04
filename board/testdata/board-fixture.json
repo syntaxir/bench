@@ -1477,7 +1477,8 @@
       {
         "set": "quadratic",
         "grammar": "restart",
-        "predicted": "Polynomial of degree 2",
+        "predicted": "Polynomial of degree k",
+        "predictedDegree": 2,
         "points": [
           {
             "inputBytes": 1000,
@@ -1507,10 +1508,57 @@
           "slope": 2
         },
         "holds": true
+      },
+      {
+        "set": "quadratic",
+        "grammar": "unclassified",
+        "predicted": "Unknown",
+        "points": [
+          {
+            "inputBytes": 1000,
+            "value": {
+              "value": 1000000,
+              "kind": "exact"
+            }
+          },
+          {
+            "inputBytes": 2000,
+            "value": {
+              "value": 4000000,
+              "kind": "exact"
+            }
+          },
+          {
+            "inputBytes": 4000,
+            "value": {
+              "value": 16000000,
+              "kind": "exact"
+            }
+          }
+        ],
+        "measured": {
+          "class": "polynomial",
+          "degree": 2,
+          "slope": 2
+        }
       }
     ],
     "held": 2,
     "total": 2,
+    "byClass": [
+      {
+        "class": "Linear",
+        "promise": true,
+        "held": 1,
+        "total": 1
+      },
+      {
+        "class": "Polynomial of degree k",
+        "promise": false,
+        "held": 1,
+        "total": 1
+      }
+    ],
     "randomGrammars": {
       "seed": "1",
       "grammars": 1000,
@@ -1675,6 +1723,7 @@
       "units": 1.05
     },
     "editBound": 0.1,
-    "complexityBand": 2.2191
+    "complexityBand": 2.2191,
+    "promiseHolds": "A control holds its predicted class when its growth stays within the predicted bound."
   }
 }

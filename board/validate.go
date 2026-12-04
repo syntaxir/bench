@@ -244,14 +244,39 @@ func (v *validator) board(b *Board) {
 	for _, c := range b.Promise.Controls {
 		v.growth("promise control "+c.Grammar, c.Measured)
 	}
-	held := 0
-	for _, c := range b.Promise.Controls {
-		if c.Holds {
-			held++
-		}
+	if b.Method.PromiseHolds == "" {
+		v.fail("method: no definition of a control that holds")
 	}
-	if held != b.Promise.Held || len(b.Promise.Controls) != b.Promise.Total {
-		v.fail("promise: held %d of %d, the controls say %d of %d", b.Promise.Held, b.Promise.Total, held, len(b.Promise.Controls))
+	held, total := 0, 0
+	byClass := map[string][2]int{}
+	for _, c := range b.Promise.Controls {
+		if (c.Predicted == ClassUnknown) != (c.Holds == nil) {
+			v.fail("promise control %s: a holds exactly for a predicted bound", c.Grammar)
+		}
+		if (c.Predicted == ClassPolynomial) != (c.PredictedDegree != nil) {
+			v.fail("promise control %s: a predicted degree exactly for %s", c.Grammar, ClassPolynomial)
+		}
+		if c.Holds == nil {
+			continue
+		}
+		n := byClass[c.Predicted]
+		total, n[1] = total+1, n[1]+1
+		if *c.Holds {
+			held, n[0] = held+1, n[0]+1
+		}
+		byClass[c.Predicted] = n
+	}
+	if held != b.Promise.Held || total != b.Promise.Total {
+		v.fail("promise: held %d of %d, the controls say %d of %d", b.Promise.Held, b.Promise.Total, held, total)
+	}
+	for _, r := range b.Promise.ByClass {
+		if n := byClass[r.Class]; n != [2]int{r.Held, r.Total} || r.Promise != PromiseClasses[r.Class] {
+			v.fail("promise class %s: held %d of %d (promise %v), the controls say %d of %d", r.Class, r.Held, r.Total, r.Promise, n[0], n[1])
+		}
+		delete(byClass, r.Class)
+	}
+	for c := range byClass {
+		v.fail("promise: no row for the class %s", c)
 	}
 
 	for _, l := range b.Latency {
