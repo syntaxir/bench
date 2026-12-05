@@ -154,15 +154,17 @@ func (v *validator) value(where string, x Value) {
 	}
 }
 
-// rung checks the sweep time of a rung's values: a rung is timed only when its sweep run's parse
-// took at most Method.SingleAboveNs, and a longer one is shown as that single run. The sweep time
-// is given exactly for a rung with a timed value.
-func (v *validator) rung(where string, sweepNs int64, values ...Value) {
+// rung checks the timing of a rung's values: a rung is timed only when its sweep run completed with
+// a parse of at most Method.SingleAboveNs, and any other is shown as that single run. The sweep
+// time is given exactly for a rung with a timed value.
+func (v *validator) rung(where string, outcome Outcome, sweepNs int64, values ...Value) {
 	timed := false
 	for _, x := range values {
 		timed = timed || x.Kind == KindTimed
 	}
 	switch {
+	case timed && outcome != OutcomeCompletes:
+		v.fail("%s: a timed value on a rung that ended %s", where, outcome)
 	case timed && (sweepNs <= 0 || sweepNs > v.method.SingleAboveNs):
 		v.fail("%s: a timed rung whose sweep parse took %d ns, not within the %d ns of a timed rung", where, sweepNs, v.method.SingleAboveNs)
 	case !timed && sweepNs != 0:
@@ -299,7 +301,11 @@ func (v *validator) board(b *Board) {
 				single := false
 				for _, p := range f.Points {
 					v.value(fmt.Sprintf("%s %s at %d", w, f.Measure, p.InputBytes), p.Value)
-					v.rung(fmt.Sprintf("%s %s at %d", w, f.Measure, p.InputBytes), p.SweepNs, p.Value)
+					o := p.Outcome
+					if o == "" {
+						o = OutcomeCompletes
+					}
+					v.rung(fmt.Sprintf("%s %s at %d", w, f.Measure, p.InputBytes), o, p.SweepNs, p.Value)
 					single = single || p.Value.Kind == KindSingle
 				}
 				if single != f.FromSingleRuns {
@@ -459,7 +465,7 @@ func (v *validator) hostile(b *Board, entrants, cases, families, grammars map[st
 		for i, r := range c.Runs {
 			v.value(fmt.Sprintf("%s at %d timeNs", w, r.InputBytes), r.TimeNs)
 			v.value(fmt.Sprintf("%s at %d peakBytes", w, r.InputBytes), r.PeakBytes)
-			v.rung(fmt.Sprintf("%s at %d", w, r.InputBytes), r.SweepNs, r.TimeNs, r.PeakBytes)
+			v.rung(fmt.Sprintf("%s at %d", w, r.InputBytes), r.Outcome, r.SweepNs, r.TimeNs, r.PeakBytes)
 			if r.Outcome == OutcomeCompletes {
 				singleTime = singleTime || r.TimeNs.Kind == KindSingle
 				singlePeak = singlePeak || r.PeakBytes.Kind == KindSingle

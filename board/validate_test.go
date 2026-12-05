@@ -97,6 +97,14 @@ func TestValidateRejects(t *testing.T) {
 			b.Scaling[0].Series[2].Entrant = "pigeon/go"
 		}, "a series of an unpublished framework"},
 		{"withheld size", func(b *Board) { b.Sizes[3].GeneratedSourceBytes = marked(MarkerGeneratesNothing) }, "size calc pigeon/go: a value of an unpublished framework"},
+		{"timed stopped run", func(b *Board) {
+			r := &b.Hostile.Cells[0].Runs[1] // a controlled stop
+			r.TimeNs, r.SweepNs = timed(35000, 34000, 36000, 1.0), 35000
+		}, "a timed value on a rung that ended controlled-stop"},
+		{"timed capped point", func(b *Board) {
+			p := &b.Scaling[0].Series[1].Fits[0].Points[1] // a runaway at the cap
+			p.Value, p.SweepNs = timed(9e9, 8.9e9, 9.1e9, 1.0), 9e8
+		}, "a timed value on a rung that ended runaway"},
 		{"no limit of a timed rung", func(b *Board) { b.Method.SingleAboveNs = 0 }, "method: no limit of a timed rung"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
