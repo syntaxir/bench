@@ -10,8 +10,8 @@ import (
 )
 
 // TimedLimit is the longest parse in the sweep of a rung that the timed part measures: the rungs
-// above it, and the runs that ended at a stop or a cap, stay single runs.
-const TimedLimit = time.Second
+// above it, and the runs that ended at a stop or a cap, stay single runs. It is the board's limit.
+const TimedLimit = stats.BoardSingleAbove
 
 // Arms of the timed part.
 const (

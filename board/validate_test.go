@@ -105,6 +105,10 @@ func TestValidateRejects(t *testing.T) {
 			p := &b.Scaling[0].Series[1].Fits[0].Points[1] // a runaway at the cap
 			p.Value, p.SweepNs = timed(9e9, 8.9e9, 9.1e9, 1.0), 9e8
 		}, "a timed value on a rung that ended runaway"},
+		{"looser interval than the rule", func(b *Board) { b.Method.MaxWidth = 0.02 }, "width 0.02"},
+		{"looser A/A than the rule", func(b *Board) { b.Method.AALimit = 0.03 }, "A/A 0.03"},
+		{"longer timed rungs than the rule", func(b *Board) { b.Method.SingleAboveNs = 2e9 }, "timed rungs to 2000000000 ns"},
+		{"fewer rounds than the rule", func(b *Board) { b.Method.MinRounds = 3 }, "rounds 3 to 20, width"},
 		{"no limit of a timed rung", func(b *Board) { b.Method.SingleAboveNs = 0 }, "method: no limit of a timed rung"},
 	} {
 		t.Run(c.name, func(t *testing.T) {

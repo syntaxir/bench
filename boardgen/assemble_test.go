@@ -188,3 +188,17 @@ func TestBuild(t *testing.T) {
 		t.Error("a capture without its other parts was built")
 	}
 }
+
+// TestMethodPinsTheRule pins the published numbers of the timed method to their literal values,
+// so that a change of the bench's constants shows here, and checks that the rule's text states them.
+func TestMethodPinsTheRule(t *testing.T) {
+	m := Method()
+	if m.MinRounds != 6 || m.MaxRounds != 20 || m.MaxWidth != 0.01 || m.AALimit != 0.015 || m.Confidence != 0.95 || m.SingleAboveNs != 1e9 {
+		t.Errorf("method: %+v", m)
+	}
+	for _, s := range []string{"at least 6 rounds and at most 20", "wider than 1% of the median", "more than 1.5% from 1", "95% interval"} {
+		if !strings.Contains(m.Rounds, s) {
+			t.Errorf("the rounds text does not state %q: %s", s, m.Rounds)
+		}
+	}
+}

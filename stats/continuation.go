@@ -3,6 +3,7 @@ package stats
 import (
 	"fmt"
 	"math"
+	"time"
 )
 
 // Continuation is a rule that decides, after each round, whether a timed value needs another
@@ -23,6 +24,10 @@ type Continuation struct {
 // median, the A/A ratio is more than 1.5% from 1, or, in a ranked contest, the interval overlaps a
 // neighbour's that the A/A rule does not already tie.
 var BoardContinuation = Continuation{MinRounds: 6, MaxRounds: 20, MaxWidth: 0.01, AALimit: 0.015}
+
+// BoardSingleAbove is the performance board's limit of a timed rung: a rung of a size ladder whose
+// sweep parse took longer is shown as that single run and never measured in rounds.
+const BoardSingleAbove = time.Second
 
 // String is the rule as the provenance records it.
 func (c Continuation) String() string {
