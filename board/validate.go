@@ -308,6 +308,7 @@ func (v *validator) board(b *Board) {
 	}
 
 	v.hostile(b, entrants, cases, families, grammars)
+	v.withheld(b)
 
 	for _, c := range b.Promise.Controls {
 		v.growth("promise control "+c.Grammar, c.Measured)
@@ -532,6 +533,76 @@ func (v *validator) hostile(b *Board, entrants, cases, families, grammars map[st
 		v.ref("cancellation", "entrant", c.Entrant, entrants)
 		v.ref("cancellation", "case", c.Case, cases)
 		v.value("cancellation "+c.Entrant, c.LatencyNs)
+	}
+}
+
+// withheld checks the cross-tool hold on publication: only a framework that the board ranks is
+// published, and an unpublished framework's entrants show no number anywhere, each of their values
+// and series carrying the marker not-yet-measured, with no hostile summary or stop of their own.
+func (v *validator) withheld(b *Board) {
+	published := map[string]bool{}
+	for _, f := range b.Frameworks {
+		published[f.ID] = f.Published
+		if f.Published && !slices.Contains(RankedFrameworks, f.ID) {
+			v.fail("framework %s: published, but the board ranks only %s", f.ID, strings.Join(RankedFrameworks, ", "))
+		}
+	}
+	held := map[string]bool{}
+	for _, e := range b.Entrants {
+		held[e.ID] = !published[e.Framework]
+	}
+	none := func(where string, xs ...Value) {
+		for _, x := range xs {
+			if x.Marker != MarkerNotYetMeasured {
+				v.fail("%s: a value of an unpublished framework", where)
+				return
+			}
+		}
+	}
+	for _, c := range b.Leaderboard {
+		for _, r := range c.Rows {
+			if held[r.Entrant] {
+				none("leaderboard "+c.Grammar+" "+r.Entrant, r.TimeNs, r.BytesPerSecond, r.AllocBytes, r.Allocs)
+			}
+		}
+	}
+	for _, sc := range b.Scaling {
+		for _, s := range sc.Series {
+			if held[s.Entrant] && s.Marker != MarkerNotYetMeasured {
+				v.fail("scaling %s %s: a series of an unpublished framework", sc.Grammar, s.Entrant)
+			}
+		}
+	}
+	h := &b.Hostile
+	for _, c := range h.Cells {
+		if held[c.Entrant] && c.Marker != MarkerNotYetMeasured {
+			v.fail("cell %s/%s: runs of an unpublished framework", c.Case, c.Entrant)
+		}
+	}
+	for _, s := range h.Summary {
+		if held[s.Entrant] {
+			v.fail("summary %s: a summary of an unpublished framework", s.Entrant)
+		}
+	}
+	for _, s := range h.Stops {
+		if held[s.Entrant] {
+			v.fail("stop %s/%s: a stop of an unpublished framework", s.Case, s.Entrant)
+		}
+	}
+	for _, c := range h.Cancel {
+		if held[c.Entrant] {
+			none("cancellation "+c.Entrant, c.LatencyNs)
+		}
+	}
+	for _, l := range b.Latency {
+		if held[l.Entrant] {
+			none("latency "+l.Kind+" "+l.Grammar+" "+l.Entrant, l.MedianNs, l.P99Ns)
+		}
+	}
+	for _, s := range b.Sizes {
+		if held[s.Entrant] {
+			none("size "+s.Grammar+" "+s.Entrant, s.GeneratedSourceBytes, s.ProgramBytes, s.GzipBytes)
+		}
 	}
 }
 

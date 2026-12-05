@@ -168,6 +168,7 @@ func Build(c Capture) (*board.Board, error) {
 	if b.Coverage, err = Coverage(b.Grammars, b.Frameworks, conf.Checks); err != nil {
 		return nil, err
 	}
+	withhold(b)
 	return b, nil
 }
 

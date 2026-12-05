@@ -3,6 +3,7 @@ package boardgen
 import (
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/syntaxir/bench/board"
@@ -15,15 +16,17 @@ type Versions struct {
 	Modules            map[string]string // module path → version
 }
 
-// frameworkInfo is the static part of a framework.
+// frameworkInfo is the static part of a framework. A framework is published exactly when the
+// board ranks it (board.RankedFrameworks): until SyntaxIR leads the standard library, another tool is
+// named with its coverage, and its numbers wait.
 var frameworkInfo = []struct {
 	f      board.Framework
 	module string // the module whose version is the framework's, for another tool
 }{
-	{f: board.Framework{ID: "syntaxir", Name: "SyntaxIR", URL: "https://syntaxir.dev", Published: true}},
-	{f: board.Framework{ID: "go-stdlib", Name: "Go standard library", URL: "https://pkg.go.dev/std", Reference: true, Published: true}},
-	{f: board.Framework{ID: "pigeon", Name: "pigeon", URL: "https://github.com/mna/pigeon", Published: true}, module: "github.com/mna/pigeon"},
-	{f: board.Framework{ID: "participle", Name: "participle", URL: "https://github.com/alecthomas/participle", Published: true}, module: "github.com/alecthomas/participle/v2"},
+	{f: board.Framework{ID: "syntaxir", Name: "SyntaxIR", URL: "https://syntaxir.dev"}},
+	{f: board.Framework{ID: "go-stdlib", Name: "Go standard library", URL: "https://pkg.go.dev/std", Reference: true}},
+	{f: board.Framework{ID: "pigeon", Name: "pigeon", URL: "https://github.com/mna/pigeon"}, module: "github.com/mna/pigeon"},
+	{f: board.Framework{ID: "participle", Name: "participle", URL: "https://github.com/alecthomas/participle"}, module: "github.com/alecthomas/participle/v2"},
 }
 
 // Frameworks returns the frameworks of the entrants, in the catalogue's order, with their versions.
@@ -38,6 +41,7 @@ func Frameworks(entrants []board.Entrant, v Versions) ([]board.Framework, error)
 			continue
 		}
 		f := fi.f
+		f.Published = slices.Contains(board.RankedFrameworks, f.ID)
 		switch {
 		case f.ID == "syntaxir":
 			f.Version = v.SyntaxIR

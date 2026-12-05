@@ -74,7 +74,7 @@
       "version": "v1.3.0",
       "url": "https://github.com/mna/pigeon",
       "reference": false,
-      "published": true
+      "published": false
     },
     {
       "id": "tree-sitter",
@@ -400,34 +400,6 @@
           "versusFastest": "fastest"
         },
         {
-          "entrant": "pigeon/go",
-          "timeNs": {
-            "value": 40100000,
-            "kind": "timed",
-            "lo": 39800000,
-            "hi": 40500000,
-            "aa": 0.997,
-            "rounds": 6
-          },
-          "bytesPerSecond": {
-            "value": 6540000,
-            "kind": "timed",
-            "lo": 6470000,
-            "hi": 6590000,
-            "aa": 0.997,
-            "rounds": 6
-          },
-          "allocBytes": {
-            "value": 51200000,
-            "kind": "exact"
-          },
-          "allocs": {
-            "value": 812000,
-            "kind": "exact"
-          },
-          "unranked": "equivalence-not-checked"
-        },
-        {
           "entrant": "syntaxir/go/generated/limits-off",
           "timeNs": {
             "value": 3700000,
@@ -510,6 +482,22 @@
             "marker": "not-measured"
           },
           "unranked": "noisy"
+        },
+        {
+          "entrant": "pigeon/go",
+          "timeNs": {
+            "marker": "not-yet-measured"
+          },
+          "bytesPerSecond": {
+            "marker": "not-yet-measured"
+          },
+          "allocBytes": {
+            "marker": "not-yet-measured"
+          },
+          "allocs": {
+            "marker": "not-yet-measured"
+          },
+          "unranked": "marked"
         }
       ]
     },
@@ -1763,16 +1751,30 @@
       }
     },
     {
+      "grammar": "json",
+      "entrant": "syntaxir/go/vm-recursive/recognize",
+      "generatedSourceBytes": {
+        "marker": "generates-nothing"
+      },
+      "programBytes": {
+        "value": 2900000,
+        "kind": "exact"
+      },
+      "gzipBytes": {
+        "marker": "not-measured"
+      }
+    },
+    {
       "grammar": "calc",
       "entrant": "pigeon/go",
       "generatedSourceBytes": {
-        "marker": "generates-nothing"
+        "marker": "not-yet-measured"
       },
       "programBytes": {
         "marker": "not-yet-measured"
       },
       "gzipBytes": {
-        "marker": "not-measured"
+        "marker": "not-yet-measured"
       }
     }
   ],

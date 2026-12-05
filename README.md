@@ -111,8 +111,9 @@ where they accept and reject differently. They are the evidence of the standard 
 equivalent cells on JSON and CSV, and the board lists their differences. `build` computes every value, rank,
 verdict and marker of `board.json` and refuses a board that does not validate, or a capture whose
 parts measured different commits, machines or environments, or ran on battery. Validation also
-holds the board's publication rules: only SyntaxIR and the standard library take ranks, and every
-other tool's rows stay unranked until SyntaxIR leads the standard library; another tool's equivalent
+holds the board's publication rules: only SyntaxIR and the standard library are published and take
+ranks, and until SyntaxIR leads the standard library every other tool is named with its coverage
+while each of its numbers carries the marker not-yet-measured; another tool's equivalent
 cell on JSON or CSV needs its conformance check; a timed value took between the rule's least and
 most rounds; and no rung whose sweep took longer than 1 s is timed. `publish` checks the
 directory against its manifest, refuses a second board of the same commits, and commits without

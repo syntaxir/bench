@@ -6,6 +6,8 @@ import (
 	"flag"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
 )
 
@@ -69,7 +71,7 @@ func fixture() *Board {
 		Frameworks: []Framework{
 			{ID: "syntaxir", Name: "SyntaxIR", Version: "0123456789ab", URL: syntaxir, Published: true},
 			{ID: "go-stdlib", Name: "Go standard library", Version: "go1.27.1", URL: "https://pkg.go.dev/std", Reference: true, Published: true},
-			{ID: "pigeon", Name: "pigeon", Version: "v1.3.0", URL: "https://github.com/mna/pigeon", Published: true},
+			{ID: "pigeon", Name: "pigeon", Version: "v1.3.0", URL: "https://github.com/mna/pigeon", Published: false},
 			{ID: "tree-sitter", Name: "tree-sitter", Version: "", URL: "https://tree-sitter.github.io", Published: false},
 		},
 		Entrants: []Entrant{
@@ -126,10 +128,10 @@ func fixture() *Board {
 		Leaderboard: []Contest{
 			{Grammar: "json", InputBytes: 262144, InputName: "256 KB", OutputClass: ClassTypedValues, Rows: []Row{
 				{Entrant: gen, TimeNs: timed(3.89e6, 3.87e6, 3.91e6, 1.003), BytesPerSecond: timed(67.4e6, 67.0e6, 67.7e6, 1.003), AllocBytes: exact(2.58e6), Allocs: exact(260), Rank: rank(1), VersusFastest: "fastest"},
-				{Entrant: "pigeon/go", TimeNs: timed(40.1e6, 39.8e6, 40.5e6, 0.997), BytesPerSecond: timed(6.54e6, 6.47e6, 6.59e6, 0.997), AllocBytes: exact(51.2e6), Allocs: exact(812000), Unranked: UnrankedUnchecked},
 				{Entrant: gen + "/limits-off", TimeNs: timed(3.70e6, 3.68e6, 3.73e6, 1.001), BytesPerSecond: timed(70.8e6, 70.3e6, 71.2e6, 1.001), AllocBytes: exact(2.58e6), Allocs: exact(258), Unranked: UnrankedVariant, VersusFastest: "0.95× the fastest's time"},
 				{Entrant: "go-stdlib/encoding-json", TimeNs: timed(3.50e6, 3.49e6, 3.52e6, 1.000), BytesPerSecond: timed(74.9e6, 74.5e6, 75.1e6, 1.000), AllocBytes: exact(2.19e6), Allocs: exact(53340), Unranked: UnrankedReference},
 				{Entrant: "syntaxir/ts/generated", TimeNs: timed(9.1e6, 8.2e6, 10.4e6, 1.031), BytesPerSecond: Value{Value: f(28.8e6), Kind: KindTimed, Lo: f(25.2e6), Hi: f(32.0e6), AA: f(1.031), Noisy: true, Rounds: 20}, AllocBytes: marked(MarkerNotMeasured), Allocs: marked(MarkerNotMeasured), Unranked: UnrankedNoisy},
+				{Entrant: "pigeon/go", TimeNs: marked(MarkerNotYetMeasured), BytesPerSecond: marked(MarkerNotYetMeasured), AllocBytes: marked(MarkerNotYetMeasured), Allocs: marked(MarkerNotYetMeasured), Unranked: UnrankedMarked},
 			}},
 			{Grammar: "json", InputBytes: 262144, InputName: "256 KB", OutputClass: ClassMatching, Rows: []Row{
 				{Entrant: "go-stdlib/json-valid", TimeNs: timed(0.314e6, 0.313e6, 0.316e6, 1.0), BytesPerSecond: timed(835e6, 830e6, 838e6, 1.0), AllocBytes: exact(0), Allocs: exact(0), Rank: rank(1), VersusFastest: "fastest"},
@@ -245,7 +247,8 @@ func fixture() *Board {
 		Sizes: []Size{
 			{Grammar: "json", Entrant: gen, GeneratedSourceBytes: exact(180000), ProgramBytes: exact(3.1e6), GzipBytes: marked(MarkerNotMeasured)},
 			{Grammar: "json", Entrant: "syntaxir/ts/generated", GeneratedSourceBytes: exact(150000), ProgramBytes: marked(MarkerNotMeasured), GzipBytes: exact(21000)},
-			{Grammar: "calc", Entrant: "pigeon/go", GeneratedSourceBytes: marked(MarkerGeneratesNothing), ProgramBytes: marked(MarkerNotYetMeasured), GzipBytes: marked(MarkerNotMeasured)},
+			{Grammar: "json", Entrant: "syntaxir/go/vm-recursive/recognize", GeneratedSourceBytes: marked(MarkerGeneratesNothing), ProgramBytes: exact(2.9e6), GzipBytes: marked(MarkerNotMeasured)},
+			{Grammar: "calc", Entrant: "pigeon/go", GeneratedSourceBytes: marked(MarkerNotYetMeasured), ProgramBytes: marked(MarkerNotYetMeasured), GzipBytes: marked(MarkerNotYetMeasured)},
 		},
 		Method: Method{MinRounds: 6, MaxRounds: 20, MaxWidth: 0.01, Confidence: 0.95, AALimit: 0.015, EditBound: 0.10, ComplexityBand: 2.2191, PromiseHolds: "A control holds its predicted class when its growth stays within the predicted bound.",
 			Rounds: "Every timed value takes at least 6 rounds and at most 20.", SingleAboveNs: 1e9,
@@ -272,7 +275,9 @@ func encode(b *Board) ([]byte, error) {
 // TestFixtureCoversEveryState checks the fixture's claim field by field: every coverage state,
 // verdict, growth class, marker, reason for no rank, outcome, output class, measure and latency
 // kind appears as the value of its own field, not just somewhere in the file, so that the site's
-// pages are built against each of them.
+// pages are built against each of them. The one exception is the reason equivalence-not-checked,
+// which only another tool's rows give and which the cross-tool hold withholds; TestHoldLifted
+// covers it.
 func TestFixtureCoversEveryState(t *testing.T) {
 	data, err := json.Marshal(fixture())
 	if err != nil {
@@ -305,7 +310,7 @@ func TestFixtureCoversEveryState(t *testing.T) {
 	walk(tree)
 	want := map[string][]string{
 		"state": strs(coverageStates), "verdict": verdicts, "class": growthClasses, "marker": strs(markers),
-		"unranked": strs(unrankedWhy), "outcome": strs(outcomes), "outputClass": strs(outputClasses),
+		"unranked": strs(slices.DeleteFunc(slices.Clone(unrankedWhy), func(u Unranked) bool { return u == UnrankedUnchecked })), "outcome": strs(outcomes), "outputClass": strs(outputClasses),
 		"measure": strs(measures), "kind": latencyKinds,
 	}
 	for key, values := range want {
@@ -364,4 +369,34 @@ func strs[T ~string](xs []T) []string {
 		out[i] = string(x)
 	}
 	return out
+}
+
+// liftHold returns the fixture as it would be with pigeon published: its row of the JSON contest
+// measured and unranked as equivalence-not-checked.
+func liftHold() *Board {
+	b := fixture()
+	for i := range b.Frameworks {
+		if b.Frameworks[i].ID == "pigeon" {
+			b.Frameworks[i].Published = true
+		}
+	}
+	r := &b.Leaderboard[0].Rows[4]
+	*r = Row{Entrant: "pigeon/go", TimeNs: timed(40.1e6, 39.8e6, 40.5e6, 0.997), BytesPerSecond: timed(6.54e6, 6.47e6, 6.59e6, 0.997),
+		AllocBytes: exact(51.2e6), Allocs: exact(812000), Unranked: UnrankedUnchecked}
+	return b
+}
+
+// TestHoldLifted is the negative control of the publication rule: the board with another tool's
+// numbers is refused under the hold and valid once the hold lists the tool, so the refusal comes
+// from the hold and nothing else.
+func TestHoldLifted(t *testing.T) {
+	if err := liftHold().Validate(); err == nil || !strings.Contains(err.Error(), "framework pigeon: published") {
+		t.Fatalf("Validate under the hold = %v, want the publication refused", err)
+	}
+	saved := RankedFrameworks
+	RankedFrameworks = append(slices.Clone(saved), "pigeon")
+	defer func() { RankedFrameworks = saved }()
+	if err := liftHold().Validate(); err != nil {
+		t.Fatalf("Validate with the hold lifted: %v", err)
+	}
 }

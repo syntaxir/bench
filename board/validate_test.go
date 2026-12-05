@@ -29,7 +29,7 @@ func TestValidateRejects(t *testing.T) {
 		{"growth hides single runs", func(b *Board) { b.Hostile.Cells[4].TimeGrowth.FromSingleRuns = false }, "fromSingleRuns of the growth"},
 		{"ranked single run", func(b *Board) { b.Leaderboard[0].Rows[0].TimeNs = single(1) }, "not a measured headline entrant"},
 		{"ranked variant", func(b *Board) {
-			r := &b.Leaderboard[0].Rows[2]
+			r := &b.Leaderboard[0].Rows[1]
 			r.Rank, r.Unranked = rank(2), ""
 		}, "not a measured headline entrant"},
 		{"rank and reason", func(b *Board) { b.Leaderboard[0].Rows[0].Unranked = UnrankedNoisy }, "exactly one of a rank"},
@@ -76,7 +76,7 @@ func TestValidateRejects(t *testing.T) {
 		{"promise class missing", func(b *Board) { b.Promise.ByClass = b.Promise.ByClass[:1] }, "no row for the class Polynomial of degree k"},
 		{"unknown marker", func(b *Board) { b.Sizes[0].GzipBytes.Marker = "gone" }, `unknown marker "gone"`},
 		{"ranked other tool", func(b *Board) {
-			r := &b.Leaderboard[0].Rows[1]
+			r := &b.Leaderboard[0].Rows[4]
 			r.Rank, r.Unranked, r.VersusFastest = rank(2), "", "10.3× the fastest's time"
 		}, "the framework pigeon, which the board does not rank"},
 		{"equivalent on a corpus grammar by evidence alone", func(b *Board) {
@@ -89,6 +89,10 @@ func TestValidateRejects(t *testing.T) {
 		{"timed rung over the limit", func(b *Board) { b.Hostile.Cells[0].Runs[0].SweepNs = 2e9 }, "a timed rung whose sweep parse took 2000000000 ns"},
 		{"timed point without its sweep", func(b *Board) { b.Scaling[0].Series[0].Fits[0].Points[0].SweepNs = 0 }, "a timed rung whose sweep parse took 0 ns"},
 		{"sweep time on a single run", func(b *Board) { b.Hostile.Cells[4].Runs[0].SweepNs = 2e9 }, "a sweep time on a rung that was not timed"},
+		{"published other tool", func(b *Board) { b.Frameworks[2].Published = true }, "framework pigeon: published, but the board ranks only"},
+		{"withheld row with a time", func(b *Board) { b.Leaderboard[0].Rows[4].TimeNs = timed(40.1e6, 39.8e6, 40.5e6, 0.997) }, "leaderboard json pigeon/go: a value of an unpublished framework"},
+		{"withheld series", func(b *Board) { b.Scaling[0].Series[2] = b.Scaling[0].Series[1]; b.Scaling[0].Series[2].Entrant = "pigeon/go" }, "a series of an unpublished framework"},
+		{"withheld size", func(b *Board) { b.Sizes[3].GeneratedSourceBytes = marked(MarkerGeneratesNothing) }, "size calc pigeon/go: a value of an unpublished framework"},
 		{"no limit of a timed rung", func(b *Board) { b.Method.SingleAboveNs = 0 }, "method: no limit of a timed rung"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
