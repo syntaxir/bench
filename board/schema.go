@@ -373,7 +373,8 @@ type Fit struct {
 	// Slope is the least-squares slope of log(c(2n) − c(n)) against log n; absent with too few
 	// points.
 	Slope *float64 `json:"slope,omitempty"`
-	// SlopeNoisy is true when an increment lies within the noise of its two points.
+	// SlopeNoisy is true when an increment lies within the noise of its two points or is not
+	// positive; it can hold beside any verdict, undetermined included.
 	SlopeNoisy bool `json:"slopeNoisy,omitempty"`
 	// FromSingleRuns is true when the slope uses a point of kind single.
 	FromSingleRuns bool `json:"fromSingleRuns,omitempty"`

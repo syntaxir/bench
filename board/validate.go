@@ -291,8 +291,10 @@ func (v *validator) board(b *Board) {
 				if !oneOf(f.Verdict, verdicts) {
 					v.fail("%s: unknown verdict %q", w, f.Verdict)
 				}
-				if (f.Verdict == "undetermined") != (f.Slope == nil && !f.SlopeNoisy) {
-					v.fail("%s %s: verdict %s with slope %v, noisy %v; only a fit without a slope is undetermined", w, f.Measure, f.Verdict, f.Slope != nil, f.SlopeNoisy)
+				// A fit has a slope exactly when two increments are positive; skipped increments that
+				// are not positive make it noisy, with or without a slope.
+				if (f.Verdict == "undetermined") != (f.Slope == nil) {
+					v.fail("%s %s: verdict %s with slope %v; a fit is undetermined exactly when it has no slope", w, f.Measure, f.Verdict, f.Slope != nil)
 				}
 				single := false
 				for _, p := range f.Points {

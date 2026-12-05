@@ -148,10 +148,13 @@ func fixture() *Board {
 					{InputBytes: 1024, SweepNs: 1e6, Value: timed(60e6, 59e6, 61e6, 1.0)}, {InputBytes: 2048, SweepNs: 1e6, Value: timed(63e6, 62e6, 64e6, 1.0)},
 					{InputBytes: 4096, SweepNs: 1e6, Value: timed(65e6, 64e6, 66e6, 1.0)}, {InputBytes: 8192, SweepNs: 1e6, Value: timed(66e6, 65e6, 67e6, 1.0)},
 					{InputBytes: 16384, SweepNs: 1e6, Value: timed(66e6, 65e6, 67e6, 1.0)}, {InputBytes: 32768, SweepNs: 1e6, Value: timed(67e6, 66e6, 68e6, 1.0)}}},
-				{Measure: MeasurePeakMemory, Bound: 1.10, Verdict: "noisy", Doubling: "2× input → 1.7–2.4× peak memory", SlopeNoisy: true, Points: []Point{
-					{InputBytes: 1024, SweepNs: 1e6, Value: timed(9e6, 8e6, 10e6, 1.0)}, {InputBytes: 32768, SweepNs: 1e6, Value: timed(11e6, 10e6, 12e6, 1.0)}}},
+				{Measure: MeasurePeakMemory, Bound: 1.10, Verdict: "noisy", Doubling: "2× input → 1.7–2.4× peak memory", SlopeNoisy: true, Slope: f(1.2), Points: []Point{
+					{InputBytes: 1024, SweepNs: 1e6, Value: timed(9e6, 8e6, 10e6, 1.0)}, {InputBytes: 2048, SweepNs: 1e6, Value: timed(9.5e6, 8.5e6, 10.5e6, 1.0)},
+					{InputBytes: 4096, SweepNs: 1e6, Value: timed(11e6, 10e6, 12e6, 1.0)}}},
 				{Measure: MeasureAllocBytes, Bound: 1.05, Verdict: "proportional", Doubling: "2× input → 2.0× allocated bytes", Slope: f(1.00), Points: []Point{
 					{InputBytes: 1024, Value: exact(10240)}, {InputBytes: 2048, Value: exact(20480)}}},
+				{Measure: MeasureUnits, Bound: 1.05, Verdict: "undetermined", Doubling: "too few increments of compute units to fit a slope", SlopeNoisy: true, Points: []Point{
+					{InputBytes: 1024, Value: exact(5000)}, {InputBytes: 2048, Value: exact(5000)}, {InputBytes: 4096, Value: exact(5000)}}},
 			}},
 			{Entrant: "go-stdlib/encoding-json", Fits: []Fit{
 				{Measure: MeasureTime, Bound: 1.10, Verdict: "grows-faster", Doubling: "2× input → 2.4× time", Slope: f(1.26), Points: []Point{

@@ -714,7 +714,19 @@
                   "sweepNs": 1000000
                 },
                 {
-                  "inputBytes": 32768,
+                  "inputBytes": 2048,
+                  "value": {
+                    "value": 9500000,
+                    "kind": "timed",
+                    "lo": 8500000,
+                    "hi": 10500000,
+                    "aa": 1,
+                    "rounds": 6
+                  },
+                  "sweepNs": 1000000
+                },
+                {
+                  "inputBytes": 4096,
                   "value": {
                     "value": 11000000,
                     "kind": "timed",
@@ -726,6 +738,7 @@
                   "sweepNs": 1000000
                 }
               ],
+              "slope": 1.2,
               "slopeNoisy": true,
               "bound": 1.1,
               "verdict": "noisy",
@@ -753,6 +766,36 @@
               "bound": 1.05,
               "verdict": "proportional",
               "doubling": "2× input → 2.0× allocated bytes"
+            },
+            {
+              "measure": "units",
+              "points": [
+                {
+                  "inputBytes": 1024,
+                  "value": {
+                    "value": 5000,
+                    "kind": "exact"
+                  }
+                },
+                {
+                  "inputBytes": 2048,
+                  "value": {
+                    "value": 5000,
+                    "kind": "exact"
+                  }
+                },
+                {
+                  "inputBytes": 4096,
+                  "value": {
+                    "value": 5000,
+                    "kind": "exact"
+                  }
+                }
+              ],
+              "slopeNoisy": true,
+              "bound": 1.05,
+              "verdict": "undetermined",
+              "doubling": "too few increments of compute units to fit a slope"
             }
           ]
         },
