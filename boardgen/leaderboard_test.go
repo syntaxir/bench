@@ -48,7 +48,7 @@ func TestLeaderboard(t *testing.T) {
 	contests, err := Leaderboard([]Part{{Name: "go", Rows: ReadBenchfmt(data)}}, func(k board.ContestKey) (int64, error) {
 		asked = k
 		return 262144, nil
-	})
+	}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -96,13 +96,31 @@ func TestLeaderboard(t *testing.T) {
 	if !rows[5].TimeNs.Noisy || rows[0].TimeNs.Noisy {
 		t.Errorf("noisy flags: %v %v", rows[0].TimeNs.Noisy, rows[5].TimeNs.Noisy)
 	}
+
+	// An entrant that a conformance check finds deciding cases otherwise is a reference row, and
+	// the rows after it move up a rank.
+	contests, err = Leaderboard([]Part{{Name: "go", Rows: ReadBenchfmt(data)}}, func(board.ContestKey) (int64, error) { return 262144, nil },
+		map[string]string{"go-stdlib/encoding-json": "decides 1 of the 3 cases of a corpus otherwise than SyntaxIR"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ranks := map[string]string{}
+	for _, r := range contests[0].Rows {
+		ranks[r.Entrant] = fmt.Sprint(r.Unranked)
+		if r.Rank != nil {
+			ranks[r.Entrant] = fmt.Sprint(*r.Rank)
+		}
+	}
+	if ranks["go-stdlib/encoding-json"] != string(board.UnrankedReference) || ranks["syntaxir/go/closure"] != "2" {
+		t.Errorf("with encoding-json a reference: %v", ranks)
+	}
 }
 
 func TestLeaderboardRefusesTwoRowsOfAnEntrant(t *testing.T) {
 	data := benchfmt([]string{"BenchmarkParse/JSON/generated_ast"}, func(string, string, int) float64 { return 100 })
 	// The same part read twice puts its row's entrant twice in the contest.
 	parts := []Part{{Name: "go", Rows: ReadBenchfmt(data)}, {Name: "go", Rows: ReadBenchfmt(data)}}
-	if _, err := Leaderboard(parts, func(board.ContestKey) (int64, error) { return 1, nil }); err == nil {
+	if _, err := Leaderboard(parts, func(board.ContestKey) (int64, error) { return 1, nil }, nil); err == nil {
 		t.Error("two rows of one entrant in one contest were accepted")
 	}
 }

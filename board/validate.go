@@ -107,6 +107,7 @@ var (
 func (v *validator) check(where string, c Coverage, ch ConformanceCheck, entrants map[string]bool) {
 	where += " check " + ch.Entrant
 	v.ref(where, "entrant", ch.Entrant, entrants)
+	v.ref(where, "entrant", ch.Against, entrants)
 	if !strings.HasPrefix(ch.Entrant, c.Framework+"/") || !strings.HasPrefix(ch.Against, "syntaxir/") || ch.Grammar != c.Grammar {
 		v.fail("%s: not the cell's framework and grammar against SyntaxIR (%s on %s against %s)", where, ch.Entrant, ch.Grammar, ch.Against)
 	}
@@ -224,7 +225,9 @@ func (v *validator) board(b *Board) {
 		}
 	}
 	seen := map[[2]string]bool{}
+	state := map[[2]string]CoverageState{}
 	for _, c := range b.Coverage {
+		state[[2]string{c.Grammar, c.Framework}] = c.State
 		where := "coverage " + c.Grammar + "/" + c.Framework
 		v.ref(where, "grammar", c.Grammar, grammars)
 		v.ref(where, "framework", c.Framework, frameworks)
@@ -277,6 +280,11 @@ func (v *validator) board(b *Board) {
 				v.value(w+" "+name, x)
 			}
 			v.rank(w, r, e, &last)
+			// A reference row is a tool that parses a related language or gives another output: the
+			// row of an entrant that says what it leaves out, on a cell in the reference state.
+			if s := state[[2]string{c.Grammar, e.Framework}]; e.ID != "" && (s == CoverageReference) != e.Reference {
+				v.fail("%s: a reference entrant %v on a %s cell; a reference cell takes reference entrants, and only it", w, e.Reference, s)
+			}
 		}
 	}
 

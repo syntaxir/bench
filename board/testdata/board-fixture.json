@@ -186,9 +186,23 @@
       },
       "outputClass": "typed-values",
       "headline": true,
-      "reference": true,
-      "leavesOut": "no positions",
+      "reference": false,
       "configuration": "json.Unmarshal into any",
+      "reproduce": "go run ./cmd/timed -parts go"
+    },
+    {
+      "id": "go-stdlib/go-parser",
+      "framework": "go-stdlib",
+      "language": "go",
+      "runtime": "Go",
+      "variation": {
+        "label": "go/parser ParseExpr"
+      },
+      "outputClass": "typed-values",
+      "headline": true,
+      "reference": true,
+      "leavesOut": "a Go expression's syntax tree, not the calculator's values",
+      "configuration": "parser.ParseExpr",
       "reproduce": "go run ./cmd/timed -parts go"
     },
     {
@@ -371,6 +385,35 @@
       "outputClass": "typed-values",
       "rows": [
         {
+          "entrant": "go-stdlib/encoding-json",
+          "timeNs": {
+            "value": 3500000,
+            "kind": "timed",
+            "lo": 3490000,
+            "hi": 3520000,
+            "aa": 1,
+            "rounds": 6
+          },
+          "bytesPerSecond": {
+            "value": 74900000,
+            "kind": "timed",
+            "lo": 74500000,
+            "hi": 75100000,
+            "aa": 1,
+            "rounds": 6
+          },
+          "allocBytes": {
+            "value": 2190000,
+            "kind": "exact"
+          },
+          "allocs": {
+            "value": 53340,
+            "kind": "exact"
+          },
+          "rank": 1,
+          "versusFastest": "fastest"
+        },
+        {
           "entrant": "syntaxir/go/generated",
           "timeNs": {
             "value": 3890000,
@@ -396,8 +439,8 @@
             "value": 260,
             "kind": "exact"
           },
-          "rank": 1,
-          "versusFastest": "fastest"
+          "rank": 2,
+          "versusFastest": "1.11× the fastest's time"
         },
         {
           "entrant": "syntaxir/go/generated/limits-off",
@@ -426,35 +469,7 @@
             "kind": "exact"
           },
           "unranked": "variant",
-          "versusFastest": "0.95× the fastest's time"
-        },
-        {
-          "entrant": "go-stdlib/encoding-json",
-          "timeNs": {
-            "value": 3500000,
-            "kind": "timed",
-            "lo": 3490000,
-            "hi": 3520000,
-            "aa": 1,
-            "rounds": 6
-          },
-          "bytesPerSecond": {
-            "value": 74900000,
-            "kind": "timed",
-            "lo": 74500000,
-            "hi": 75100000,
-            "aa": 1,
-            "rounds": 6
-          },
-          "allocBytes": {
-            "value": 2190000,
-            "kind": "exact"
-          },
-          "allocs": {
-            "value": 53340,
-            "kind": "exact"
-          },
-          "unranked": "reference"
+          "versusFastest": "1.06× the fastest's time"
         },
         {
           "entrant": "syntaxir/ts/generated",
@@ -604,6 +619,71 @@
             "marker": "not-yet-measured"
           },
           "unranked": "marked"
+        }
+      ]
+    },
+    {
+      "grammar": "calc",
+      "inputBytes": 65536,
+      "inputName": "64 KB",
+      "outputClass": "typed-values",
+      "rows": [
+        {
+          "entrant": "syntaxir/go/generated",
+          "timeNs": {
+            "value": 1200000,
+            "kind": "timed",
+            "lo": 1190000,
+            "hi": 1210000,
+            "aa": 1.001,
+            "rounds": 6
+          },
+          "bytesPerSecond": {
+            "value": 54600000,
+            "kind": "timed",
+            "lo": 54200000,
+            "hi": 55100000,
+            "aa": 1.001,
+            "rounds": 6
+          },
+          "allocBytes": {
+            "value": 900000,
+            "kind": "exact"
+          },
+          "allocs": {
+            "value": 120,
+            "kind": "exact"
+          },
+          "rank": 1,
+          "versusFastest": "fastest"
+        },
+        {
+          "entrant": "go-stdlib/go-parser",
+          "timeNs": {
+            "value": 2100000,
+            "kind": "timed",
+            "lo": 2080000,
+            "hi": 2120000,
+            "aa": 1,
+            "rounds": 6
+          },
+          "bytesPerSecond": {
+            "value": 31200000,
+            "kind": "timed",
+            "lo": 30900000,
+            "hi": 31500000,
+            "aa": 1,
+            "rounds": 6
+          },
+          "allocBytes": {
+            "value": 3400000,
+            "kind": "exact"
+          },
+          "allocs": {
+            "value": 41000,
+            "kind": "exact"
+          },
+          "unranked": "reference"
         }
       ]
     }

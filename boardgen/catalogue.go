@@ -250,6 +250,25 @@ func decidedDifference(checks []board.ConformanceCheck) bool {
 	return false
 }
 
+// References returns, of each entrant that a check finds deciding a case of its corpus otherwise
+// than SyntaxIR, what its rows leave out: such an entrant is shown as a reference, unranked, on the
+// cell that the check is evidence for.
+func References(checks []board.ConformanceCheck) map[string]string {
+	out := map[string]string{}
+	for _, ch := range checks {
+		n := 0
+		for _, d := range ch.Differences {
+			if d.Expect != board.ConformanceEither {
+				n++
+			}
+		}
+		if n > 0 {
+			out[ch.Entrant] = fmt.Sprintf("decides %d of the %d cases of %s otherwise than SyntaxIR", n, ch.Cases, ch.Corpus)
+		}
+	}
+	return out
+}
+
 // Coverage returns the coverage matrix of the grammars by the frameworks, grammars first, with the
 // differential checks on the cells whose evidence is a conformance corpus. SyntaxIR covers every
 // grammar of the board, its own. A cell that needs checks and has none, and a check of no such cell,

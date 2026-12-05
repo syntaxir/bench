@@ -57,8 +57,9 @@ var unmeasured = board.Value{Marker: board.MarkerNotYetMeasured}
 // Leaderboard builds the contests from the timed parts: every row that board.PlaceRow places, in
 // its contest, with its time, throughput, rank, tie and comparison with the fastest. inputBytes
 // gives the size of a contest's input. Allocated bytes and allocations wait for the deterministic
-// part and carry the marker not-yet-measured.
-func Leaderboard(parts []Part, inputBytes func(board.ContestKey) (int64, error)) ([]board.Contest, error) {
+// part and carry the marker not-yet-measured. The entrants of references, which References gives,
+// are reference rows, never ranked.
+func Leaderboard(parts []Part, inputBytes func(board.ContestKey) (int64, error), references map[string]string) ([]board.Contest, error) {
 	type row struct {
 		p    board.Placement
 		time board.Value
@@ -70,6 +71,9 @@ func Leaderboard(parts []Part, inputBytes func(board.ContestKey) (int64, error))
 			p, ok := board.PlaceRow(part.Name, name)
 			if !ok {
 				continue
+			}
+			if _, ref := references[p.Entrant]; ref && p.Unranked == "" {
+				p.Unranked = board.UnrankedReference
 			}
 			arms := part.Rows[name]
 			head, control := arms["head"], arms["control"]

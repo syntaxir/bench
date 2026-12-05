@@ -90,8 +90,10 @@ func fixture() *Board {
 			{ID: "syntaxir/ts/generated", Framework: "syntaxir", Language: "typescript", Runtime: "TypeScript on Node 24", OutputClass: ClassTypedValues, Headline: true,
 				Variation:     Variation{Label: "generated TypeScript", Backend: "generated", Limits: "on", Position: "codepoints"},
 				Configuration: "sxir gen -lang ts", Reproduce: "go run ./cmd/timed -parts ts"},
-			{ID: "go-stdlib/encoding-json", Framework: "go-stdlib", Language: "go", Runtime: "Go", OutputClass: ClassTypedValues, Headline: true, Reference: true,
-				LeavesOut: "no positions", Variation: Variation{Label: "encoding/json Unmarshal"}, Configuration: "json.Unmarshal into any", Reproduce: "go run ./cmd/timed -parts go"},
+			{ID: "go-stdlib/encoding-json", Framework: "go-stdlib", Language: "go", Runtime: "Go", OutputClass: ClassTypedValues, Headline: true,
+				Variation: Variation{Label: "encoding/json Unmarshal"}, Configuration: "json.Unmarshal into any", Reproduce: "go run ./cmd/timed -parts go"},
+			{ID: "go-stdlib/go-parser", Framework: "go-stdlib", Language: "go", Runtime: "Go", OutputClass: ClassTypedValues, Headline: true, Reference: true,
+				LeavesOut: "a Go expression's syntax tree, not the calculator's values", Variation: Variation{Label: "go/parser ParseExpr"}, Configuration: "parser.ParseExpr", Reproduce: "go run ./cmd/timed -parts go"},
 			{ID: "go-stdlib/json-valid", Framework: "go-stdlib", Language: "go", Runtime: "Go", OutputClass: ClassMatching, Headline: true,
 				Variation: Variation{Label: "json.Valid"}, Configuration: "json.Valid", Reproduce: "go run ./cmd/timed -parts go"},
 			{ID: "pigeon/go", Framework: "pigeon", Language: "go", Runtime: "Go", OutputClass: ClassTypedValues, Headline: true,
@@ -127,9 +129,9 @@ func fixture() *Board {
 		},
 		Leaderboard: []Contest{
 			{Grammar: "json", InputBytes: 262144, InputName: "256 KB", OutputClass: ClassTypedValues, Rows: []Row{
-				{Entrant: gen, TimeNs: timed(3.89e6, 3.87e6, 3.91e6, 1.003), BytesPerSecond: timed(67.4e6, 67.0e6, 67.7e6, 1.003), AllocBytes: exact(2.58e6), Allocs: exact(260), Rank: rank(1), VersusFastest: "fastest"},
-				{Entrant: gen + "/limits-off", TimeNs: timed(3.70e6, 3.68e6, 3.73e6, 1.001), BytesPerSecond: timed(70.8e6, 70.3e6, 71.2e6, 1.001), AllocBytes: exact(2.58e6), Allocs: exact(258), Unranked: UnrankedVariant, VersusFastest: "0.95× the fastest's time"},
-				{Entrant: "go-stdlib/encoding-json", TimeNs: timed(3.50e6, 3.49e6, 3.52e6, 1.000), BytesPerSecond: timed(74.9e6, 74.5e6, 75.1e6, 1.000), AllocBytes: exact(2.19e6), Allocs: exact(53340), Unranked: UnrankedReference},
+				{Entrant: "go-stdlib/encoding-json", TimeNs: timed(3.50e6, 3.49e6, 3.52e6, 1.000), BytesPerSecond: timed(74.9e6, 74.5e6, 75.1e6, 1.000), AllocBytes: exact(2.19e6), Allocs: exact(53340), Rank: rank(1), VersusFastest: "fastest"},
+				{Entrant: gen, TimeNs: timed(3.89e6, 3.87e6, 3.91e6, 1.003), BytesPerSecond: timed(67.4e6, 67.0e6, 67.7e6, 1.003), AllocBytes: exact(2.58e6), Allocs: exact(260), Rank: rank(2), VersusFastest: "1.11× the fastest's time"},
+				{Entrant: gen + "/limits-off", TimeNs: timed(3.70e6, 3.68e6, 3.73e6, 1.001), BytesPerSecond: timed(70.8e6, 70.3e6, 71.2e6, 1.001), AllocBytes: exact(2.58e6), Allocs: exact(258), Unranked: UnrankedVariant, VersusFastest: "1.06× the fastest's time"},
 				{Entrant: "syntaxir/ts/generated", TimeNs: timed(9.1e6, 8.2e6, 10.4e6, 1.031), BytesPerSecond: Value{Value: f(28.8e6), Kind: KindTimed, Lo: f(25.2e6), Hi: f(32.0e6), AA: f(1.031), Noisy: true, Rounds: 20}, AllocBytes: marked(MarkerNotMeasured), Allocs: marked(MarkerNotMeasured), Unranked: UnrankedNoisy},
 				{Entrant: "pigeon/go", TimeNs: marked(MarkerNotYetMeasured), BytesPerSecond: marked(MarkerNotYetMeasured), AllocBytes: marked(MarkerNotYetMeasured), Allocs: marked(MarkerNotYetMeasured), Unranked: UnrankedMarked},
 			}},
@@ -140,6 +142,10 @@ func fixture() *Board {
 			{Grammar: "python", InputBytes: 1048576, InputName: "1 MB", OutputClass: ClassSyntaxTree, Rows: []Row{
 				{Entrant: gen + "/tree", TimeNs: marked(MarkerNotReproducible), BytesPerSecond: marked(MarkerNotReproducible), AllocBytes: marked(MarkerNotReproducible), Allocs: marked(MarkerNotReproducible), Unranked: UnrankedMarked},
 				{Entrant: "tree-sitter/c", TimeNs: marked(MarkerNotYetMeasured), BytesPerSecond: marked(MarkerNotYetMeasured), AllocBytes: marked(MarkerNotYetMeasured), Allocs: marked(MarkerNotYetMeasured), Unranked: UnrankedMarked},
+			}},
+			{Grammar: "calc", InputBytes: 65536, InputName: "64 KB", OutputClass: ClassTypedValues, Rows: []Row{
+				{Entrant: gen, TimeNs: timed(1.20e6, 1.19e6, 1.21e6, 1.001), BytesPerSecond: timed(54.6e6, 54.2e6, 55.1e6, 1.001), AllocBytes: exact(0.9e6), Allocs: exact(120), Rank: rank(1), VersusFastest: "fastest"},
+				{Entrant: "go-stdlib/go-parser", TimeNs: timed(2.10e6, 2.08e6, 2.12e6, 1.000), BytesPerSecond: timed(31.2e6, 30.9e6, 31.5e6, 1.000), AllocBytes: exact(3.4e6), Allocs: exact(41000), Unranked: UnrankedReference},
 			}},
 		},
 		Scaling: []ScalingCard{{Grammar: "json", Series: []ScalingSeries{

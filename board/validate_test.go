@@ -29,7 +29,7 @@ func TestValidateRejects(t *testing.T) {
 		{"growth hides single runs", func(b *Board) { b.Hostile.Cells[4].TimeGrowth.FromSingleRuns = false }, "fromSingleRuns of the growth"},
 		{"ranked single run", func(b *Board) { b.Leaderboard[0].Rows[0].TimeNs = single(1) }, "not a measured headline entrant"},
 		{"ranked variant", func(b *Board) {
-			r := &b.Leaderboard[0].Rows[1]
+			r := &b.Leaderboard[0].Rows[2]
 			r.Rank, r.Unranked = rank(2), ""
 		}, "not a measured headline entrant"},
 		{"rank and reason", func(b *Board) { b.Leaderboard[0].Rows[0].Unranked = UnrankedNoisy }, "exactly one of a rank"},
@@ -109,6 +109,15 @@ func TestValidateRejects(t *testing.T) {
 		{"looser A/A than the rule", func(b *Board) { b.Method.AALimit = 0.03 }, "A/A 0.03"},
 		{"longer timed rungs than the rule", func(b *Board) { b.Method.SingleAboveNs = 2e9 }, "timed rungs to 2000000000 ns"},
 		{"fewer rounds than the rule", func(b *Board) { b.Method.MinRounds = 3 }, "rounds 3 to 20, width"},
+		{"check against an unknown entrant", func(b *Board) { b.Coverage[1].Checks[0].Against = "syntaxir/go/nobody" }, `unknown entrant "syntaxir/go/nobody"`},
+		{"reference entrant on an equivalent cell", func(b *Board) { b.Coverage[5].State = CoverageEquivalent; b.Coverage[5].Evidence = "x" }, "a reference entrant true on a equivalent cell"},
+		{"plain entrant on a reference cell", func(b *Board) {
+			for i := range b.Entrants {
+				if e := &b.Entrants[i]; e.ID == "go-stdlib/go-parser" {
+					e.Reference, e.LeavesOut = false, ""
+				}
+			}
+		}, "a reference entrant false on a reference cell"},
 		{"no limit of a timed rung", func(b *Board) { b.Method.SingleAboveNs = 0 }, "method: no limit of a timed rung"},
 	} {
 		t.Run(c.name, func(t *testing.T) {

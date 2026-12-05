@@ -140,3 +140,17 @@ func TestFrameworksAndCoverage(t *testing.T) {
 		t.Errorf("%d cells, want 9", len(cov))
 	}
 }
+
+// TestReferences checks that only a difference on a case that its corpus decides makes an entrant a
+// reference, and that what its rows leave out counts those cases.
+func TestReferences(t *testing.T) {
+	either := board.ConformanceDifference{Case: "i_1", Expect: board.ConformanceEither, Entrant: board.ConformanceReject, Against: board.ConformanceAccept}
+	decided := board.ConformanceDifference{Case: "n_1", Expect: board.ConformanceReject, Entrant: board.ConformanceAccept, Against: board.ConformanceReject}
+	got := References([]board.ConformanceCheck{
+		{Entrant: "go-stdlib/encoding-json", Corpus: "JSONTestSuite", Cases: 3, Differences: []board.ConformanceDifference{either}},
+		{Entrant: "go-stdlib/encoding-csv", Corpus: "RFC 4180 edges", Cases: 4, Differences: []board.ConformanceDifference{either, decided}},
+	})
+	if len(got) != 1 || got["go-stdlib/encoding-csv"] != "decides 1 of the 4 cases of RFC 4180 edges otherwise than SyntaxIR" {
+		t.Errorf("References = %v", got)
+	}
+}

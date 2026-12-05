@@ -86,7 +86,15 @@ func Build(c Capture) (*board.Board, error) {
 	if err != nil {
 		return nil, err
 	}
-	if b.Leaderboard, err = Leaderboard(parts, size); err != nil {
+	var conf conformance.Result
+	if err := json.Unmarshal(c.Conformance, &conf); err != nil {
+		return nil, fmt.Errorf("conformance.json: %w", err)
+	}
+	if conf.Schema != conformance.Schema {
+		return nil, fmt.Errorf("conformance.json: schema %d, want %d", conf.Schema, conformance.Schema)
+	}
+	references := References(conf.Checks)
+	if b.Leaderboard, err = Leaderboard(parts, size, references); err != nil {
 		return nil, err
 	}
 
@@ -148,7 +156,7 @@ func Build(c Capture) (*board.Board, error) {
 	b.Method = Method()
 
 	// The catalogue of what the views name.
-	if b.Entrants, err = entrants(b, run.Toolchains.Node); err != nil {
+	if b.Entrants, err = entrants(b, run.Toolchains.Node, references); err != nil {
 		return nil, err
 	}
 	if b.Frameworks, err = Frameworks(b.Entrants, Versions{SyntaxIR: run.SyntaxIR.Commit[:12], Go: run.Toolchains.Go,
@@ -157,13 +165,6 @@ func Build(c Capture) (*board.Board, error) {
 	}
 	if b.Grammars, err = grammars(b); err != nil {
 		return nil, err
-	}
-	var conf conformance.Result
-	if err := json.Unmarshal(c.Conformance, &conf); err != nil {
-		return nil, fmt.Errorf("conformance.json: %w", err)
-	}
-	if conf.Schema != conformance.Schema {
-		return nil, fmt.Errorf("conformance.json: schema %d, want %d", conf.Schema, conformance.Schema)
 	}
 	if b.Coverage, err = Coverage(b.Grammars, b.Frameworks, conf.Checks); err != nil {
 		return nil, err
@@ -299,8 +300,9 @@ func Rounds(r stats.Continuation) string {
 const EditBound = 0.10
 
 // entrants returns the entrants that the views name, SyntaxIR's first, each with the command that
-// reruns the parts that measure it.
-func entrants(b *board.Board, node string) ([]board.Entrant, error) {
+// reruns the parts that measure it. An entrant of references is a reference row with what it
+// leaves out.
+func entrants(b *board.Board, node string, references map[string]string) ([]board.Entrant, error) {
 	parts := map[string][]string{}
 	add := func(id, part string) {
 		if !slices.Contains(parts[id], part) {
@@ -335,6 +337,9 @@ func entrants(b *board.Board, node string) ([]board.Entrant, error) {
 		e, err := EntrantOf(id, node)
 		if err != nil {
 			return nil, err
+		}
+		if leaves, ok := references[id]; ok && !e.Reference {
+			e.Reference, e.LeavesOut = true, leaves
 		}
 		slices.Sort(ps)
 		e.Reproduce = "go run ./cmd/timed -main SYNTAXIR -continuation -parts " + strings.Join(ps, ",")
