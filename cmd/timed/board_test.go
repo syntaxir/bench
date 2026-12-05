@@ -112,3 +112,55 @@ func TestCheckAgainst(t *testing.T) {
 		t.Error("a changed file was accepted")
 	}
 }
+
+// TestPublishedFilesWithhold builds the files of a board version from a capture whose wedge part
+// measured pigeon and participle with numbers of their own, and scans every file but board.json for
+// their names and numbers, raw or as RESULTS.md renders them. It checks that the version keeps the
+// wedge section when nothing is withheld, and fails when a file that is not line-oriented names a
+// withheld framework.
+func TestPublishedFilesWithhold(t *testing.T) {
+	wedge := syntheticWedge(3)
+	wedge = strings.ReplaceAll(wedge, "pigeon-16 100 3000 ns/op", "pigeon-16 100 31415 ns/op")
+	wedge = strings.ReplaceAll(wedge, "participle-16 100 4000 ns/op", "participle-16 100 27182 ns/op")
+	wedge = "# rounds-taken: BenchmarkWedge/json/long/pigeon 9 (interval)\n" + wedge
+	files := map[string][]byte{}
+	for _, f := range captureFiles {
+		files[f.key] = []byte("{}\n")
+	}
+	files["go"], files["ts"], files["size"], files["wedge"] = goResults(t), []byte(syntheticTS(3)), []byte(syntheticSizes()), []byte(wedge)
+	files["sweep-hostile"] = []byte(`{"entrant":"syntaxir/go/generated","ns":5}` + "\n" + `{"entrant":"pigeon/go","ns":31415}` + "\n")
+
+	out, err := publishedFiles(files, []byte(`{"frameworks":["pigeon","participle"]}`), []string{"pigeon", "participle"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for path, data := range out {
+		if path == "board.json" {
+			continue
+		}
+		for _, leak := range []string{"pigeon", "participle", "31415", "27182", "31.4 µs", "27.2 µs"} {
+			if strings.Contains(string(data), leak) {
+				t.Errorf("%s publishes %q", path, leak)
+			}
+		}
+	}
+	if w := string(out["results/results-wedge.txt"]); !strings.HasPrefix(w, "# withheld: 73 lines") || !strings.Contains(w, "BenchmarkWedge/json/long/sxir-16") {
+		t.Errorf("the published wedge results:\n%.300s", w)
+	}
+	if strings.Contains(string(out["RESULTS.md"]), "Other Go Parser Generators") {
+		t.Error("RESULTS.md keeps the wedge section")
+	}
+	if s := string(out["results/sweep-hostile.jsonl"]); !strings.Contains(s, "syntaxir/go/generated") {
+		t.Errorf("the hostile sweep lost SyntaxIR's runs: %s", s)
+	}
+
+	all, err := publishedFiles(files, []byte("{}"), nil)
+	if err != nil || !strings.Contains(string(all["RESULTS.md"]), "Other Go Parser Generators") || !strings.Contains(string(all["results/results-wedge.txt"]), "31415") {
+		t.Errorf("with nothing withheld the version changed (err %v)", err)
+	}
+
+	files["classes"] = []byte(`{"pigeon/go": "Linear"}`)
+	if _, err := publishedFiles(files, []byte("{}"), []string{"pigeon", "participle"}); err == nil || !strings.Contains(err.Error(), "results/classes.json mentions pigeon") {
+		t.Errorf("a JSON file naming pigeon: err = %v", err)
+	}
+}

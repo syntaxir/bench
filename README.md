@@ -115,9 +115,13 @@ holds the board's publication rules: only SyntaxIR and the standard library are 
 ranks, and until SyntaxIR leads the standard library every other tool is named with its coverage
 while each of its numbers carries the marker not-yet-measured; another tool's equivalent
 cell on JSON or CSV needs its conformance check; a timed value took between the rule's least and
-most rounds; and no rung whose sweep took longer than 1 s is timed. `publish` checks the
-directory against its manifest, refuses a second board of the same commits, and commits without
-pushing.
+most rounds; and no rung whose sweep took longer than 1 s is timed. The hold covers every file of
+the board version, not only `board.json`: the raw files under `results/` lose the lines that
+mention a withheld tool, each such file saying how many, and `RESULTS.md` leaves out its section
+on the other parser generators. The capture's directory, which stays local, keeps every line.
+`build` and `publish` refuse a version in which any file but `board.json` names a withheld tool.
+`publish` checks the directory against its manifest, refuses a second board of the same commits,
+and commits without pushing.
 
 ## Settings
 
