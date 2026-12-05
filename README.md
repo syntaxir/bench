@@ -79,7 +79,14 @@ it. The timed part then measures the rungs that the sweep completed within 1 s, 
 measured runners and a byte-identical control, under the board's continuation rule, and fails if a
 timed run ends otherwise than its sweep run; a longer rung is shown as its single run, and each
 timed rung carries the sweep time that admitted it. The hostile part first measures the latency of
-a canceled parse; it runs under the exclusive lock like every timed part.
+a canceled parse; it runs under the exclusive lock like every timed part. Every input that a sweep
+or a timed part writes is a header line of its file, `input: CASE BYTES sha256:HEX`, so that a
+reader can regenerate a rung and check that it is the same bytes.
+
+The memory cap is checked by polling the process's resident size with `ps` every 20 ms, which
+costs the measured process a little CPU in both arms alike, so the A/A ratio cancels it; a process
+that rises past the cap and ends between two polls is not caught at the cap, and its peak memory
+from the operating system's accounting shows it above the cap.
 
 ```bash
 go run ./cmd/hostile -main ../syntaxir -out hostile-sweep.jsonl            # the sweeps

@@ -38,10 +38,11 @@
 //	results-size.txt     the sizes of the generated Go and TypeScript parsers, as the checkout's
 //	                     go run ./bench/metrics collect -parts sizes reports them (size)
 //	results-hostile.jsonl  the board's hostile part: the cancellation runs and the timed runs of the
-//	                     rungs that a hostile sweep completed (-hostile-sweep), one JSON line each
-//	                     (hostile)
+//	                     rungs that a hostile sweep completed (-hostile-sweep), one JSON line each,
+//	                     with an input line (CASE BYTES sha256:HEX) per input in the header (hostile)
 //	results-scaling.jsonl  the board's scaling part: the timed runs, warm for -warm, of the rungs
-//	                     that a scaling sweep completed (-scaling-sweep) (scaling)
+//	                     that a scaling sweep completed (-scaling-sweep), with an input line per
+//	                     input in the header (scaling)
 //	settings/STAMP-PROFILE.txt  the settings part (settings.go): each flag of the checkout set
 //	                     against the profile, timed by cmd/profilematrix against the profile's own
 //	                     parsers; only the runs that some flag still takes its last timing from are

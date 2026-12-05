@@ -90,7 +90,7 @@ func (s Sweep) Timed(control Runner, rule stats.Continuation, units []Unit, warm
 	}
 	// Each unit's input is written once, by its index, and read by every round.
 	for i, u := range units {
-		if err := os.WriteFile(filepath.Join(inputs, fmt.Sprint(i)), u.Case.Make(u.InputBytes), 0o644); err != nil {
+		if err := s.writeInput(u.Case, filepath.Join(inputs, fmt.Sprint(i)), u.Case.Make(u.InputBytes)); err != nil {
 			return err
 		}
 	}

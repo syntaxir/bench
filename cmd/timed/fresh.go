@@ -57,7 +57,12 @@ func captureFresh(c *timedConfig, prov *provenance, part, sweepPath, node string
 		corpus.Warm = warm
 		prov.extra = append(prov.extra, "warm: "+warm.String())
 	}
-	if err := freshproc.Capture(corpus, c.harness, c.root, filepath.Join(c.work, "fresh-"+part), node, sweep, corpus.Warm, emit); err != nil {
+	// Each input that a timed or cancellation run parses is a header line, as the other parts' are.
+	input := func(line string) error {
+		prov.extra = append(prov.extra, "input: "+line)
+		return nil
+	}
+	if err := freshproc.Capture(corpus, c.harness, c.root, filepath.Join(c.work, "fresh-"+part), node, sweep, corpus.Warm, emit, input); err != nil {
 		return nil, nil, err
 	}
 	runs, err := freshproc.ReadRuns(b.Bytes())

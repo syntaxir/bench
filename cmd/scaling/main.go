@@ -1,6 +1,7 @@
 // Command scaling runs the scaling part of the performance board: one ordinary input shape per
 // grammar (package scaling) up its size ladder, in a fresh process per run under the external caps,
-// and writes one JSON line per run. -part sweep (the default) runs every rung once per entrant for
+// and writes one JSON line per run, after a line "# input: CASE BYTES sha256:HEX" for each input it
+// writes. -part sweep (the default) runs every rung once per entrant for
 // its outcome, peak memory and units; the ladder of an entrant ends at its first runaway or crash.
 // -part timed times every rung of a sweep's runs (-sweep) that completed within
 // freshproc.TimedLimit: warm, the parse repeated for -warm (1 s) after the first, in rounds of a

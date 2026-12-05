@@ -1,12 +1,18 @@
 package freshproc
 
 import (
+	"bytes"
+	"crypto/sha256"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/syntaxir/bench/stats"
 )
 
 // fakeRunner writes a shell script that behaves as the runner does for the entrant it is given.
@@ -192,6 +198,36 @@ func TestSweepEndsALadderAtARunaway(t *testing.T) {
 	}
 	if runs[len(runs)-1].InputBytes != 8<<10 {
 		t.Errorf("last rung %d, want %d", runs[len(runs)-1].InputBytes, 8<<10)
+	}
+}
+
+// TestSweepRecordsInputs checks that the sweep and the timed part record the line of every input
+// they write, before its runs, with the size and SHA-256 of the bytes that the runs parse.
+func TestSweepRecordsInputs(t *testing.T) {
+	bin := fakeRunner(t)
+	root := t.TempDir()
+	var log []string
+	s := Sweep{Runner: Runner{Bin: bin}, Root: root, Harness: root, Caps: Caps{Wall: 5 * time.Second, MemoryBytes: 4 << 30, InputBytes: 2 << 10},
+		Dir: t.TempDir(), Emit: func(r Run) error { log = append(log, fmt.Sprintf("run %d", r.InputBytes)); return nil },
+		RecordInput: func(line string) error { log = append(log, "input "+line); return nil }}
+	c := Case{ID: "c", Grammar: "json", Valid: true, Make: func(n int) []byte { return bytes.Repeat([]byte("a"), n) }}
+	if err := s.Run([]Case{c}, []Entrant{{ID: "ok"}}); err != nil {
+		t.Fatal(err)
+	}
+	digest := func(n int) string {
+		sum := sha256.Sum256(bytes.Repeat([]byte("a"), n))
+		return fmt.Sprintf("input c %d sha256:%x", n, sum)
+	}
+	want := []string{digest(1024), "run 1024", digest(2048), "run 2048"}
+	if !slices.Equal(log, want) {
+		t.Errorf("sweep log %q, want %q", log, want)
+	}
+	log = nil
+	if err := s.Timed(Runner{Bin: bin}, stats.BoardContinuation, []Unit{{c, Entrant{ID: "ok"}, 1024}}, 0); err != nil {
+		t.Fatal(err)
+	}
+	if len(log) == 0 || log[0] != digest(1024) || slices.Index(log[1:], digest(1024)) >= 0 {
+		t.Errorf("timed log %q: want the input's line once, first", log)
 	}
 }
 

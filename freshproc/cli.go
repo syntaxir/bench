@@ -129,7 +129,10 @@ func Main(corpus Corpus, args []string) error {
 	fmt.Fprintf(f, "# corpus: %s\n# part: %s\n# commit-sha: %s\n# harness-sha: %s\n# started: %s\n",
 		corpus.Name, *part, gitHead(absRoot), gitHead(harness), time.Now().Format(time.RFC3339))
 	enc := json.NewEncoder(f)
-	s := Sweep{Runner: rn, Root: absRoot, Harness: harness, Caps: caps, Dir: dir, Emit: func(r Run) error {
+	s := Sweep{Runner: rn, Root: absRoot, Harness: harness, Caps: caps, Dir: dir, RecordInput: func(line string) error {
+		_, err := fmt.Fprintf(f, "# input: %s\n", line)
+		return err
+	}, Emit: func(r Run) error {
 		cancel := ""
 		if r.CancelNs != nil {
 			cancel = fmt.Sprintf(" canceled in %.3f ms", float64(*r.CancelNs)/1e6)
@@ -222,8 +225,9 @@ func ReadRuns(data []byte) ([]Run, error) {
 // Capture runs the timed parts of a corpus against the SyntaxIR checkout at root, with the
 // runners built into work: its cancellation runs, if it has any, and the timed runs of the rungs
 // that the sweep completed within TimedLimit, a parse repeated warm for warm after the first above
-// 0. Each run goes to emit. It is how a capture of the board times a corpus.
-func Capture(corpus Corpus, harness, root, work, node string, sweep []Run, warm time.Duration, emit func(Run) error) error {
+// 0. Each run goes to emit, and the InputLine of each input that the runs parse to input. It is how
+// a capture of the board times a corpus.
+func Capture(corpus Corpus, harness, root, work, node string, sweep []Run, warm time.Duration, emit func(Run) error, input func(string) error) error {
 	units, err := TimedUnits(sweep, corpus.Cases)
 	if err != nil {
 		return err
@@ -236,7 +240,7 @@ func Capture(corpus Corpus, harness, root, work, node string, sweep []Run, warm 
 	if err != nil {
 		return err
 	}
-	s := Sweep{Runner: rn, Root: root, Harness: harness, Caps: DefaultCaps, Dir: work, Emit: emit}
+	s := Sweep{Runner: rn, Root: root, Harness: harness, Caps: DefaultCaps, Dir: work, Emit: emit, RecordInput: input}
 	if corpus.Cancellation != nil {
 		if err := s.Cancel(control, *corpus.Cancellation, Entrants); err != nil {
 			return err

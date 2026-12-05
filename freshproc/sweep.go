@@ -1,6 +1,8 @@
 package freshproc
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -18,6 +20,27 @@ type Sweep struct {
 	Dir string
 	// Emit receives every run as it ends.
 	Emit func(Run) error
+	// RecordInput, when set, receives the InputLine of every input as it is written, before the
+	// runs that parse it, so that a reader can check the bytes that a rung measured.
+	RecordInput func(line string) error
+}
+
+// InputLine returns how a part's header records an input of a case: "CASE BYTES sha256:HEX", the
+// form of the timed parts' input lines.
+func InputLine(caseID string, data []byte) string {
+	sum := sha256.Sum256(data)
+	return fmt.Sprintf("%s %d sha256:%s", caseID, len(data), hex.EncodeToString(sum[:]))
+}
+
+// writeInput writes the input of a case to path and records its line.
+func (s Sweep) writeInput(c Case, path string, data []byte) error {
+	if err := os.WriteFile(path, data, 0o644); err != nil {
+		return err
+	}
+	if s.RecordInput == nil {
+		return nil
+	}
+	return s.RecordInput(InputLine(c.ID, data))
 }
 
 // Run sweeps the cases with the entrants. The ladder of a case runs from 1 KB in doublings up to
@@ -43,7 +66,7 @@ func (s Sweep) Run(cases []Case, entrants []Entrant) error {
 			}
 			in := c.Make(size)
 			path := filepath.Join(s.Dir, "input")
-			if err := os.WriteFile(path, in, 0o644); err != nil {
+			if err := s.writeInput(c, path, in); err != nil {
 				return err
 			}
 			for _, e := range active {
@@ -88,7 +111,7 @@ func (s Sweep) Cancel(control Runner, cc Cancellation, entrants []Entrant) error
 	}
 	in := c.Make(cc.InputBytes)
 	path := filepath.Join(s.Dir, "input")
-	if err := os.WriteFile(path, in, 0o644); err != nil {
+	if err := s.writeInput(c, path, in); err != nil {
 		return err
 	}
 	grammarPath := Grammars[c.Grammar].Path(s.Root, s.Harness)
