@@ -165,6 +165,9 @@ func TestBuild(t *testing.T) {
 		!strings.Contains(b.Method.Rounds, "more than 1.5% from 1") {
 		t.Errorf("method rounds: %s", b.Method.Rounds)
 	}
+	if !strings.Contains(b.Method.PeakMemory, "timed scaling rung") || !strings.Contains(b.Method.PeakMemory, "first parse and all its repeats") {
+		t.Errorf("method peak memory: %s", b.Method.PeakMemory)
+	}
 	if b.Promise.Total != 1 || b.Method.ComplexityBand != 2.2191 || b.Method.PromiseHolds == "" {
 		t.Errorf("promise %d, method %+v", b.Promise.Total, b.Method)
 	}

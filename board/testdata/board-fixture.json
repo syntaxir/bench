@@ -1837,6 +1837,7 @@
     "editBound": 0.1,
     "complexityBand": 2.2191,
     "promiseHolds": "A control holds its predicted class when its growth stays within the predicted bound.",
+    "peakMemory": "Peak memory is the peak resident set of the measuring process, over the first parse and its warm repeats for a timed scaling rung.",
     "singleAboveNs": 1000000000,
     "rounds": "Every timed value takes at least 6 rounds and at most 20."
   }

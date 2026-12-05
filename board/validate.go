@@ -324,6 +324,9 @@ func (v *validator) board(b *Board) {
 	if b.Method.Rounds == "" {
 		v.fail("method: no statement of the continuation rule")
 	}
+	if b.Method.PeakMemory == "" {
+		v.fail("method: no statement of what peak memory covers")
+	}
 	if b.Method.PromiseHolds == "" {
 		v.fail("method: no definition of a control that holds")
 	}

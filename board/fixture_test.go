@@ -255,7 +255,8 @@ func fixture() *Board {
 		},
 		Method: Method{MinRounds: 6, MaxRounds: 20, MaxWidth: 0.01, Confidence: 0.95, AALimit: 0.015, EditBound: 0.10, ComplexityBand: 2.2191, PromiseHolds: "A control holds its predicted class when its growth stays within the predicted bound.",
 			Rounds: "Every timed value takes at least 6 rounds and at most 20.", SingleAboveNs: 1e9,
-			Bounds: map[Measure]float64{MeasureTime: 1.10, MeasureThroughput: 1.10, MeasurePeakMemory: 1.10, MeasureAllocBytes: 1.05, MeasureUnits: 1.05}},
+			PeakMemory: "Peak memory is the peak resident set of the measuring process, over the first parse and its warm repeats for a timed scaling rung.",
+			Bounds:     map[Measure]float64{MeasureTime: 1.10, MeasureThroughput: 1.10, MeasurePeakMemory: 1.10, MeasureAllocBytes: 1.05, MeasureUnits: 1.05}},
 	}
 }
 

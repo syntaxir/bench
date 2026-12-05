@@ -67,6 +67,7 @@ func TestValidateRejects(t *testing.T) {
 		{"degree without polynomial", func(b *Board) { b.Hostile.Cells[0].TimeGrowth.Degree = f(1) }, "a degree exactly"},
 		{"stop that completes", func(b *Board) { b.Hostile.Stops[0].Outcome = OutcomeCompletes }, "is not a stop"},
 		{"promise count", func(b *Board) { b.Promise.Held = 1 }, "held 1 of 2"},
+		{"peak memory unstated", func(b *Board) { b.Method.PeakMemory = "" }, "no statement of what peak memory covers"},
 		{"holds undefined", func(b *Board) { b.Method.PromiseHolds = "" }, "no definition of a control that holds"},
 		{"holds without a bound", func(b *Board) { b.Promise.Controls[2].Holds = b.Promise.Controls[0].Holds }, "a holds exactly for a predicted bound"},
 		{"no holds with a bound", func(b *Board) { b.Promise.Controls[0].Holds = nil }, "a holds exactly for a predicted bound"},
@@ -91,7 +92,10 @@ func TestValidateRejects(t *testing.T) {
 		{"sweep time on a single run", func(b *Board) { b.Hostile.Cells[4].Runs[0].SweepNs = 2e9 }, "a sweep time on a rung that was not timed"},
 		{"published other tool", func(b *Board) { b.Frameworks[2].Published = true }, "framework pigeon: published, but the board ranks only"},
 		{"withheld row with a time", func(b *Board) { b.Leaderboard[0].Rows[4].TimeNs = timed(40.1e6, 39.8e6, 40.5e6, 0.997) }, "leaderboard json pigeon/go: a value of an unpublished framework"},
-		{"withheld series", func(b *Board) { b.Scaling[0].Series[2] = b.Scaling[0].Series[1]; b.Scaling[0].Series[2].Entrant = "pigeon/go" }, "a series of an unpublished framework"},
+		{"withheld series", func(b *Board) {
+			b.Scaling[0].Series[2] = b.Scaling[0].Series[1]
+			b.Scaling[0].Series[2].Entrant = "pigeon/go"
+		}, "a series of an unpublished framework"},
 		{"withheld size", func(b *Board) { b.Sizes[3].GeneratedSourceBytes = marked(MarkerGeneratesNothing) }, "size calc pigeon/go: a value of an unpublished framework"},
 		{"no limit of a timed rung", func(b *Board) { b.Method.SingleAboveNs = 0 }, "method: no limit of a timed rung"},
 	} {

@@ -336,7 +336,7 @@ type Measure string
 const (
 	MeasureTime       Measure = "time"        // ns
 	MeasureThroughput Measure = "throughput"  // bytes per second
-	MeasurePeakMemory Measure = "peak-memory" // peak RSS bytes of a fresh process
+	MeasurePeakMemory Measure = "peak-memory" // peak RSS bytes of the measuring process (Method.PeakMemory)
 	MeasureAllocBytes Measure = "alloc-bytes" // exact
 	MeasureUnits      Measure = "units"       // exact compute units (SyntaxIR only)
 )
@@ -642,6 +642,10 @@ type Method struct {
 	ComplexityBand float64 `json:"complexityBand"`
 	// PromiseHolds defines, as Markdown, when a complexity control holds its predicted class.
 	PromiseHolds string `json:"promiseHolds"`
+	// PeakMemory states, as Markdown, what a peak-memory value covers: the peak resident set of the
+	// process that measured it, over its one parse for a hostile or a sweep run, and over the first
+	// parse and its warm repeats for a timed scaling rung.
+	PeakMemory string `json:"peakMemory"`
 	// SingleAboveNs is the longest parse of a rung's sweep run that the timed part measures again: a
 	// rung whose sweep parse took longer is shown as its single run, never timed (1 s).
 	SingleAboveNs int64 `json:"singleAboveNs"`

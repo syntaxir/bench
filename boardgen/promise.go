@@ -62,6 +62,13 @@ type PromiseSources struct {
 	ParsingLink, ProofLink string // the files at the commit
 }
 
+// PeakMemory is the board's statement of what a peak-memory value covers, the text of
+// Method.PeakMemory.
+const PeakMemory = "Peak memory is the peak resident set (maximum RSS) of the process that ran the parse, which " +
+	"starts fresh for every run. For a hostile run and for a sweep run, which parse once, it covers that parse. For " +
+	"a timed scaling rung, whose process repeats the parse warm after the first, it covers the first parse and all " +
+	"its repeats; it is the median of that peak over the rounds."
+
 // PromiseHolds is the board's definition of a control that holds its predicted class, the text of
 // Method.PromiseHolds.
 const PromiseHolds = "A control holds its predicted class when its growth in compute units stays within the bound " +
