@@ -102,7 +102,8 @@ type rung struct {
 }
 
 // ladderRungs returns the rungs of one case on one entrant up to and including the first that did
-// not complete (a controlled stop, a runaway or a crash).
+// not complete (an unexpected end, a controlled stop, a runaway or a crash). Only a completed rung
+// may be timed; any other is its sweep's single run.
 func ladderRungs(c freshproc.Case, e freshproc.Entrant, rungs []int, sweep map[ladderKey]freshproc.Run,
 	timed map[ladderKey]map[string][]freshproc.Run, size func(freshproc.Case, int) int64) ([]rung, error) {
 	var out []rung
@@ -113,10 +114,15 @@ func ladderRungs(c freshproc.Case, e freshproc.Entrant, rungs []int, sweep map[l
 		k := ladderKey{c.ID, e.ID, r}
 		run := sweep[k]
 		g := rung{n: size(c, r), outcome: board.Outcome(run.Outcome), units: run.Units, message: run.Message}
+		if run.Outcome == freshproc.UnexpectedEnd {
+			g.message = unexpectedMessage(run)
+		}
 		single := func(x int64) board.Value { v := float64(x); return board.Value{Value: &v, Kind: board.KindSingle} }
 		switch {
 		case run.Outcome == freshproc.Runaway || run.Outcome == freshproc.Crash:
 			g.time, g.peak = single(run.WallNs), single(run.PeakBytes)
+		case timed[k] != nil && run.Outcome != freshproc.Completes:
+			return nil, fmt.Errorf("%s %s %d: timed runs of a rung that ended %s in the sweep", c.ID, e.ID, r, run.Outcome)
 		case timed[k] != nil:
 			var hn, cn, hp, cp []float64
 			for _, t := range timed[k]["head"] {
@@ -138,6 +144,18 @@ func ladderRungs(c freshproc.Case, e freshproc.Entrant, rungs []int, sweep map[l
 		}
 	}
 	return out, nil
+}
+
+// unexpectedMessage labels an unexpected end by what the parse did with its input: accepted an
+// invalid one, or rejected a valid one with its error.
+func unexpectedMessage(run freshproc.Run) string {
+	if run.End == "ok" {
+		return "accepted an invalid input"
+	}
+	if run.Message == "" {
+		return "rejected a valid input"
+	}
+	return "rejected a valid input: " + run.Message
 }
 
 func fillCell(cell *board.Cell, c freshproc.Case, e freshproc.Entrant, rungs []int, sweep map[ladderKey]freshproc.Run,
@@ -221,7 +239,7 @@ func growth(m board.Measure, ps []point) board.GrowthClass {
 }
 
 // Summaries counts, per entrant in the order given, the cells that it has runs in by their growth
-// class in time (a polynomial class per degree) and by their outcome, the outcomes always all four.
+// class in time (a polynomial class per degree) and by their outcome, the outcomes always all five.
 func Summaries(cells []board.Cell, entrants []string) []board.ToolSummary {
 	var out []board.ToolSummary
 	for _, e := range entrants {
@@ -262,7 +280,7 @@ func Summaries(cells []board.Cell, entrants []string) []board.ToolSummary {
 			}
 			s.ByGrowth = append(s.ByGrowth, cc)
 		}
-		for _, o := range []board.Outcome{board.OutcomeCompletes, board.OutcomeControlledStop, board.OutcomeRunaway, board.OutcomeCrash} {
+		for _, o := range []board.Outcome{board.OutcomeCompletes, board.OutcomeUnexpectedEnd, board.OutcomeControlledStop, board.OutcomeRunaway, board.OutcomeCrash} {
 			s.ByOutcome = append(s.ByOutcome, board.ClassCount{Class: string(o), Cases: byOutcome[o]})
 		}
 		out = append(out, s)
@@ -270,13 +288,14 @@ func Summaries(cells []board.Cell, entrants []string) []board.ToolSummary {
 	return out
 }
 
-// Stops returns the cost to stop of every entrant whose ladder on the case did not complete: its
-// first run that did not, at the named rung or, where the ladder ended below it, at the rung where
-// it ended. An entrant that completed the rung has no stop.
+// Stops returns the cost to stop of every entrant whose ladder on the case stopped: its first run
+// that did not complete, at the named rung or, where the ladder ended below it, at the rung where
+// it ended. An entrant that completed the rung has no stop, and neither has one whose ladder ended
+// at an unexpected end, which returned without stopping.
 func Stops(cells []board.Cell, caseID string, inputBytes int64) []board.Stop {
 	var out []board.Stop
 	for _, c := range cells {
-		if c.Case != caseID || c.Marker != "" || c.Outcome == board.OutcomeCompletes {
+		if c.Case != caseID || c.Marker != "" || c.Outcome == board.OutcomeCompletes || c.Outcome == board.OutcomeUnexpectedEnd {
 			continue
 		}
 		last := c.Runs[len(c.Runs)-1]

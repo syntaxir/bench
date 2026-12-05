@@ -28,8 +28,13 @@ var DefaultCaps = Caps{Wall: 10 * time.Second, MemoryBytes: 4 << 30, InputBytes:
 
 // Outcomes of a run.
 const (
-	// Completes: the parse returned a result or an ordinary syntax error.
+	// Completes: the parse returned the end that its input calls for, a result on a valid input or
+	// an ordinary syntax error on an invalid one.
 	Completes = "completes"
+	// UnexpectedEnd: the parse returned an end that its input does not call for, rejecting a valid
+	// input or accepting an invalid one. Its time is not that of the parse the case asks for, so it
+	// is never timed; End says which.
+	UnexpectedEnd = "unexpected-end"
 	// ControlledStop: the parse returned an error from the entrant's own limit.
 	ControlledStop = "controlled-stop"
 	// Runaway: the harness killed the process at a cap.
@@ -47,11 +52,8 @@ type Run struct {
 	Arm     string `json:"arm,omitempty"`
 	Round   int    `json:"round,omitempty"`
 	Outcome string `json:"outcome"`
-	// End is the runner's end of a run that returned: ok, syntax-error or limit.
+	// End is the runner's end of a run that returned: ok, syntax-error, limit or canceled.
 	End string `json:"end,omitempty"`
-	// Unexpected marks a run that returned an end that the input does not call for: a syntax error
-	// on a valid input or a result on an invalid one.
-	Unexpected bool `json:"unexpected,omitempty"`
 	// ParseNs is the time of the parse call that the runner measured; WallNs the time of the whole
 	// process, which is all that is known of a run that did not return.
 	ParseNs int64 `json:"parseNs,omitempty"`
@@ -215,7 +217,9 @@ func runOnce(rn Runner, caps Caps, c Case, e Entrant, grammarPath, inputPath str
 		r.Outcome = ControlledStop
 	case "ok", "syntax-error":
 		r.Outcome = Completes
-		r.Unexpected = (res.End == "ok") != c.Valid
+		if (res.End == "ok") != c.Valid {
+			r.Outcome = UnexpectedEnd
+		}
 	default:
 		return r, fmt.Errorf("%s on %s: unknown end %q", e.ID, c.ID, res.End)
 	}

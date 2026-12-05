@@ -191,7 +191,8 @@ func readRuns(path string) ([]Run, error) {
 }
 
 // ReadRuns reads runs, one JSON line each, skipping empty lines and the "# key: value" lines of a
-// header.
+// header. It refuses a field that Run does not have and an outcome that is not one of the five, so
+// that a record of another format is never read as a run that completed.
 func ReadRuns(data []byte) ([]Run, error) {
 	var runs []Run
 	for i, line := range strings.Split(string(data), "\n") {
@@ -200,8 +201,18 @@ func ReadRuns(data []byte) ([]Run, error) {
 			continue
 		}
 		var r Run
-		if err := json.Unmarshal([]byte(line), &r); err != nil {
+		dec := json.NewDecoder(strings.NewReader(line))
+		dec.DisallowUnknownFields()
+		if err := dec.Decode(&r); err != nil {
 			return nil, fmt.Errorf("line %d: %w", i+1, err)
+		}
+		if dec.More() {
+			return nil, fmt.Errorf("line %d: data after the run", i+1)
+		}
+		switch r.Outcome {
+		case Completes, UnexpectedEnd, ControlledStop, Runaway, Crash:
+		default:
+			return nil, fmt.Errorf("line %d: unknown outcome %q", i+1, r.Outcome)
 		}
 		runs = append(runs, r)
 	}

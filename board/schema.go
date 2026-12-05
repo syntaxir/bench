@@ -400,7 +400,8 @@ type Fit struct {
 type Outcome string
 
 const (
-	OutcomeCompletes      Outcome = "completes"       // a result or an ordinary syntax error before the caps
+	OutcomeCompletes      Outcome = "completes"       // the end the input calls for, a result or an ordinary syntax error, before the caps
+	OutcomeUnexpectedEnd  Outcome = "unexpected-end"  // a valid input rejected or an invalid one accepted; a single run, never timed
 	OutcomeControlledStop Outcome = "controlled-stop" // an error from the tool's own limit, naming the position
 	OutcomeRunaway        Outcome = "runaway"         // killed at the wall-clock or memory cap
 	OutcomeCrash          Outcome = "crash"           // panic, stack overflow, OOM, signal before the caps
@@ -490,7 +491,8 @@ type HostileRun struct {
 	TimeNs    Value  `json:"timeNs"`
 	PeakBytes Value  `json:"peakBytes"`
 	Units     *int64 `json:"units,omitempty"`
-	// Message is the error of a controlled stop or the crash's first line.
+	// Message is the error of a controlled stop, what an unexpected end did (with the error of a
+	// rejected valid input), or the crash's first line.
 	Message string `json:"message,omitempty"`
 	// SweepNs is, for a timed run, the parse time of the sweep's single run of the rung, which
 	// admitted the rung to the timed part: at most Method.SingleAboveNs. It is absent otherwise.
@@ -501,7 +503,7 @@ type HostileRun struct {
 type ToolSummary struct {
 	Entrant   string       `json:"entrant"`
 	ByGrowth  []ClassCount `json:"byGrowth"`  // time growth classes, polynomial split by degree
-	ByOutcome []ClassCount `json:"byOutcome"` // the four outcomes
+	ByOutcome []ClassCount `json:"byOutcome"` // the five outcomes
 }
 
 // ClassCount is a number of cases in one class.

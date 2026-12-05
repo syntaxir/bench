@@ -47,7 +47,8 @@ type Unit struct {
 }
 
 // TimedUnits returns the units of the timed part from the runs of a sweep of the cases: every rung
-// that completed with a parse of at most TimedLimit, in the order of the sweep.
+// that completed with a parse of at most TimedLimit, in the order of the sweep. A rung that ended
+// otherwise, an unexpected end included, stays the sweep's single run.
 func TimedUnits(runs []Run, cases []Case) ([]Unit, error) {
 	byID := map[string]Case{}
 	for _, c := range cases {
@@ -76,7 +77,7 @@ func TimedUnits(runs []Run, cases []Case) ([]Unit, error) {
 // rotates every round, until the continuation rule ends each unit's rounds. The time of a run is
 // that of its one parse in a fresh process, or with warm above 0, the mean of the parse repeated
 // warm for that long after the first. A run that does not complete, which the sweep did, fails the
-// part.
+// part: a stop, a cap, a crash, or an end that its input does not call for.
 func (s Sweep) Timed(control Runner, rule stats.Continuation, units []Unit, warm time.Duration) error {
 	type state struct {
 		head, control []float64

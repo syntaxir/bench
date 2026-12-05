@@ -232,7 +232,7 @@ func hostilePage(c Capture, l Ladder) (board.Hostile, error) {
 				if !slices.Contains(bc.SizesBytes, r.InputBytes) {
 					bc.SizesBytes = append(bc.SizesBytes, r.InputBytes)
 				}
-				if r.Outcome != board.OutcomeCompletes {
+				if r.Outcome != board.OutcomeCompletes && r.Outcome != board.OutcomeUnexpectedEnd {
 					stopped = min(stopped, r.InputBytes)
 				}
 			}

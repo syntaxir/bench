@@ -58,7 +58,7 @@ var (
 	markers        = []Marker{MarkerNotYetMeasured, MarkerNotMeasured, MarkerNoEquivalent, MarkerNotWritten, MarkerNotReproducible, MarkerNotHonoured, MarkerGeneratesNothing}
 	unrankedWhy    = []Unranked{UnrankedVariant, UnrankedReference, UnrankedNoisy, UnrankedUnchecked, UnrankedMarked}
 	measures       = []Measure{MeasureTime, MeasureThroughput, MeasurePeakMemory, MeasureAllocBytes, MeasureUnits}
-	outcomes       = []Outcome{OutcomeCompletes, OutcomeControlledStop, OutcomeRunaway, OutcomeCrash}
+	outcomes       = []Outcome{OutcomeCompletes, OutcomeUnexpectedEnd, OutcomeControlledStop, OutcomeRunaway, OutcomeCrash}
 	growthClasses  = []string{"linear", "polynomial", "exponential", "undetermined"}
 	verdicts       = []string{"proportional", "grows-faster", "noisy", "undetermined"}
 	latencyKinds   = []string{"short", "first-parse", "edit"}
@@ -158,8 +158,8 @@ func (v *validator) value(where string, x Value) {
 }
 
 // rung checks the timing of a rung's values: a rung is timed only when its sweep run completed with
-// a parse of at most Method.SingleAboveNs, and any other is shown as that single run. The sweep
-// time is given exactly for a rung with a timed value.
+// a parse of at most Method.SingleAboveNs, and any other, an unexpected end included, is shown as
+// that single run. The sweep time is given exactly for a rung with a timed value.
 func (v *validator) rung(where string, outcome Outcome, sweepNs int64, values ...Value) {
 	timed := false
 	for _, x := range values {
@@ -577,7 +577,8 @@ func (v *validator) hostile(b *Board, entrants, cases, families, grammars map[st
 	for _, s := range h.Stops {
 		v.ref("stop", "case", s.Case, cases)
 		v.ref("stop", "entrant", s.Entrant, entrants)
-		if !oneOf(s.Outcome, outcomes) || s.Outcome == OutcomeCompletes {
+		// An unexpected end is not a stop: the parse returned, but not the end its input calls for.
+		if !oneOf(s.Outcome, outcomes) || s.Outcome == OutcomeCompletes || s.Outcome == OutcomeUnexpectedEnd {
 			v.fail("stop %s/%s: outcome %q is not a stop", s.Case, s.Entrant, s.Outcome)
 		}
 		v.value("stop "+s.Case+"/"+s.Entrant+" timeNs", s.TimeNs)

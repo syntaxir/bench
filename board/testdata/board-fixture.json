@@ -1365,12 +1365,48 @@
       {
         "case": "json-deep",
         "entrant": "go-stdlib/json-valid",
-        "marker": "not-yet-measured",
+        "runs": [
+          {
+            "inputBytes": 1024,
+            "outcome": "completes",
+            "timeNs": {
+              "value": 3000,
+              "kind": "timed",
+              "lo": 2940,
+              "hi": 3060,
+              "aa": 1,
+              "rounds": 6
+            },
+            "peakBytes": {
+              "value": 5000000,
+              "kind": "timed",
+              "lo": 4950000,
+              "hi": 5050000,
+              "aa": 1,
+              "rounds": 6
+            },
+            "sweepNs": 3000
+          },
+          {
+            "inputBytes": 2048,
+            "outcome": "unexpected-end",
+            "timeNs": {
+              "value": 4000,
+              "kind": "single"
+            },
+            "peakBytes": {
+              "value": 5000000,
+              "kind": "single"
+            },
+            "message": "rejected a valid input: exceeded max nesting depth"
+          }
+        ],
+        "outcome": "unexpected-end",
         "timeGrowth": {
-          "class": ""
+          "class": "undetermined"
         },
         "memoryGrowth": {
-          "class": ""
+          "class": "undetermined"
         }
       },
       {
@@ -1453,6 +1489,10 @@
             "cases": 1
           },
           {
+            "class": "unexpected-end",
+            "cases": 0
+          },
+          {
             "class": "controlled-stop",
             "cases": 1
           },
@@ -1488,6 +1528,10 @@
             "cases": 0
           },
           {
+            "class": "unexpected-end",
+            "cases": 0
+          },
+          {
             "class": "controlled-stop",
             "cases": 0
           },
@@ -1512,6 +1556,41 @@
         "byOutcome": [
           {
             "class": "completes",
+            "cases": 1
+          },
+          {
+            "class": "unexpected-end",
+            "cases": 0
+          },
+          {
+            "class": "controlled-stop",
+            "cases": 0
+          },
+          {
+            "class": "runaway",
+            "cases": 0
+          },
+          {
+            "class": "crash",
+            "cases": 0
+          }
+        ]
+      },
+      {
+        "entrant": "go-stdlib/json-valid",
+        "byGrowth": [
+          {
+            "class": "undetermined",
+            "cases": 1
+          }
+        ],
+        "byOutcome": [
+          {
+            "class": "completes",
+            "cases": 0
+          },
+          {
+            "class": "unexpected-end",
             "cases": 1
           },
           {

@@ -127,6 +127,23 @@ func TestValidateRejects(t *testing.T) {
 			b.Coverage[1].Checks[0].Differences[0].Expect = ConformanceAccept
 		}, "leaderboard[0] json go-stdlib/encoding-json: its conformance check decides a case otherwise, but it is not a reference row"},
 		{"no limit of a timed rung", func(b *Board) { b.Method.SingleAboveNs = 0 }, "method: no limit of a timed rung"},
+		{"timed unexpected end", func(b *Board) {
+			r := &unexpectedCell(b).Runs[1]
+			r.TimeNs, r.PeakBytes, r.SweepNs = timed(4000, 3900, 4100, 1.0), timed(5e6, 4.9e6, 5.1e6, 1.0), 4000
+		}, "a timed value on a rung that ended unexpected-end"},
+		{"sweep time on an unexpected end", func(b *Board) { unexpectedCell(b).Runs[1].SweepNs = 4000 }, "a sweep time on a rung that was not timed"},
+		{"unexpected end before more runs", func(b *Board) {
+			c := unexpectedCell(b)
+			c.Runs = append(c.Runs, rung(4096, OutcomeUnexpectedEnd, 4100, 5e6, nil, "rejected a valid input"))
+		}, "runs after the first that did not complete"},
+		{"unexpected end as a stop", func(b *Board) {
+			b.Hostile.Stops = append(b.Hostile.Stops, Stop{Case: "json-deep", InputBytes: 2048, Entrant: "go-stdlib/json-valid",
+				Outcome: OutcomeUnexpectedEnd, TimeNs: single(4000), PeakBytes: single(5e6)})
+		}, `outcome "unexpected-end" is not a stop`},
+		{"unexpected end on a scaling point", func(b *Board) {
+			p := &b.Scaling[0].Series[0].Fits[0].Points[0]
+			p.Outcome = OutcomeUnexpectedEnd
+		}, "a timed value on a rung that ended unexpected-end"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			b := fixture()
@@ -137,6 +154,16 @@ func TestValidateRejects(t *testing.T) {
 			}
 		})
 	}
+}
+
+// unexpectedCell returns the fixture's hostile cell that ends at an unexpected end.
+func unexpectedCell(b *Board) *Cell {
+	for i := range b.Hostile.Cells {
+		if c := &b.Hostile.Cells[i]; c.Outcome == OutcomeUnexpectedEnd {
+			return c
+		}
+	}
+	panic("the fixture has no unexpected end")
 }
 
 // TestReferencePerEntrant checks that a reference is a property of an entrant on a grammar: on a

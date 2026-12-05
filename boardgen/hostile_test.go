@@ -92,7 +92,7 @@ func TestHostileCells(t *testing.T) {
 	}
 
 	sums := Summaries(cells, []string{sxir.ID, std.ID})
-	if len(sums) != 2 || len(sums[0].ByOutcome) != 4 || sums[0].ByOutcome[1].Cases != 1 || sums[1].ByOutcome[2].Cases != 1 ||
+	if len(sums) != 2 || len(sums[0].ByOutcome) != 5 || sums[0].ByOutcome[2].Cases != 1 || sums[1].ByOutcome[3].Cases != 1 ||
 		len(sums[0].ByGrowth) != 1 || sums[0].ByGrowth[0].Class != "undetermined" || sums[0].ByGrowth[0].Cases != 1 {
 		t.Errorf("summaries: %+v", sums)
 	}
@@ -103,6 +103,61 @@ func TestHostileCells(t *testing.T) {
 	}
 	if got := Stops(cells, deep.ID, 2048); len(got) != 0 {
 		t.Errorf("stops below the stopping rung: %+v", got)
+	}
+}
+
+// TestHostileCellsUnexpectedEnd checks a ladder that ends at an unexpected end: the rung is the
+// sweep's single run with its label, even where its parse was short enough to time; the cell takes
+// the outcome, which the summary counts, and has no stop; and timed runs of such a rung fail the
+// build.
+func TestHostileCellsUnexpectedEnd(t *testing.T) {
+	deep := freshproc.Case{ID: "json-deep", Family: "nesting", Grammar: "json", Valid: true}
+	std, _ := freshproc.EntrantByID("go-stdlib/encoding-json")
+	sweep := []freshproc.Run{
+		{Case: deep.ID, Entrant: std.ID, InputBytes: 1024, Outcome: freshproc.Completes, End: "ok", ParseNs: 3000, WallNs: 1e6, PeakBytes: 5e6},
+		{Case: deep.ID, Entrant: std.ID, InputBytes: 2048, Outcome: freshproc.UnexpectedEnd, End: "syntax-error", ParseNs: 4000, WallNs: 1e6, PeakBytes: 5e6,
+			Message: "exceeded max nesting depth"},
+		{Case: deep.ID, Entrant: std.ID, InputBytes: 4096, Outcome: freshproc.UnexpectedEnd, End: "syntax-error", ParseNs: 4100, WallNs: 1e6, PeakBytes: 5e6},
+	}
+	l := Ladder{Cases: []freshproc.Case{deep}, Entrants: []freshproc.Entrant{std}, Sweep: sweep,
+		Size: func(_ freshproc.Case, rung int) int64 { return int64(rung) }}
+	cells, err := HostileCells(l)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := cells[0]
+	if c.Outcome != board.OutcomeUnexpectedEnd || len(c.Runs) != 2 {
+		t.Fatalf("cell: %+v", c)
+	}
+	last := c.Runs[1]
+	if last.Outcome != board.OutcomeUnexpectedEnd || last.TimeNs.Kind != board.KindSingle || *last.TimeNs.Value != 4000 ||
+		last.SweepNs != 0 || last.Message != "rejected a valid input: exceeded max nesting depth" {
+		t.Errorf("the unexpected end: %+v", last)
+	}
+	if m := unexpectedMessage(freshproc.Run{End: "ok"}); m != "accepted an invalid input" {
+		t.Errorf("an accepted invalid input: %q", m)
+	}
+	if s := Summaries(cells, []string{std.ID}); s[0].ByOutcome[1].Class != string(board.OutcomeUnexpectedEnd) || s[0].ByOutcome[1].Cases != 1 {
+		t.Errorf("summary: %+v", s)
+	}
+	if got := Stops(cells, deep.ID, 2048); len(got) != 0 {
+		t.Errorf("an unexpected end as a stop: %+v", got)
+	}
+
+	// Timed runs of the rung that ended unexpectedly, as if the timed part had measured it.
+	for round := 1; round <= 6; round++ {
+		for _, arm := range []string{freshproc.ArmHead, freshproc.ArmControl} {
+			l.Timed = append(l.Timed, freshproc.Run{Case: deep.ID, Entrant: std.ID, InputBytes: 2048, Arm: arm, Round: round,
+				Outcome: freshproc.Completes, ParseNs: 4000, PeakBytes: 5e6})
+		}
+	}
+	if _, err := HostileCells(l); err == nil {
+		t.Error("timed runs of a rung that ended unexpectedly were accepted")
+	}
+	// A timed run that itself ended unexpectedly.
+	l.Timed = []freshproc.Run{{Case: deep.ID, Entrant: std.ID, InputBytes: 1024, Arm: freshproc.ArmHead, Round: 1, Outcome: freshproc.UnexpectedEnd}}
+	if _, err := HostileCells(l); err == nil {
+		t.Error("a timed run that ended unexpectedly was accepted")
 	}
 }
 

@@ -16,4 +16,17 @@ func TestReadRuns(t *testing.T) {
 	if _, err := ReadRuns([]byte("{\n")); err == nil {
 		t.Error("a broken line was accepted")
 	}
+	// A record of the earlier format, which marked an unexpected end beside the outcome completes,
+	// is refused rather than read as a completed run.
+	old := `{"case":"a","entrant":"e","inputBytes":1024,"outcome":"completes","end":"syntax-error","unexpected":true,"wallNs":5,"peakBytes":7}`
+	if _, err := ReadRuns([]byte(old)); err == nil {
+		t.Error("a record with an unknown field was accepted")
+	}
+	if _, err := ReadRuns([]byte(`{"case":"a","entrant":"e","inputBytes":1024,"outcome":"finished","wallNs":5,"peakBytes":7}`)); err == nil {
+		t.Error("an unknown outcome was accepted")
+	}
+	runs, err = ReadRuns([]byte(`{"case":"a","entrant":"e","inputBytes":1024,"outcome":"unexpected-end","end":"syntax-error","wallNs":5,"peakBytes":7}`))
+	if err != nil || len(runs) != 1 || runs[0].Outcome != UnexpectedEnd {
+		t.Errorf("an unexpected end: %+v, %v", runs, err)
+	}
 }

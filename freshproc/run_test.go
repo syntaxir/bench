@@ -42,25 +42,24 @@ func TestRunOnceOutcomes(t *testing.T) {
 	valid := Case{ID: "valid", Valid: true}
 	invalid := Case{ID: "invalid", Valid: false}
 	cases := []struct {
-		entrant    string
-		c          Case
-		caps       Caps
-		outcome    string
-		end        string
-		unexpected bool
-		capName    string
-		message    string
+		entrant string
+		c       Case
+		caps    Caps
+		outcome string
+		end     string
+		capName string
+		message string
 	}{
-		{"ok", valid, caps, Completes, "ok", false, "", ""},
-		{"ok", invalid, caps, Completes, "ok", true, "", ""},
-		{"syntax", invalid, caps, Completes, "syntax-error", false, "", "unexpected token"},
-		{"syntax", valid, caps, Completes, "syntax-error", true, "", "unexpected token"},
-		{"limit", valid, caps, ControlledStop, "limit", false, "", "limit exceeded: Depth"},
-		{"panic", valid, caps, Crash, "", false, "", "panic: boom"},
-		{"silent", valid, caps, Crash, "", false, "", "exit status 0"},
-		{"signal", valid, caps, Crash, "", false, "", "segmentation fault"},
-		{"hang", valid, Caps{Wall: 300 * time.Millisecond, MemoryBytes: 4 << 30}, Runaway, "", false, "wall", "killed at the wall cap"},
-		{"hang", valid, Caps{Wall: 5 * time.Second, MemoryBytes: 1}, Runaway, "", false, "memory", "killed at the memory cap"},
+		{"ok", valid, caps, Completes, "ok", "", ""},
+		{"ok", invalid, caps, UnexpectedEnd, "ok", "", ""},
+		{"syntax", invalid, caps, Completes, "syntax-error", "", "unexpected token"},
+		{"syntax", valid, caps, UnexpectedEnd, "syntax-error", "", "unexpected token"},
+		{"limit", valid, caps, ControlledStop, "limit", "", "limit exceeded: Depth"},
+		{"panic", valid, caps, Crash, "", "", "panic: boom"},
+		{"silent", valid, caps, Crash, "", "", "exit status 0"},
+		{"signal", valid, caps, Crash, "", "", "segmentation fault"},
+		{"hang", valid, Caps{Wall: 300 * time.Millisecond, MemoryBytes: 4 << 30}, Runaway, "", "wall", "killed at the wall cap"},
+		{"hang", valid, Caps{Wall: 5 * time.Second, MemoryBytes: 1}, Runaway, "", "memory", "killed at the memory cap"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.entrant+"/"+tc.c.ID+"/"+tc.capName, func(t *testing.T) {
@@ -68,8 +67,8 @@ func TestRunOnceOutcomes(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if r.Outcome != tc.outcome || r.End != tc.end || r.Unexpected != tc.unexpected || r.Cap != tc.capName {
-				t.Errorf("got %+v, want outcome %s end %q unexpected %v cap %q", r, tc.outcome, tc.end, tc.unexpected, tc.capName)
+			if r.Outcome != tc.outcome || r.End != tc.end || r.Cap != tc.capName {
+				t.Errorf("got %+v, want outcome %s end %q cap %q", r, tc.outcome, tc.end, tc.capName)
 			}
 			if !strings.Contains(r.Message, tc.message) {
 				t.Errorf("message %q, want it to contain %q", r.Message, tc.message)

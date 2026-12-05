@@ -172,4 +172,14 @@ func TestScalingCards(t *testing.T) {
 		Size: func(_ freshproc.Case, rung int) int64 { return int64(rung) }}); err == nil {
 		t.Error("a timed run that crashed was accepted")
 	}
+
+	// A scaling input is an ordinary valid input: a rung that ends unexpectedly refuses the series,
+	// so that no fit rests on a parse that rejected its input.
+	unexpected := append([]freshproc.Run{}, sweep...)
+	unexpected[len(unexpected)-1].Outcome, unexpected[len(unexpected)-1].End = freshproc.UnexpectedEnd, "syntax-error"
+	_, err = ScalingCards(Ladder{Cases: []freshproc.Case{c}, Entrants: []freshproc.Entrant{sxir, std}, Sweep: unexpected, Timed: timed,
+		Size: func(_ freshproc.Case, rung int) int64 { return int64(rung) }})
+	if err == nil || !strings.Contains(err.Error(), "which the input does not call for") {
+		t.Errorf("an unexpected end on a scaling ladder: %v", err)
+	}
 }

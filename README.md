@@ -69,12 +69,17 @@ The performance board measures two corpora one fresh process per run, under exte
 10 s of wall time, 4 GB of memory and 64 MB of input: the hostile corpus (`hostile/`), inputs
 built to make parsers blow up, and the scaling ladders (`scaling/`), one ordinary input shape per
 grammar from 1 KB upward in doublings. Each runs in two steps. The sweep runs every rung once per
-entrant and records how it ended (completes, controlled stop, runaway or crash), its time, peak
-memory and compute units; it times nothing, so it runs beside other work. The timed part then
-measures the rungs that the sweep completed within 1 s, in rounds of the measured runners and a
-byte-identical control, under the board's continuation rule; a longer rung is shown as its single
-run, and each timed rung carries the sweep time that admitted it. The hostile part first measures the
-latency of a canceled parse; it runs under the exclusive lock like every timed part.
+entrant and records how it ended (completes, unexpected end, controlled stop, runaway or crash),
+its time, peak memory and compute units; it times nothing, so it runs beside other work. A run
+completes when it returns the end that its input calls for, a result on a valid input or a syntax
+error on an invalid one; one that rejects a valid input or accepts an invalid one ends
+unexpectedly, which is a result of its own: the hostile cell shows it as a labelled single run that
+ends its ladder, never timed or ranked, and a scaling ladder, whose inputs are all valid, refuses
+it. The timed part then measures the rungs that the sweep completed within 1 s, in rounds of the
+measured runners and a byte-identical control, under the board's continuation rule, and fails if a
+timed run ends otherwise than its sweep run; a longer rung is shown as its single run, and each
+timed rung carries the sweep time that admitted it. The hostile part first measures the latency of
+a canceled parse; it runs under the exclusive lock like every timed part.
 
 ```bash
 go run ./cmd/hostile -main ../syntaxir -out hostile-sweep.jsonl            # the sweeps

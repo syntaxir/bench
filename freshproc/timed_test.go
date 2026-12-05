@@ -18,6 +18,7 @@ func TestTimedUnits(t *testing.T) {
 		{Case: c.ID, Entrant: e.ID, InputBytes: 2048, Outcome: Completes, ParseNs: TimedLimit.Nanoseconds()},
 		{Case: c.ID, Entrant: e.ID, InputBytes: 4096, Outcome: Completes, ParseNs: TimedLimit.Nanoseconds() + 1},
 		{Case: c.ID, Entrant: e.ID, InputBytes: 1024, Outcome: ControlledStop, ParseNs: 10},
+		{Case: c.ID, Entrant: e.ID, InputBytes: 1024, Outcome: UnexpectedEnd, End: "syntax-error", ParseNs: 10},
 		{Case: c.ID, Entrant: e.ID, InputBytes: 1024, Outcome: Runaway},
 		{Case: c.ID, Entrant: e.ID, InputBytes: 1024, Outcome: Completes, ParseNs: 10, Arm: ArmHead, Round: 1},
 		{Case: c.ID, Entrant: e.ID, InputBytes: 1024, Outcome: Completes, ParseNs: 10, CancelAfterNs: 1},
@@ -113,6 +114,18 @@ func TestTimedFailsOnAStop(t *testing.T) {
 	c := Case{ID: "c", Grammar: "json", Valid: true, Make: func(n int) []byte { return make([]byte, n) }}
 	err := s.Timed(Runner{Bin: bin}, stats.BoardContinuation, []Unit{{c, Entrant{ID: "limit"}, 16}}, 0)
 	if err == nil || !strings.Contains(err.Error(), "completed in the sweep") {
+		t.Errorf("err %v", err)
+	}
+}
+
+// TestTimedFailsOnAnUnexpectedEnd checks that a rung that ended as its input calls for in the
+// sweep, but rejects its valid input in a timed round, fails the part instead of being timed.
+func TestTimedFailsOnAnUnexpectedEnd(t *testing.T) {
+	bin := fakeRunner(t)
+	s := Sweep{Runner: Runner{Bin: bin}, Caps: Caps{Wall: 5 * time.Second, MemoryBytes: 4 << 30}, Dir: t.TempDir(), Emit: func(Run) error { return nil }}
+	c := Case{ID: "c", Grammar: "json", Valid: true, Make: func(n int) []byte { return make([]byte, n) }}
+	err := s.Timed(Runner{Bin: bin}, stats.BoardContinuation, []Unit{{c, Entrant{ID: "syntax"}, 16}}, 0)
+	if err == nil || !strings.Contains(err.Error(), UnexpectedEnd) || !strings.Contains(err.Error(), "completed in the sweep") {
 		t.Errorf("err %v", err)
 	}
 }

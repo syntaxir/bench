@@ -100,8 +100,8 @@ func caseGrammar(cases []freshproc.Case, id string) string {
 func seriesFits(c freshproc.Case, e freshproc.Entrant, rungs []int, sweep map[ladderKey]freshproc.Run,
 	timed map[ladderKey]map[string][]freshproc.Run, size func(freshproc.Case, int) int64) ([]board.Fit, error) {
 	for _, r := range rungs {
-		if run := sweep[ladderKey{c.ID, e.ID, r}]; run.Unexpected {
-			return nil, fmt.Errorf("%s %s %d: the parse ended %s, which the input does not call for", c.ID, e.ID, r, run.End)
+		if run := sweep[ladderKey{c.ID, e.ID, r}]; run.Outcome == freshproc.UnexpectedEnd {
+			return nil, fmt.Errorf("%s %s %d: the parse ended %s, which the input does not call for (%s)", c.ID, e.ID, r, run.End, run.Message)
 		}
 	}
 	rs, err := ladderRungs(c, e, rungs, sweep, timed, size)
