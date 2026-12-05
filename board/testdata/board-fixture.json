@@ -934,6 +934,52 @@
           ]
         },
         {
+          "entrant": "syntaxir/ts/generated",
+          "fits": [
+            {
+              "measure": "throughput",
+              "points": [
+                {
+                  "inputBytes": 1024,
+                  "value": {
+                    "value": 20000000,
+                    "kind": "timed",
+                    "lo": 19800000,
+                    "hi": 20200000,
+                    "aa": 1,
+                    "rounds": 6
+                  },
+                  "sweepNs": 1000000
+                },
+                {
+                  "inputBytes": 2048,
+                  "value": {
+                    "value": 22000000,
+                    "kind": "timed",
+                    "lo": 21800000,
+                    "hi": 22200000,
+                    "aa": 1,
+                    "rounds": 6
+                  },
+                  "sweepNs": 1000000
+                },
+                {
+                  "inputBytes": 4096,
+                  "value": {
+                    "value": 25000000,
+                    "kind": "single"
+                  },
+                  "outcome": "unexpected-end",
+                  "message": "rejected a valid input: 1:4090: unexpected end of input"
+                }
+              ],
+              "bound": 1.1,
+              "verdict": "undetermined",
+              "doubling": "too few increments of time to fit a slope"
+            }
+          ]
+        },
+        {
           "entrant": "pigeon/go",
           "marker": "not-yet-measured"
         }

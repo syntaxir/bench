@@ -169,6 +169,11 @@ func fixture() *Board {
 				{Measure: MeasurePeakMemory, Bound: 1.10, Verdict: "undetermined", Doubling: "too few completed sizes for a slope", Points: []Point{
 					{InputBytes: 1024, SweepNs: 1e6, Value: timed(7e6, 6.9e6, 7.1e6, 1.0)}, {InputBytes: 2048, Value: single(4e9), Outcome: OutcomeRunaway}}, FromSingleRuns: true},
 			}},
+			{Entrant: "syntaxir/ts/generated", Fits: []Fit{
+				{Measure: MeasureThroughput, Bound: 1.10, Verdict: "undetermined", Doubling: "too few increments of time to fit a slope", Points: []Point{
+					{InputBytes: 1024, SweepNs: 1e6, Value: timed(20e6, 19.8e6, 20.2e6, 1.0)}, {InputBytes: 2048, SweepNs: 1e6, Value: timed(22e6, 21.8e6, 22.2e6, 1.0)},
+					{InputBytes: 4096, Value: single(25e6), Outcome: OutcomeUnexpectedEnd, Message: "rejected a valid input: 1:4090: unexpected end of input"}}},
+			}},
 			{Entrant: "pigeon/go", Marker: MarkerNotYetMeasured},
 		}}},
 		Hostile: Hostile{

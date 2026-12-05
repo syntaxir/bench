@@ -95,27 +95,24 @@ func caseGrammar(cases []freshproc.Case, id string) string {
 	return ""
 }
 
-// seriesFits builds the fits of one entrant on one case from its rungs, in increasing order. An
-// ordinary input that a parse rejects, or accepts against its validity, fails the fits.
+// seriesFits builds the fits of one entrant on one case from its rungs, in increasing order, up to
+// the first that did not complete, which is the labelled last point. A rung that ended
+// unexpectedly, an ordinary input rejected or accepted against its validity, is shown as its single
+// run, and the fits use only the completed points before it.
 func seriesFits(c freshproc.Case, e freshproc.Entrant, rungs []int, sweep map[ladderKey]freshproc.Run,
 	timed map[ladderKey]map[string][]freshproc.Run, size func(freshproc.Case, int) int64) ([]board.Fit, error) {
-	for _, r := range rungs {
-		if run := sweep[ladderKey{c.ID, e.ID, r}]; run.Outcome == freshproc.UnexpectedEnd {
-			return nil, fmt.Errorf("%s %s %d: the parse ended %s, which the input does not call for (%s)", c.ID, e.ID, r, run.End, run.Message)
-		}
-	}
 	rs, err := ladderRungs(c, e, rungs, sweep, timed, size)
 	if err != nil {
 		return nil, err
 	}
 	var times, peaks, units []point
 	for _, r := range rs {
-		o := r.outcome
+		o, msg := r.outcome, r.message
 		if o == board.OutcomeCompletes {
-			o = ""
+			o, msg = "", ""
 		}
-		times = append(times, point{n: r.n, v: r.time, outcome: o, sweepNs: r.sweepNs})
-		peaks = append(peaks, point{n: r.n, v: r.peak, outcome: o, sweepNs: r.sweepNs})
+		times = append(times, point{n: r.n, v: r.time, outcome: o, message: msg, sweepNs: r.sweepNs})
+		peaks = append(peaks, point{n: r.n, v: r.peak, outcome: o, message: msg, sweepNs: r.sweepNs})
 		if e.Units && r.outcome == board.OutcomeCompletes {
 			if r.units == nil {
 				return nil, fmt.Errorf("%s %s %d: no compute units from an entrant that counts them", c.ID, e.ID, r.n)
@@ -140,7 +137,8 @@ type point struct {
 	n       int64
 	v       board.Value
 	outcome board.Outcome
-	sweepNs int64 // of a timed rung, as rung.sweepNs
+	message string // of a point with an outcome
+	sweepNs int64  // of a timed rung, as rung.sweepNs
 }
 
 // nouns are the words of a measure's cost in a fit's doubling sentence.
@@ -158,11 +156,17 @@ var nouns = map[board.Measure]string{
 // positive, or that lies within the noise of its two points (their intervals overlap, or a point is
 // noisy), makes the slope noisy. The verdict is noisy, proportional (slope within the measure's
 // bound), grows-faster, or undetermined with fewer than two positive increments. The worst doubling
-// is the largest ratio of consecutive increments.
-func fit(m board.Measure, ps []point) board.Fit {
+// is the largest ratio of consecutive increments. A point that ended unexpectedly is shown but not
+// fitted: its time is not that of the parse its input calls for.
+func fit(m board.Measure, all []point) board.Fit {
 	f := board.Fit{Measure: m, Bound: Bounds[m]}
-	for _, p := range ps {
-		f.Points = append(f.Points, board.Point{InputBytes: p.n, Value: p.v, Outcome: p.outcome, SweepNs: p.sweepNs})
+	var ps []point
+	for _, p := range all {
+		f.Points = append(f.Points, board.Point{InputBytes: p.n, Value: p.v, Outcome: p.outcome, Message: p.message, SweepNs: p.sweepNs})
+		if p.outcome == board.OutcomeUnexpectedEnd {
+			continue
+		}
+		ps = append(ps, p)
 		f.FromSingleRuns = f.FromSingleRuns || p.v.Kind == board.KindSingle
 	}
 	type inc struct {

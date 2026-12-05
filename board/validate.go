@@ -333,13 +333,27 @@ func (v *validator) board(b *Board) {
 					v.fail("%s %s: verdict %s with slope %v; a fit is undetermined exactly when it has no slope", w, f.Measure, f.Verdict, f.Slope != nil)
 				}
 				single := false
-				for _, p := range f.Points {
-					v.value(fmt.Sprintf("%s %s at %d", w, f.Measure, p.InputBytes), p.Value)
+				for i, p := range f.Points {
+					pw := fmt.Sprintf("%s %s at %d", w, f.Measure, p.InputBytes)
+					v.value(pw, p.Value)
 					o := p.Outcome
 					if o == "" {
 						o = OutcomeCompletes
 					}
-					v.rung(fmt.Sprintf("%s %s at %d", w, f.Measure, p.InputBytes), o, p.SweepNs, p.Value)
+					if o == OutcomeCompletes && p.Message != "" {
+						v.fail("%s: a message on a completed point", pw)
+					}
+					if o != OutcomeCompletes && i != len(f.Points)-1 {
+						v.fail("%s: points after the first that did not complete", pw)
+					}
+					v.rung(pw, o, p.SweepNs, p.Value)
+					// A point that ended unexpectedly is shown, labelled, but no slope uses it.
+					if o == OutcomeUnexpectedEnd {
+						if p.Message == "" {
+							v.fail("%s: an unexpected end without what it did", pw)
+						}
+						continue
+					}
 					single = single || p.Value.Kind == KindSingle
 				}
 				if single != f.FromSingleRuns {

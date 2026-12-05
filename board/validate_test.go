@@ -140,10 +140,22 @@ func TestValidateRejects(t *testing.T) {
 			b.Hostile.Stops = append(b.Hostile.Stops, Stop{Case: "json-deep", InputBytes: 2048, Entrant: "go-stdlib/json-valid",
 				Outcome: OutcomeUnexpectedEnd, TimeNs: single(4000), PeakBytes: single(5e6)})
 		}, `outcome "unexpected-end" is not a stop`},
-		{"unexpected end on a scaling point", func(b *Board) {
-			p := &b.Scaling[0].Series[0].Fits[0].Points[0]
-			p.Outcome = OutcomeUnexpectedEnd
+		{"timed unexpected end on a scaling point", func(b *Board) {
+			ps := b.Scaling[0].Series[0].Fits[0].Points
+			p := &ps[len(ps)-1]
+			p.Outcome, p.Message = OutcomeUnexpectedEnd, "rejected a valid input"
+			p.Value, p.SweepNs = timed(*p.Value.Value, *p.Value.Value*0.99, *p.Value.Value*1.01, 1.0), 1000
 		}, "a timed value on a rung that ended unexpected-end"},
+		{"scaling point after an unexpected end", func(b *Board) {
+			p := &b.Scaling[0].Series[0].Fits[0].Points[0]
+			p.Outcome, p.Message, p.Value, p.SweepNs = OutcomeUnexpectedEnd, "rejected a valid input", single(*p.Value.Value), 0
+		}, "points after the first that did not complete"},
+		{"unlabelled unexpected end on a scaling point", func(b *Board) {
+			ps := b.Scaling[0].Series[0].Fits[0].Points
+			p := &ps[len(ps)-1]
+			p.Outcome, p.Value, p.SweepNs = OutcomeUnexpectedEnd, single(*p.Value.Value), 0
+		}, "an unexpected end without what it did"},
+		{"message on a completed scaling point", func(b *Board) { b.Scaling[0].Series[0].Fits[0].Points[0].Message = "x" }, "a message on a completed point"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			b := fixture()

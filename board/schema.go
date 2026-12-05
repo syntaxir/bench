@@ -363,8 +363,12 @@ type ScalingSeries struct {
 type Point struct {
 	InputBytes int64 `json:"inputBytes"`
 	Value      Value `json:"value"`
-	// Outcome is set when the run did not complete (a stopped or killed entrant's last point).
+	// Outcome is set when the run did not complete: the last point of an entrant that stopped, was
+	// killed, crashed or ended unexpectedly. The fit uses no point that ended unexpectedly.
 	Outcome Outcome `json:"outcome,omitempty"`
+	// Message is, for a point with an outcome, the error of a controlled stop, how the process ended,
+	// or what an unexpected end did ("rejected a valid input: ..."); absent for a completed point.
+	Message string `json:"message,omitempty"`
 	// SweepNs is, for a timed value, the parse time of the sweep's single run of the rung, which
 	// admitted the rung to the timed part: at most Method.SingleAboveNs. It is absent otherwise.
 	SweepNs int64 `json:"sweepNs,omitempty"`
@@ -380,7 +384,8 @@ type Fit struct {
 	// SlopeNoisy is true when an increment lies within the noise of its two points or is not
 	// positive; it can hold beside any verdict, undetermined included.
 	SlopeNoisy bool `json:"slopeNoisy,omitempty"`
-	// FromSingleRuns is true when the slope uses a point of kind single.
+	// FromSingleRuns is true when the slope uses a point of kind single, which a point that ended
+	// unexpectedly never is.
 	FromSingleRuns bool `json:"fromSingleRuns,omitempty"`
 	// Bound is the slope bound of the verdict: 1.10 for time and peak memory, 1.05 for units and
 	// allocated bytes, 0.10 for an edit against the document's size.

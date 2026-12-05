@@ -73,9 +73,9 @@ entrant and records how it ended (completes, unexpected end, controlled stop, ru
 its time, peak memory and compute units; it times nothing, so it runs beside other work. A run
 completes when it returns the end that its input calls for, a result on a valid input or a syntax
 error on an invalid one; one that rejects a valid input or accepts an invalid one ends
-unexpectedly, which is a result of its own: the hostile cell shows it as a labelled single run that
-ends its ladder, never timed or ranked, and a scaling ladder, whose inputs are all valid, refuses
-it. The timed part then measures the rungs that the sweep completed within 1 s, in rounds of the
+unexpectedly, which is a result of its own: the sweep ends the entrant's ladder there, and the hostile
+cell and the scaling ladder show it as a labelled single run, the last, never timed or ranked; a
+scaling fit uses only the completed points before it. The timed part then measures the rungs that the sweep completed within 1 s, in rounds of the
 measured runners and a byte-identical control, under the board's continuation rule, and fails if a
 timed run ends otherwise than its sweep run; a longer rung is shown as its single run, and each
 timed rung carries the sweep time that admitted it. The hostile part first measures the latency of

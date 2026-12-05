@@ -173,13 +173,42 @@ func TestScalingCards(t *testing.T) {
 		t.Error("a timed run that crashed was accepted")
 	}
 
-	// A scaling input is an ordinary valid input: a rung that ends unexpectedly refuses the series,
-	// so that no fit rests on a parse that rejected its input.
+	// A rung that rejects its valid input is the labelled last point of the series, the sweep's
+	// single run, and the fits use only the completed points before it.
 	unexpected := append([]freshproc.Run{}, sweep...)
-	unexpected[len(unexpected)-1].Outcome, unexpected[len(unexpected)-1].End = freshproc.UnexpectedEnd, "syntax-error"
-	_, err = ScalingCards(Ladder{Cases: []freshproc.Case{c}, Entrants: []freshproc.Entrant{sxir, std}, Sweep: unexpected, Timed: timed,
+	last := &unexpected[len(unexpected)-1] // SyntaxIR at 8192, after three timed rungs
+	last.Outcome, last.End, last.Message = freshproc.UnexpectedEnd, "syntax-error", "1:5: unexpected token"
+	cards, err = ScalingCards(Ladder{Cases: []freshproc.Case{c}, Entrants: []freshproc.Entrant{sxir, std}, Sweep: unexpected, Timed: timed,
 		Size: func(_ freshproc.Case, rung int) int64 { return int64(rung) }})
-	if err == nil || !strings.Contains(err.Error(), "which the input does not call for") {
-		t.Errorf("an unexpected end on a scaling ladder: %v", err)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range cards[0].Series[0].Fits {
+		p := f.Points[len(f.Points)-1]
+		if f.Measure == board.MeasureUnits {
+			if len(f.Points) != 3 || p.Outcome != "" {
+				t.Errorf("units: %+v, want the three completed points", f.Points)
+			}
+			continue
+		}
+		if len(f.Points) != 4 || p.Outcome != board.OutcomeUnexpectedEnd || p.Message != "rejected a valid input: 1:5: unexpected token" ||
+			p.Value.Kind != board.KindSingle || p.SweepNs != 0 {
+			t.Errorf("%s: last point %+v", f.Measure, p)
+		}
+		// Three timed completed points: two increments, no single run in the slope.
+		if f.FromSingleRuns || f.Slope == nil {
+			t.Errorf("%s: fit %+v, want a slope over the timed completed points only", f.Measure, f)
+		}
+	}
+	// With one completed point before it, the fit is undetermined by the existing rule.
+	short := []freshproc.Run{sweep[0], sweep[2]} // SyntaxIR at 1024 and 2048
+	short[1].Outcome, short[1].End = freshproc.UnexpectedEnd, "syntax-error"
+	cards, err = ScalingCards(Ladder{Cases: []freshproc.Case{c}, Entrants: []freshproc.Entrant{sxir}, Sweep: short,
+		Size: func(_ freshproc.Case, rung int) int64 { return int64(rung) }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if f := cards[0].Series[0].Fits[0]; f.Verdict != "undetermined" || len(f.Points) != 2 || f.Points[1].Message != "rejected a valid input" {
+		t.Errorf("one completed point: %+v", f)
 	}
 }

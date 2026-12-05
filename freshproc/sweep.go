@@ -45,7 +45,8 @@ func (s Sweep) writeInput(c Case, path string, data []byte) error {
 
 // Run sweeps the cases with the entrants. The ladder of a case runs from 1 KB in doublings up to
 // the input cap; an entrant's ladder ends at its first runaway or crash, since a larger input of
-// the same shape only takes it further past the cap.
+// the same shape only takes it further past the cap, and at its first unexpected end, past which
+// the board shows no rung.
 func (s Sweep) Run(cases []Case, entrants []Entrant) error {
 	for _, c := range cases {
 		g, ok := Grammars[c.Grammar]
@@ -77,7 +78,7 @@ func (s Sweep) Run(cases []Case, entrants []Entrant) error {
 				if err != nil {
 					return err
 				}
-				if r.Outcome == Runaway || r.Outcome == Crash {
+				if r.Outcome == Runaway || r.Outcome == Crash || r.Outcome == UnexpectedEnd {
 					stopped[e.ID] = true
 				}
 				if err := s.Emit(r); err != nil {

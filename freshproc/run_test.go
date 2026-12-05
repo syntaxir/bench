@@ -201,6 +201,27 @@ func TestSweepEndsALadderAtARunaway(t *testing.T) {
 	}
 }
 
+// TestSweepEndsALadderAtAnUnexpectedEnd checks that an entrant's ladder ends at its first
+// unexpected end, while another entrant's goes on up the ladder.
+func TestSweepEndsALadderAtAnUnexpectedEnd(t *testing.T) {
+	bin := fakeRunner(t)
+	root := t.TempDir()
+	var got []string
+	s := Sweep{Runner: Runner{Bin: bin}, Root: root, Harness: root, Caps: Caps{Wall: 5 * time.Second, MemoryBytes: 4 << 30, InputBytes: 4 << 10},
+		Dir: t.TempDir(), Emit: func(r Run) error {
+			got = append(got, fmt.Sprintf("%s:%d:%s", r.Entrant, r.InputBytes, r.Outcome))
+			return nil
+		}}
+	c := Case{ID: "c", Grammar: "json", Valid: true, Make: func(n int) []byte { return make([]byte, n) }}
+	if err := s.Run([]Case{c}, []Entrant{{ID: "syntax"}, {ID: "ok"}}); err != nil {
+		t.Fatal(err)
+	}
+	want := "syntax:1024:unexpected-end ok:1024:completes ok:2048:completes ok:4096:completes"
+	if strings.Join(got, " ") != want {
+		t.Errorf("runs %v, want %s", got, want)
+	}
+}
+
 // TestSweepRecordsInputs checks that the sweep and the timed part record the line of every input
 // they write, before its runs, with the size and SHA-256 of the bytes that the runs parse.
 func TestSweepRecordsInputs(t *testing.T) {
