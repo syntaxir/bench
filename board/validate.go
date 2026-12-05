@@ -589,10 +589,17 @@ func (v *validator) withheld(b *Board) {
 			}
 		}
 	}
+	withheld := b.Withheld()
 	for _, c := range b.Leaderboard {
 		for _, r := range c.Rows {
+			w := "leaderboard " + c.Grammar + " " + r.Entrant
 			if held[r.Entrant] {
-				none("leaderboard "+c.Grammar+" "+r.Entrant, r.TimeNs, r.BytesPerSecond, r.AllocBytes, r.Allocs)
+				none(w, r.TimeNs, r.BytesPerSecond, r.AllocBytes, r.Allocs)
+				if r.Rank != nil || r.Tie || r.VersusFastest != "" {
+					v.fail("%s: a rank, tie or comparison on a row of an unpublished framework", w)
+				}
+			} else if len(withheld) > 0 && mention(withheld).MatchString(r.VersusFastest) {
+				v.fail("%s: a comparison with an unpublished framework", w)
 			}
 		}
 	}

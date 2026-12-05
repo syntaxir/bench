@@ -92,6 +92,9 @@ func TestValidateRejects(t *testing.T) {
 		{"sweep time on a single run", func(b *Board) { b.Hostile.Cells[4].Runs[0].SweepNs = 2e9 }, "a sweep time on a rung that was not timed"},
 		{"published other tool", func(b *Board) { b.Frameworks[2].Published = true }, "framework pigeon: published, but the board ranks only"},
 		{"withheld row with a time", func(b *Board) { b.Leaderboard[0].Rows[4].TimeNs = timed(40.1e6, 39.8e6, 40.5e6, 0.997) }, "leaderboard json pigeon/go: a value of an unpublished framework"},
+		{"withheld row with a tie", func(b *Board) { b.Leaderboard[0].Rows[4].Tie = true }, "a rank, tie or comparison on a row of an unpublished framework"},
+		{"withheld row with a comparison", func(b *Board) { b.Leaderboard[0].Rows[4].VersusFastest = "10.3× the fastest's time" }, "a rank, tie or comparison on a row of an unpublished framework"},
+		{"comparison with a withheld tool", func(b *Board) { b.Leaderboard[0].Rows[2].VersusFastest = "0.10× pigeon's time" }, "a comparison with an unpublished framework"},
 		{"withheld series", func(b *Board) {
 			b.Scaling[0].Series[2] = b.Scaling[0].Series[1]
 			b.Scaling[0].Series[2].Entrant = "pigeon/go"
