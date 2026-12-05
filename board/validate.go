@@ -213,9 +213,6 @@ func (v *validator) board(b *Board) {
 		if !oneOf(e.OutputClass, outputClasses) {
 			v.fail("entrant %s: unknown output class %q", e.ID, e.OutputClass)
 		}
-		if e.Reference != (e.LeavesOut != "") {
-			v.fail("entrant %s: a reference row says what it leaves out, and only it", e.ID)
-		}
 	}
 	for _, g := range b.Grammars {
 		for _, s := range g.Sources {
@@ -226,8 +223,16 @@ func (v *validator) board(b *Board) {
 	}
 	seen := map[[2]string]bool{}
 	state := map[[2]string]CoverageState{}
+	decided := map[[2]string]bool{} // grammar and entrant of a check with a decided difference
 	for _, c := range b.Coverage {
 		state[[2]string{c.Grammar, c.Framework}] = c.State
+		for _, ch := range c.Checks {
+			for _, d := range ch.Differences {
+				if d.Expect != ConformanceEither {
+					decided[[2]string{c.Grammar, ch.Entrant}] = true
+				}
+			}
+		}
 		where := "coverage " + c.Grammar + "/" + c.Framework
 		v.ref(where, "grammar", c.Grammar, grammars)
 		v.ref(where, "framework", c.Framework, frameworks)
@@ -262,6 +267,9 @@ func (v *validator) board(b *Board) {
 		}
 	}
 
+	// A cell in the reference state has a reference row of its framework on its grammar, unless none
+	// of the framework's rows there is measured.
+	refRow, measuredRow := map[[2]string]bool{}, map[[2]string]bool{}
 	for i, c := range b.Leaderboard {
 		where := fmt.Sprintf("leaderboard[%d] %s", i, c.Grammar)
 		v.ref(where, "grammar", c.Grammar, grammars)
@@ -280,11 +288,27 @@ func (v *validator) board(b *Board) {
 				v.value(w+" "+name, x)
 			}
 			v.rank(w, r, e, &last)
-			// A reference row is a tool that parses a related language or gives another output: the
-			// row of an entrant that says what it leaves out, on a cell in the reference state.
-			if s := state[[2]string{c.Grammar, e.Framework}]; e.ID != "" && (s == CoverageReference) != e.Reference {
-				v.fail("%s: a reference entrant %v on a %s cell; a reference cell takes reference entrants, and only it", w, e.Reference, s)
+			// A reference row is an entrant that parses a related language or gives another output on
+			// this grammar, or whose own check decides a case otherwise: it says what it leaves out,
+			// and its cell is in the reference state.
+			ref := r.Unranked == UnrankedReference
+			if ref != (r.LeavesOut != "") {
+				v.fail("%s: a reference row says what it leaves out, and only it", w)
 			}
+			cell := [2]string{c.Grammar, e.Framework}
+			if s := state[cell]; ref && s != CoverageReference {
+				v.fail("%s: a reference row on a %s cell", w, s)
+			}
+			if decided[[2]string{c.Grammar, r.Entrant}] && !ref && r.Unranked != UnrankedMarked {
+				v.fail("%s: its conformance check decides a case otherwise, but it is not a reference row", w)
+			}
+			refRow[cell] = refRow[cell] || ref
+			measuredRow[cell] = measuredRow[cell] || r.TimeNs.Marker == ""
+		}
+	}
+	for _, c := range b.Coverage {
+		if cell := [2]string{c.Grammar, c.Framework}; c.State == CoverageReference && measuredRow[cell] && !refRow[cell] {
+			v.fail("coverage %s/%s: in the reference state, but none of its rows is a reference row", c.Grammar, c.Framework)
 		}
 	}
 
@@ -418,7 +442,7 @@ func (v *validator) rank(w string, r Row, e Entrant, last *int) {
 		return
 	}
 	if r.Rank != nil {
-		if !e.Headline || e.Reference || r.TimeNs.Noisy || r.TimeNs.Kind != KindTimed {
+		if !e.Headline || r.TimeNs.Noisy || r.TimeNs.Kind != KindTimed {
 			v.fail("%s: a rank for a row that is not a measured headline entrant", w)
 		}
 		if e.ID != "" && !slices.Contains(RankedFrameworks, e.Framework) {

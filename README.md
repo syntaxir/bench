@@ -108,7 +108,13 @@ the capture's commit (the checkout must be clean there); and the conformance che
 harness at the capture's harness commit: every case of each corpus parsed in a fresh process by
 SyntaxIR's generated Go parser and by each standard-library parser of the grammar, with the cases
 where they accept and reject differently. They are the evidence of the standard library's
-equivalent cells on JSON and CSV, and the board lists their differences. `build` computes every value, rank,
+equivalent cells on JSON and CSV, and the board lists their differences. A reference is a
+property of an entrant on a grammar: an entrant is a reference row there, unranked and saying what
+it leaves out, when it parses a related language or gives another output by nature (encoding/xml
+on XML, go/parser on the arithmetic grammar), or when its own conformance check decides a case of
+the corpus otherwise than SyntaxIR; an entrant whose own check agrees stays ranked. A coverage
+cell summarizes its entrants on the grammar: it is in the reference state when any of them is a
+reference row, and each row's `leavesOut` says which. `build` computes every value, rank,
 verdict and marker of `board.json` and refuses a board that does not validate, or a capture whose
 parts measured different commits, machines or environments, or ran on battery. Validation also
 holds the board's publication rules: only SyntaxIR and the standard library are published and take

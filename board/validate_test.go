@@ -113,14 +113,19 @@ func TestValidateRejects(t *testing.T) {
 		{"longer timed rungs than the rule", func(b *Board) { b.Method.SingleAboveNs = 2e9 }, "timed rungs to 2000000000 ns"},
 		{"fewer rounds than the rule", func(b *Board) { b.Method.MinRounds = 3 }, "rounds 3 to 20, width"},
 		{"check against an unknown entrant", func(b *Board) { b.Coverage[1].Checks[0].Against = "syntaxir/go/nobody" }, `unknown entrant "syntaxir/go/nobody"`},
-		{"reference entrant on an equivalent cell", func(b *Board) { b.Coverage[5].State = CoverageEquivalent; b.Coverage[5].Evidence = "x" }, "a reference entrant true on a equivalent cell"},
-		{"plain entrant on a reference cell", func(b *Board) {
-			for i := range b.Entrants {
-				if e := &b.Entrants[i]; e.ID == "go-stdlib/go-parser" {
-					e.Reference, e.LeavesOut = false, ""
-				}
-			}
-		}, "a reference entrant false on a reference cell"},
+		{"reference row on an equivalent cell", func(b *Board) { b.Coverage[5].State = CoverageEquivalent; b.Coverage[5].Evidence = "x" }, "a reference row on a equivalent cell"},
+		{"reference row without what it leaves out", func(b *Board) { b.Leaderboard[3].Rows[1].LeavesOut = "" }, "a reference row says what it leaves out, and only it"},
+		{"ranked row that says what it leaves out", func(b *Board) { b.Leaderboard[1].Rows[0].LeavesOut = "x" }, "a reference row says what it leaves out, and only it"},
+		{"reference cell without a reference row", func(b *Board) {
+			r := &b.Leaderboard[3].Rows[1] // go/parser on calc
+			r.Unranked, r.LeavesOut, r.VersusFastest = UnrankedVariant, "", "1.75× the fastest's time"
+		}, "coverage calc/go-stdlib: in the reference state, but none of its rows is a reference row"},
+		{"decided entrant left ranked", func(b *Board) {
+			// encoding/json differs on a case that the corpus decides, so the cell turns reference;
+			// encoding/json stays ranked, which only its own reference row would allow.
+			b.Coverage[1].State = CoverageReference
+			b.Coverage[1].Checks[0].Differences[0].Expect = ConformanceAccept
+		}, "leaderboard[0] json go-stdlib/encoding-json: its conformance check decides a case otherwise, but it is not a reference row"},
 		{"no limit of a timed rung", func(b *Board) { b.Method.SingleAboveNs = 0 }, "method: no limit of a timed rung"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -131,6 +136,24 @@ func TestValidateRejects(t *testing.T) {
 				t.Fatalf("Validate = %v, want an error containing %q", err, c.want)
 			}
 		})
+	}
+}
+
+// TestReferencePerEntrant checks that a reference is a property of an entrant on a grammar: on a
+// cell with two entrants, the one whose own check decides a case otherwise becomes a reference row
+// and turns the cell reference, while the other, whose check is absent, stays ranked.
+func TestReferencePerEntrant(t *testing.T) {
+	b := fixture()
+	b.Coverage[1].State = CoverageReference // json/go-stdlib: encoding/json and json.Valid
+	b.Coverage[1].Checks[0].Differences[0].Expect = ConformanceAccept
+	r := &b.Leaderboard[0].Rows[0] // encoding/json, ranked first
+	r.Rank, r.VersusFastest, r.Unranked, r.LeavesOut = nil, "", UnrankedReference, "huge exponents: it rejects a number that the corpus accepts"
+	b.Leaderboard[0].Rows[1].VersusFastest = "fastest"
+	if err := b.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	if v := b.Leaderboard[1].Rows[0]; v.Entrant != "go-stdlib/json-valid" || v.Rank == nil || v.Unranked != "" {
+		t.Fatalf("json.Valid on the same cell: %+v, want it ranked", v)
 	}
 }
 

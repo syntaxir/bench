@@ -13,19 +13,21 @@ func TestPlaceRow(t *testing.T) {
 		part, name string
 		want       Placement
 	}{
-		{"go", "BenchmarkParse/JSON/closure/codepoints-14", Placement{ContestKey{"json", "JSON document, 256 KB", ClassTypedValues}, "syntaxir/go/closure", ""}},
-		{"go", "BenchmarkParse/JSON/bytecode/bytes", Placement{ContestKey{"json", "JSON document, 256 KB", ClassTypedValues}, "syntaxir/go/vm-recursive/bytes", UnrankedVariant}},
-		{"go", "BenchmarkParse/XML/generated/codepoints", Placement{ContestKey{"xml", "XML document, 256 KB", ClassTypedValues}, "syntaxir/go/generated/node", UnrankedVariant}},
-		{"go", "BenchmarkParse/CSV/generated_ast", Placement{ContestKey{"csv", "CSV, 5000 records", ClassTypedValues}, "syntaxir/go/generated", ""}},
-		{"go", "BenchmarkParse/JSON/encoding_json", Placement{ContestKey{"json", "JSON document, 256 KB", ClassTypedValues}, "go-stdlib/encoding-json", ""}},
-		{"go", "BenchmarkParse/XML/encoding_xml", Placement{ContestKey{"xml", "XML document, 256 KB", ClassTypedValues}, "go-stdlib/encoding-xml", UnrankedReference}},
-		{"go", "BenchmarkRecognize/JSON/iterative", Placement{ContestKey{"json", "JSON document, 256 KB", ClassMatching}, "syntaxir/go/vm-iterative/recognize", ""}},
-		{"go", "BenchmarkRecognize/JSON/generated", Placement{ContestKey{"json", "JSON document, 256 KB", ClassMatching}, "syntaxir/go/generated/recognize", ""}},
-		{"go", "BenchmarkRecognize/JSON/json_Valid", Placement{ContestKey{"json", "JSON document, 256 KB", ClassMatching}, "go-stdlib/json-valid", ""}},
-		{"ts", "BenchmarkTS/ParseValue/Outline", Placement{ContestKey{"outline", "outline, 5000 lines", ClassTypedValues}, "syntaxir/ts/generated", ""}},
-		{"ts", "BenchmarkTS/Parse/Outline", Placement{ContestKey{"outline", "outline, 5000 lines", ClassTypedValues}, "syntaxir/ts/generated/node", UnrankedVariant}},
-		{"wedge", "BenchmarkWedge/calc/long/pigeon-8", Placement{ContestKey{"calc", "wedge input, at most 128 KB", ClassTypedValues}, "pigeon/go", UnrankedUnchecked}},
-		{"wedge", "BenchmarkWedge/json/short/sxir", Placement{ContestKey{"json", "wedge input, at most 1 KB", ClassTypedValues}, "syntaxir/go/generated", ""}},
+		{"go", "BenchmarkParse/JSON/closure/codepoints-14", Placement{ContestKey{"json", "JSON document, 256 KB", ClassTypedValues}, "syntaxir/go/closure", "", ""}},
+		{"go", "BenchmarkParse/JSON/bytecode/bytes", Placement{ContestKey{"json", "JSON document, 256 KB", ClassTypedValues}, "syntaxir/go/vm-recursive/bytes", UnrankedVariant, ""}},
+		{"go", "BenchmarkParse/XML/generated/codepoints", Placement{ContestKey{"xml", "XML document, 256 KB", ClassTypedValues}, "syntaxir/go/generated/node", UnrankedVariant, ""}},
+		{"go", "BenchmarkParse/CSV/generated_ast", Placement{ContestKey{"csv", "CSV, 5000 records", ClassTypedValues}, "syntaxir/go/generated", "", ""}},
+		{"go", "BenchmarkParse/JSON/encoding_json", Placement{ContestKey{"json", "JSON document, 256 KB", ClassTypedValues}, "go-stdlib/encoding-json", "", ""}},
+		{"go", "BenchmarkParse/XML/encoding_xml", Placement{ContestKey{"xml", "XML document, 256 KB", ClassTypedValues}, "go-stdlib/encoding-xml", UnrankedReference, "a tree: it reads the tokens"}},
+		{"go", "BenchmarkParse/Arith_LeftRec/go_parser", Placement{ContestKey{"calc-leftrec", "arithmetic, 20000 terms", ClassTypedValues}, "go-stdlib/go-parser", UnrankedReference, "the grammar's own values: it parses the arithmetic as Go expressions"}},
+		{"go", "BenchmarkParse/Arith_OperatorsRule/go_parser", Placement{ContestKey{"calc-operators", "arithmetic, 20000 terms", ClassTypedValues}, "go-stdlib/go-parser", UnrankedReference, "the grammar's own values: it parses the arithmetic as Go expressions"}},
+		{"go", "BenchmarkRecognize/JSON/iterative", Placement{ContestKey{"json", "JSON document, 256 KB", ClassMatching}, "syntaxir/go/vm-iterative/recognize", "", ""}},
+		{"go", "BenchmarkRecognize/JSON/generated", Placement{ContestKey{"json", "JSON document, 256 KB", ClassMatching}, "syntaxir/go/generated/recognize", "", ""}},
+		{"go", "BenchmarkRecognize/JSON/json_Valid", Placement{ContestKey{"json", "JSON document, 256 KB", ClassMatching}, "go-stdlib/json-valid", "", ""}},
+		{"ts", "BenchmarkTS/ParseValue/Outline", Placement{ContestKey{"outline", "outline, 5000 lines", ClassTypedValues}, "syntaxir/ts/generated", "", ""}},
+		{"ts", "BenchmarkTS/Parse/Outline", Placement{ContestKey{"outline", "outline, 5000 lines", ClassTypedValues}, "syntaxir/ts/generated/node", UnrankedVariant, ""}},
+		{"wedge", "BenchmarkWedge/calc/long/pigeon-8", Placement{ContestKey{"calc", "wedge input, at most 128 KB", ClassTypedValues}, "pigeon/go", UnrankedUnchecked, ""}},
+		{"wedge", "BenchmarkWedge/json/short/sxir", Placement{ContestKey{"json", "wedge input, at most 1 KB", ClassTypedValues}, "syntaxir/go/generated", "", ""}},
 	}
 	for _, tc := range cases {
 		got, ok := PlaceRow(tc.part, tc.name)
@@ -134,8 +136,8 @@ func TestPlacementsHoldOtherTools(t *testing.T) {
 	for _, e := range backends {
 		ps = append(ps, Placement{Entrant: e})
 	}
-	for _, s := range stdlibRows {
-		ps = append(ps, Placement{Entrant: s.entrant})
+	for _, e := range stdlibRows {
+		ps = append(ps, Placement{Entrant: e})
 	}
 	for _, p := range ps {
 		framework, _, _ := strings.Cut(p.Entrant, "/")

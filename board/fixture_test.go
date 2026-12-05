@@ -92,8 +92,8 @@ func fixture() *Board {
 				Configuration: "sxir gen -lang ts", Reproduce: "go run ./cmd/timed -parts ts"},
 			{ID: "go-stdlib/encoding-json", Framework: "go-stdlib", Language: "go", Runtime: "Go", OutputClass: ClassTypedValues, Headline: true,
 				Variation: Variation{Label: "encoding/json Unmarshal"}, Configuration: "json.Unmarshal into any", Reproduce: "go run ./cmd/timed -parts go"},
-			{ID: "go-stdlib/go-parser", Framework: "go-stdlib", Language: "go", Runtime: "Go", OutputClass: ClassTypedValues, Headline: true, Reference: true,
-				LeavesOut: "a Go expression's syntax tree, not the calculator's values", Variation: Variation{Label: "go/parser ParseExpr"}, Configuration: "parser.ParseExpr", Reproduce: "go run ./cmd/timed -parts go"},
+			{ID: "go-stdlib/go-parser", Framework: "go-stdlib", Language: "go", Runtime: "Go", OutputClass: ClassTypedValues, Headline: true,
+				Variation: Variation{Label: "go/parser ParseExpr"}, Configuration: "parser.ParseExpr", Reproduce: "go run ./cmd/timed -parts go"},
 			{ID: "go-stdlib/json-valid", Framework: "go-stdlib", Language: "go", Runtime: "Go", OutputClass: ClassMatching, Headline: true,
 				Variation: Variation{Label: "json.Valid"}, Configuration: "json.Valid", Reproduce: "go run ./cmd/timed -parts go"},
 			{ID: "pigeon/go", Framework: "pigeon", Language: "go", Runtime: "Go", OutputClass: ClassTypedValues, Headline: true,
@@ -145,7 +145,8 @@ func fixture() *Board {
 			}},
 			{Grammar: "calc", InputBytes: 65536, InputName: "64 KB", OutputClass: ClassTypedValues, Rows: []Row{
 				{Entrant: gen, TimeNs: timed(1.20e6, 1.19e6, 1.21e6, 1.001), BytesPerSecond: timed(54.6e6, 54.2e6, 55.1e6, 1.001), AllocBytes: exact(0.9e6), Allocs: exact(120), Rank: rank(1), VersusFastest: "fastest"},
-				{Entrant: "go-stdlib/go-parser", TimeNs: timed(2.10e6, 2.08e6, 2.12e6, 1.000), BytesPerSecond: timed(31.2e6, 30.9e6, 31.5e6, 1.000), AllocBytes: exact(3.4e6), Allocs: exact(41000), Unranked: UnrankedReference},
+				{Entrant: "go-stdlib/go-parser", TimeNs: timed(2.10e6, 2.08e6, 2.12e6, 1.000), BytesPerSecond: timed(31.2e6, 30.9e6, 31.5e6, 1.000), AllocBytes: exact(3.4e6), Allocs: exact(41000), Unranked: UnrankedReference,
+					LeavesOut: "a Go expression's syntax tree, not the calculator's values"},
 			}},
 		},
 		Scaling: []ScalingCard{{Grammar: "json", Series: []ScalingSeries{

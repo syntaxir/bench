@@ -182,6 +182,44 @@ func TestBuild(t *testing.T) {
 		t.Errorf("json/go-stdlib: %+v", jsonStd)
 	}
 
+	// encoding/json deciding a case otherwise makes it, and only it, a reference row on json; the
+	// generator and Validate agree on the board, and json.Valid on the same cell stays ranked.
+	var res conformance.Result
+	if err := json.Unmarshal(conf, &res); err != nil {
+		t.Fatal(err)
+	}
+	res.Checks[0].Differences[0].Expect = board.ConformanceAccept
+	differ := c
+	if differ.Conformance, err = json.Marshal(res); err != nil {
+		t.Fatal(err)
+	}
+	db, err := Build(differ)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	rows := map[string]board.Row{}
+	for _, ct := range db.Leaderboard {
+		if ct.Grammar == "json" {
+			for _, r := range ct.Rows {
+				rows[r.Entrant] = r
+			}
+		}
+	}
+	if r := rows["go-stdlib/encoding-json"]; r.Unranked != board.UnrankedReference || r.LeavesOut == "" {
+		t.Errorf("encoding/json with a decided difference: %+v", r)
+	}
+	if r := rows["go-stdlib/json-valid"]; r.Rank == nil || r.LeavesOut != "" {
+		t.Errorf("json.Valid beside a reference row: %+v", r)
+	}
+	for _, cv := range db.Coverage {
+		if cv.Grammar == "json" && cv.Framework == "go-stdlib" && cv.State != board.CoverageReference {
+			t.Errorf("json/go-stdlib with a decided difference: %s", cv.State)
+		}
+	}
+
 	bad := c
 	bad.Timed = map[string][]byte{"go": c.Timed["go"]}
 	if _, err := Build(bad); err == nil {

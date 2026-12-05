@@ -57,9 +57,9 @@ var unmeasured = board.Value{Marker: board.MarkerNotYetMeasured}
 // Leaderboard builds the contests from the timed parts: every row that board.PlaceRow places, in
 // its contest, with its time, throughput, rank, tie and comparison with the fastest. inputBytes
 // gives the size of a contest's input. Allocated bytes and allocations wait for the deterministic
-// part and carry the marker not-yet-measured. The entrants of references, which References gives,
-// are reference rows, never ranked.
-func Leaderboard(parts []Part, inputBytes func(board.ContestKey) (int64, error), references map[string]string) ([]board.Contest, error) {
+// part and carry the marker not-yet-measured. A row whose entrant references gives on its grammar
+// (see References) is a reference row, never ranked.
+func Leaderboard(parts []Part, inputBytes func(board.ContestKey) (int64, error), references map[[2]string]string) ([]board.Contest, error) {
 	type row struct {
 		p    board.Placement
 		time board.Value
@@ -72,8 +72,14 @@ func Leaderboard(parts []Part, inputBytes func(board.ContestKey) (int64, error),
 			if !ok {
 				continue
 			}
-			if _, ref := references[p.Entrant]; ref && p.Unranked == "" {
-				p.Unranked = board.UnrankedReference
+			if leaves, ref := references[[2]string{p.Contest.Grammar, p.Entrant}]; ref {
+				// A reference by its own check outweighs any other reason; one by nature as well
+				// says both what it leaves out by nature and what its check finds.
+				if p.Unranked == board.UnrankedReference {
+					p.LeavesOut += "; " + leaves
+				} else {
+					p.Unranked, p.LeavesOut = board.UnrankedReference, leaves
+				}
 			}
 			arms := part.Rows[name]
 			head, control := arms["head"], arms["control"]
@@ -138,7 +144,7 @@ func Leaderboard(parts []Part, inputBytes func(board.ContestKey) (int64, error),
 			case !measured(r):
 				out.Unranked = board.UnrankedMarked
 			case r.p.Unranked != "":
-				out.Unranked = r.p.Unranked
+				out.Unranked, out.LeavesOut = r.p.Unranked, r.p.LeavesOut
 			default:
 				out.Unranked = board.UnrankedNoisy
 			}

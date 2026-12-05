@@ -85,11 +85,10 @@ var otherEntrants = map[string]board.Entrant{
 	"go-stdlib/encoding-csv": {Framework: "go-stdlib", OutputClass: board.ClassTypedValues,
 		Variation:     board.Variation{Label: "encoding/csv, ReadAll", Mode: "csv.Reader.ReadAll"},
 		Configuration: "encoding/csv: a csv.Reader's ReadAll of the input, any number of fields per record"},
-	"go-stdlib/encoding-xml": {Framework: "go-stdlib", OutputClass: board.ClassTypedValues, Reference: true, LeavesOut: "a tree: it reads the tokens",
+	"go-stdlib/encoding-xml": {Framework: "go-stdlib", OutputClass: board.ClassTypedValues,
 		Variation:     board.Variation{Label: "encoding/xml, Token loop", Mode: "xml.Decoder.Token"},
 		Configuration: "encoding/xml: an xml.Decoder's Token until the end of the input"},
-	"go-stdlib/go-parser": {Framework: "go-stdlib", OutputClass: board.ClassTypedValues, Reference: true,
-		LeavesOut: "the grammar's own values: it parses the arithmetic as Go expressions",
+	"go-stdlib/go-parser": {Framework: "go-stdlib", OutputClass: board.ClassTypedValues,
 		Variation: board.Variation{Label: "go/parser", Mode: "parser.ParseExpr, parser.ParseFile"},
 		Configuration: "go/parser: parser.ParseExpr of an arithmetic input, which is a Go expression; parser.ParseFile with " +
 			"SkipObjectResolution of a Go file"},
@@ -250,11 +249,12 @@ func decidedDifference(checks []board.ConformanceCheck) bool {
 	return false
 }
 
-// References returns, of each entrant that a check finds deciding a case of its corpus otherwise
-// than SyntaxIR, what its rows leave out: such an entrant is shown as a reference, unranked, on the
-// cell that the check is evidence for.
-func References(checks []board.ConformanceCheck) map[string]string {
-	out := map[string]string{}
+// References returns, of each entrant that its own check finds deciding a case of its corpus
+// otherwise than SyntaxIR, keyed by grammar and entrant, what its rows on that grammar leave out:
+// such an entrant is a reference row there, unranked. Another entrant of the same cell whose own
+// check agrees stays ranked.
+func References(checks []board.ConformanceCheck) map[[2]string]string {
+	out := map[[2]string]string{}
 	for _, ch := range checks {
 		n := 0
 		for _, d := range ch.Differences {
@@ -263,7 +263,7 @@ func References(checks []board.ConformanceCheck) map[string]string {
 			}
 		}
 		if n > 0 {
-			out[ch.Entrant] = fmt.Sprintf("decides %d of the %d cases of %s otherwise than SyntaxIR", n, ch.Cases, ch.Corpus)
+			out[[2]string{ch.Grammar, ch.Entrant}] = fmt.Sprintf("decides %d of the %d cases of %s otherwise than SyntaxIR", n, ch.Cases, ch.Corpus)
 		}
 	}
 	return out
@@ -295,9 +295,11 @@ func Coverage(grammars []board.Grammar, frameworks []board.Framework, checks []b
 				if len(c.Checks) == 0 {
 					return nil, fmt.Errorf("coverage %s/%s: no conformance check", g.ID, f.ID)
 				}
-				// A difference on a case that the corpus decides fails the check: the parser is then
-				// shown as a reference, unranked, with its differences. A difference on a case that the
-				// language leaves open is listed and keeps the cell equivalent.
+				// A difference on a case that the corpus decides fails the check: its entrant is then a
+				// reference row on the grammar, unranked, with its differences, and the cell, which
+				// summarizes its entrants, is in the reference state; another entrant of the cell
+				// whose own check agrees stays ranked. A difference on a case that the language
+				// leaves open is listed and keeps the cell equivalent.
 				if decidedDifference(c.Checks) {
 					c.State = board.CoverageReference
 				}

@@ -100,7 +100,7 @@ func TestLeaderboard(t *testing.T) {
 	// An entrant that a conformance check finds deciding cases otherwise is a reference row, and
 	// the rows after it move up a rank.
 	contests, err = Leaderboard([]Part{{Name: "go", Rows: ReadBenchfmt(data)}}, func(board.ContestKey) (int64, error) { return 262144, nil },
-		map[string]string{"go-stdlib/encoding-json": "decides 1 of the 3 cases of a corpus otherwise than SyntaxIR"})
+		map[[2]string]string{{"json", "go-stdlib/encoding-json"}: "decides 1 of the 3 cases of a corpus otherwise than SyntaxIR"})
 	if err != nil {
 		t.Fatal(err)
 	}

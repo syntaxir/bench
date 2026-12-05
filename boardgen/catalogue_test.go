@@ -34,7 +34,7 @@ func TestEntrantOf(t *testing.T) {
 	if e, _ := EntrantOf("syntaxir/ts/generated", "v24.3.0"); e.Runtime != "TypeScript on Node 24.3.0" || e.Language != "typescript" {
 		t.Errorf("TypeScript: %+v", e)
 	}
-	if e, _ := EntrantOf("go-stdlib/encoding-xml", ""); !e.Reference || e.LeavesOut == "" || !e.Headline || e.Runtime != "Go" {
+	if e, _ := EntrantOf("go-stdlib/encoding-xml", ""); !e.Headline || e.Runtime != "Go" {
 		t.Errorf("encoding/xml: %+v", e)
 	}
 	for _, bad := range []string{"syntaxir/go/closure/node", "syntaxir/ts/closure", "syntaxir/go/generated/fast", "antlr/java", "syntaxir/ts/generated"} {
@@ -147,10 +147,51 @@ func TestReferences(t *testing.T) {
 	either := board.ConformanceDifference{Case: "i_1", Expect: board.ConformanceEither, Entrant: board.ConformanceReject, Against: board.ConformanceAccept}
 	decided := board.ConformanceDifference{Case: "n_1", Expect: board.ConformanceReject, Entrant: board.ConformanceAccept, Against: board.ConformanceReject}
 	got := References([]board.ConformanceCheck{
-		{Entrant: "go-stdlib/encoding-json", Corpus: "JSONTestSuite", Cases: 3, Differences: []board.ConformanceDifference{either}},
-		{Entrant: "go-stdlib/encoding-csv", Corpus: "RFC 4180 edges", Cases: 4, Differences: []board.ConformanceDifference{either, decided}},
+		{Grammar: "json", Entrant: "go-stdlib/encoding-json", Corpus: "JSONTestSuite", Cases: 3, Differences: []board.ConformanceDifference{either}},
+		{Grammar: "csv", Entrant: "go-stdlib/encoding-csv", Corpus: "RFC 4180 edges", Cases: 4, Differences: []board.ConformanceDifference{either, decided}},
 	})
-	if len(got) != 1 || got["go-stdlib/encoding-csv"] != "decides 1 of the 4 cases of RFC 4180 edges otherwise than SyntaxIR" {
+	if len(got) != 1 || got[[2]string{"csv", "go-stdlib/encoding-csv"}] != "decides 1 of the 4 cases of RFC 4180 edges otherwise than SyntaxIR" {
 		t.Errorf("References = %v", got)
+	}
+}
+
+// TestReferencePerEntrant checks that a reference is a property of an entrant on a grammar: of two
+// entrants on one cell, the one whose own check decides a case otherwise is a reference row, and
+// the cell, which summarizes them, is reference, while the other, whose own check agrees, stays
+// ranked; the same entrant on another grammar is not touched.
+func TestReferencePerEntrant(t *testing.T) {
+	agree := board.ConformanceCheck{Grammar: "json", Entrant: "go-stdlib/json-valid", Against: "syntaxir/go/generated", Corpus: "JSONTestSuite", Cases: 2, Agree: 2}
+	differ := board.ConformanceCheck{Grammar: "json", Entrant: "go-stdlib/encoding-json", Against: "syntaxir/go/generated", Corpus: "JSONTestSuite", Cases: 2, Agree: 1,
+		Differences: []board.ConformanceDifference{{Case: "n_x", Expect: board.ConformanceReject, Entrant: board.ConformanceAccept, Against: board.ConformanceReject}}}
+	checks := []board.ConformanceCheck{agree, differ}
+	gs := []board.Grammar{{ID: "json"}}
+	cells, err := Coverage(gs, []board.Framework{{ID: "go-stdlib"}}, checks)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(cells) != 1 || cells[0].State != board.CoverageReference || len(cells[0].Checks) != 2 {
+		t.Fatalf("json/go-stdlib: %+v", cells)
+	}
+
+	refs := References(checks)
+	refs[[2]string{"xml", "go-stdlib/json-valid"}] = "another grammar's difference"
+	data := benchfmt([]string{"BenchmarkParse/JSON/encoding_json", "BenchmarkRecognize/JSON/json_Valid", "BenchmarkRecognize/JSON/generated"},
+		func(row, _ string, round int) float64 { return 1000 + float64(len(row)) + float64(round%3) })
+	contests, err := Leaderboard([]Part{{Name: "go", Rows: ReadBenchfmt(data)}}, func(board.ContestKey) (int64, error) { return 262144, nil }, refs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]board.Row{}
+	for _, c := range contests {
+		for _, r := range c.Rows {
+			got[r.Entrant] = r
+		}
+	}
+	if r := got["go-stdlib/encoding-json"]; r.Unranked != board.UnrankedReference || r.Rank != nil ||
+		r.LeavesOut != "decides 1 of the 2 cases of JSONTestSuite otherwise than SyntaxIR" {
+		t.Errorf("encoding/json: %+v, want a reference row that says what it leaves out", r)
+	}
+	if r := got["go-stdlib/json-valid"]; r.Unranked != "" || r.Rank == nil || r.LeavesOut != "" {
+		t.Errorf("json.Valid: %+v, want it ranked", r)
 	}
 }

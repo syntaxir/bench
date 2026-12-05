@@ -127,10 +127,6 @@ type Entrant struct {
 	// the default position unit) and for every entrant of another framework; false for a labelled
 	// variant (limits off, Bytes, another profile).
 	Headline bool `json:"headline"`
-	// Reference is true for a row shown in its class without a rank because its output differs from
-	// the class; LeavesOut says what it leaves out ("no positions").
-	Reference bool   `json:"reference"`
-	LeavesOut string `json:"leavesOut,omitempty"`
 	// Configuration is the full configuration, e.g. the sxir gen options or the tool's mode.
 	Configuration string `json:"configuration"`
 	// Reproduce is the command that reruns this entrant's rows.
@@ -184,8 +180,11 @@ const (
 	// CoverageUnchecked is a grammar measured by the existing harness whose equivalence has not
 	// passed the checks of record 089's Decision 6 yet: the existing wedge grammars.
 	CoverageUnchecked CoverageState = "equivalence-not-checked"
-	// CoverageReference is a tool that parses a related language or gives another output, such as
-	// the standard library's go/parser on arithmetic (Go expressions); its rows are reference rows.
+	// CoverageReference summarizes the framework's entrants on the grammar: at least one of them is
+	// a reference row there, because it parses a related language or gives another output (the
+	// standard library's go/parser on arithmetic, as Go expressions) or because its own conformance
+	// check decides a case otherwise than SyntaxIR. Each such row says what it leaves out; an
+	// entrant of the cell whose own check agrees stays ranked.
 	CoverageReference      CoverageState = "reference"
 	CoverageNotYetMeasured CoverageState = "not-yet-measured"
 	CoverageNotWritten     CoverageState = "grammar-not-written"
@@ -310,6 +309,11 @@ type Row struct {
 	Rank *int `json:"rank,omitempty"`
 	// Unranked says why a row has no rank.
 	Unranked Unranked `json:"unranked,omitempty"`
+	// LeavesOut is set exactly on a reference row and says what the row leaves out on this grammar:
+	// what its output lacks against the class ("a tree: it reads the tokens"), or how many cases of
+	// its own conformance check it decides otherwise than SyntaxIR. Being a reference is a property
+	// of an entrant on a grammar, not of the entrant: go/parser is one on arithmetic, not on Go.
+	LeavesOut string `json:"leavesOut,omitempty"`
 	// Tie is true when the row's difference from the next better-ranked row is within the A/A
 	// spread of either; such rows share the rank.
 	Tie bool `json:"tie,omitempty"`

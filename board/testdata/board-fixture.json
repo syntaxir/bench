@@ -100,7 +100,6 @@
       },
       "outputClass": "typed-values",
       "headline": true,
-      "reference": false,
       "configuration": "sxir gen -optimize speed",
       "reproduce": "go run ./cmd/timed -parts go -bench Parse/JSON/generated"
     },
@@ -118,7 +117,6 @@
       },
       "outputClass": "typed-values",
       "headline": false,
-      "reference": false,
       "configuration": "sxir gen -optimize speed -limits=off",
       "reproduce": "go run ./cmd/timed -parts go"
     },
@@ -138,7 +136,6 @@
       },
       "outputClass": "syntax-tree",
       "headline": true,
-      "reference": false,
       "configuration": "sxir gen -default-value -source-info",
       "reproduce": "go run ./cmd/timed -parts go"
     },
@@ -155,7 +152,6 @@
       },
       "outputClass": "matching",
       "headline": true,
-      "reference": false,
       "configuration": "Recognize",
       "reproduce": "go run ./cmd/timed -parts go"
     },
@@ -172,7 +168,6 @@
       },
       "outputClass": "typed-values",
       "headline": true,
-      "reference": false,
       "configuration": "sxir gen -lang ts",
       "reproduce": "go run ./cmd/timed -parts ts"
     },
@@ -186,7 +181,6 @@
       },
       "outputClass": "typed-values",
       "headline": true,
-      "reference": false,
       "configuration": "json.Unmarshal into any",
       "reproduce": "go run ./cmd/timed -parts go"
     },
@@ -200,8 +194,6 @@
       },
       "outputClass": "typed-values",
       "headline": true,
-      "reference": true,
-      "leavesOut": "a Go expression's syntax tree, not the calculator's values",
       "configuration": "parser.ParseExpr",
       "reproduce": "go run ./cmd/timed -parts go"
     },
@@ -215,7 +207,6 @@
       },
       "outputClass": "matching",
       "headline": true,
-      "reference": false,
       "configuration": "json.Valid",
       "reproduce": "go run ./cmd/timed -parts go"
     },
@@ -230,7 +221,6 @@
       },
       "outputClass": "typed-values",
       "headline": true,
-      "reference": false,
       "configuration": "pigeon v1.3.0, no options",
       "reproduce": "go run ./cmd/timed -parts wedge"
     },
@@ -245,7 +235,6 @@
       },
       "outputClass": "syntax-tree",
       "headline": true,
-      "reference": false,
       "configuration": "",
       "reproduce": ""
     }
@@ -683,7 +672,8 @@
             "value": 41000,
             "kind": "exact"
           },
-          "unranked": "reference"
+          "unranked": "reference",
+          "leavesOut": "a Go expression's syntax tree, not the calculator's values"
         }
       ]
     }

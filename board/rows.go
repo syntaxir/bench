@@ -26,6 +26,8 @@ type Placement struct {
 	// Unranked is empty for a headline row, which is ranked unless it turns out noisy; otherwise
 	// UnrankedVariant, UnrankedReference or UnrankedUnchecked.
 	Unranked Unranked
+	// LeavesOut says what a reference row leaves out on its grammar.
+	LeavesOut string
 }
 
 // Ranked reports whether the row takes part in the ranking of its contest.
@@ -54,17 +56,23 @@ var backends = map[string]string{
 	"generated": "syntaxir/go/generated/node",
 }
 
-// stdlibRows are the standard library's rows of BenchmarkParse and BenchmarkRecognize by their name:
-// the entrant, and whether it is a reference row because its output differs from the class.
-var stdlibRows = map[string]struct {
-	entrant   string
-	reference bool
-}{
-	"encoding_json": {"go-stdlib/encoding-json", false},
-	"encoding_csv":  {"go-stdlib/encoding-csv", false},
-	"encoding_xml":  {"go-stdlib/encoding-xml", true},
-	"go_parser":     {"go-stdlib/go-parser", true},
-	"json_Valid":    {"go-stdlib/json-valid", false},
+// stdlibRows are the standard library's entrants of BenchmarkParse and BenchmarkRecognize by their
+// row name.
+var stdlibRows = map[string]string{
+	"encoding_json": "go-stdlib/encoding-json",
+	"encoding_csv":  "go-stdlib/encoding-csv",
+	"encoding_xml":  "go-stdlib/encoding-xml",
+	"go_parser":     "go-stdlib/go-parser",
+	"json_Valid":    "go-stdlib/json-valid",
+}
+
+// natureReferences are, by grammar and entrant, the reference rows by nature: what an entrant
+// leaves out on a grammar whose class its output differs from. An entrant is a reference only on
+// the grammars named here; elsewhere its row is in the class.
+var natureReferences = map[[2]string]string{
+	{"xml", "go-stdlib/encoding-xml"}:         "a tree: it reads the tokens",
+	{"calc-operators", "go-stdlib/go-parser"}: "the grammar's own values: it parses the arithmetic as Go expressions",
+	{"calc-leftrec", "go-stdlib/go-parser"}:   "the grammar's own values: it parses the arithmetic as Go expressions",
 }
 
 // wedgeGrammars and wedgeSizes name the wedge's grammars and inputs on the board.
@@ -140,13 +148,13 @@ func placeGo(f []string) (Placement, bool) {
 }
 
 func placeStdlib(name string, k ContestKey) (Placement, bool) {
-	s, ok := stdlibRows[name]
+	e, ok := stdlibRows[name]
 	if !ok {
 		return Placement{}, false
 	}
-	p := Placement{Contest: k, Entrant: s.entrant}
-	if s.reference {
-		p.Unranked = UnrankedReference
+	p := Placement{Contest: k, Entrant: e}
+	if leaves, ok := natureReferences[[2]string{k.Grammar, e}]; ok {
+		p.Unranked, p.LeavesOut = UnrankedReference, leaves
 	}
 	return p, true
 }

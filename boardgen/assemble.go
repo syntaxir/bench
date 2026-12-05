@@ -156,7 +156,7 @@ func Build(c Capture) (*board.Board, error) {
 	b.Method = Method()
 
 	// The catalogue of what the views name.
-	if b.Entrants, err = entrants(b, run.Toolchains.Node, references); err != nil {
+	if b.Entrants, err = entrants(b, run.Toolchains.Node); err != nil {
 		return nil, err
 	}
 	if b.Frameworks, err = Frameworks(b.Entrants, Versions{SyntaxIR: run.SyntaxIR.Commit[:12], Go: run.Toolchains.Go,
@@ -300,9 +300,8 @@ func Rounds(r stats.Continuation) string {
 const EditBound = 0.10
 
 // entrants returns the entrants that the views name, SyntaxIR's first, each with the command that
-// reruns the parts that measure it. An entrant of references is a reference row with what it
-// leaves out.
-func entrants(b *board.Board, node string, references map[string]string) ([]board.Entrant, error) {
+// reruns the parts that measure it.
+func entrants(b *board.Board, node string) ([]board.Entrant, error) {
 	parts := map[string][]string{}
 	add := func(id, part string) {
 		if !slices.Contains(parts[id], part) {
@@ -337,9 +336,6 @@ func entrants(b *board.Board, node string, references map[string]string) ([]boar
 		e, err := EntrantOf(id, node)
 		if err != nil {
 			return nil, err
-		}
-		if leaves, ok := references[id]; ok && !e.Reference {
-			e.Reference, e.LeavesOut = true, leaves
 		}
 		slices.Sort(ps)
 		e.Reproduce = "go run ./cmd/timed -main SYNTAXIR -continuation -parts " + strings.Join(ps, ",")
