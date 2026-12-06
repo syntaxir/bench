@@ -18,7 +18,8 @@ import (
 // process that measures one or more rows (a top-level Go benchmark, a TypeScript entry point and
 // workload). Under the rule a row is a timed value of its own: it takes rounds until the rule ends
 // them, and a unit runs, in each round, only its rows that still take one. Only the rows that the
-// rule gives the A/A control (stats.Continuation.Controlled) run in the control arm.
+// rule gives the A/A control (stats.Continuation.Controlled) run in the control arm, and in both
+// arms apart from the rows without it (batches).
 type rounds struct {
 	fixed int
 	rule  *stats.Continuation
@@ -119,6 +120,33 @@ func (r *rounds) open(i int, arm string) []string {
 		}
 	}
 	return rows
+}
+
+// batches returns the rows of unit i that run in the arm this round, in the groups that run in
+// processes of their own: nil without the rule, where a unit runs whole in every arm. Under the
+// rule, head runs its open rows with the control arm apart from its open rows without it, and
+// control runs the first group alone, so that a row with the control shares its processes with the
+// same rows in both arms: a process's other rows (their heap, their warm caches, their code) would
+// otherwise bias head against control.
+func (r *rounds) batches(i int, arm string) [][]string {
+	if r.rule == nil {
+		return nil
+	}
+	var controlled, alone []string
+	for _, name := range r.open(i, arm) {
+		if r.row[name].control {
+			controlled = append(controlled, name)
+		} else {
+			alone = append(alone, name)
+		}
+	}
+	var out [][]string
+	for _, g := range [][]string{controlled, alone} {
+		if len(g) > 0 {
+			out = append(out, g)
+		}
+	}
+	return out
 }
 
 // runs reports whether unit i runs in the arm this round.

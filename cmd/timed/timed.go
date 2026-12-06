@@ -326,10 +326,13 @@ func runGoSuites(c *timedConfig, part string, suites []goSuite, prov *provenance
 					continue
 				}
 				// Without the rule a unit runs whole; under it, only its rows that take this
-				// round in the arm, which may need more than one pattern.
+				// round in the arm, by batch, each of which may need more than one pattern.
 				patterns := []string{u.pattern}
-				if rows := rs.open(i, arm); rows != nil {
-					patterns = coverPatterns(rows)
+				if batches := rs.batches(i, arm); batches != nil {
+					patterns = nil
+					for _, rows := range batches {
+						patterns = append(patterns, coverPatterns(rows)...)
+					}
 				}
 				for _, pattern := range patterns {
 					fmt.Fprintf(os.Stderr, "round %d/%d %s %s\n", round, rs.max(), arm, pattern)

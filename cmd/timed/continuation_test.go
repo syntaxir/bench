@@ -2,6 +2,8 @@ package main
 
 import (
 	"fmt"
+	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -164,6 +166,60 @@ func TestRoundsBoardRule(t *testing.T) {
 	}
 	if n, why := taken(r, wide); n != 6 || why != stats.StopFutile {
 		t.Errorf("a row 10%% wide: %d rounds (%s)", n, why)
+	}
+}
+
+// TestBatchesKeepTheControlledRowsTogether checks that head runs a unit's rows with the control
+// arm in processes apart from its rows without it, by the same patterns as control runs them, so
+// that both arms measure a controlled row beside the same rows; and that a row that stops leaves
+// its batch.
+func TestBatchesKeepTheControlledRowsTogether(t *testing.T) {
+	rule := stats.BoardContinuation
+	r := newRounds(&timedConfig{rule: &rule}, "go", []string{"parse"})
+	rows := []string{"BenchmarkParse/CSV/closure/codepoints", "BenchmarkParse/CSV/closure/bytes", "BenchmarkParse/CSV/bytecode/bytes",
+		"BenchmarkParse/CSV/bytecode/codepoints", "BenchmarkParse/CSV/iterative/bytes"}
+	if err := r.setRows(0, rows); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.plan(); err != nil {
+		t.Fatal(err)
+	}
+	// The codepoints rows are ranked, so controlled; of the three bytes variants, one stratum,
+	// the first by name is controlled.
+	controlled := []string{"BenchmarkParse/CSV/bytecode/bytes", "BenchmarkParse/CSV/bytecode/codepoints", "BenchmarkParse/CSV/closure/codepoints"}
+	alone := []string{"BenchmarkParse/CSV/closure/bytes", "BenchmarkParse/CSV/iterative/bytes"}
+	sorted := func(g [][]string) [][]string {
+		for _, x := range g {
+			slices.Sort(x)
+		}
+		return g
+	}
+	head, control := sorted(r.batches(0, armHead)), sorted(r.batches(0, armControl))
+	if !reflect.DeepEqual(head, [][]string{controlled, alone}) || !reflect.DeepEqual(control, [][]string{controlled}) {
+		t.Fatalf("batches: head %q, control %q", head, control)
+	}
+	if !slices.Equal(coverPatterns(head[0]), coverPatterns(control[0])) {
+		t.Errorf("head runs the controlled rows by %q, control by %q", coverPatterns(head[0]), coverPatterns(control[0]))
+	}
+	// A pattern of head's batches never selects a row of the other batch.
+	for _, p := range coverPatterns(head[0]) {
+		for _, name := range alone {
+			if ok, err := matchLevels(p, name); err != nil {
+				t.Fatal(err)
+			} else if ok {
+				t.Errorf("pattern %s of the controlled rows selects %s", p, name)
+			}
+		}
+	}
+	// Without the rows without the control, head runs one batch.
+	for _, name := range alone {
+		r.row[name].done = true
+	}
+	if got := r.batches(0, armHead); len(got) != 1 {
+		t.Errorf("batches without the unsampled rows: %q", got)
+	}
+	if got := newRounds(&timedConfig{rounds: 3}, "go", []string{"u"}).batches(0, armHead); got != nil {
+		t.Errorf("batches without the rule: %q", got)
 	}
 }
 
