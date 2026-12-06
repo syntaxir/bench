@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/syntaxir/bench/stats"
@@ -47,16 +49,17 @@ type Unit struct {
 }
 
 // TimedUnits returns the units of the timed part from the runs of a sweep of the cases: every rung
-// that completed with a parse of at most TimedLimit, in the order of the sweep. A rung that ended
-// otherwise, an unexpected end included, stays the sweep's single run.
-func TimedUnits(runs []Run, cases []Case) ([]Unit, error) {
+// that completed with a parse of at most TimedLimit and at least floor, in the order of the sweep. A
+// rung that ended otherwise, an unexpected end included, or whose parse took less than floor, stays
+// the sweep's single run.
+func TimedUnits(runs []Run, cases []Case, floor time.Duration) ([]Unit, error) {
 	byID := map[string]Case{}
 	for _, c := range cases {
 		byID[c.ID] = c
 	}
 	var units []Unit
 	for _, r := range runs {
-		if r.Outcome != Completes || r.ParseNs > TimedLimit.Nanoseconds() || r.Arm != "" || r.CancelAfterNs != 0 {
+		if r.Outcome != Completes || r.ParseNs > TimedLimit.Nanoseconds() || r.ParseNs < floor.Nanoseconds() || r.Arm != "" || r.CancelAfterNs != 0 {
 			continue
 		}
 		c, ok := byID[r.Case]
@@ -72,18 +75,46 @@ func TimedUnits(runs []Run, cases []Case) ([]Unit, error) {
 	return units, nil
 }
 
+// controlled returns which units run the A/A control arm under the rule: no unit is ranked, so the
+// rule's share of each stratum, the units of one entrant, spread over the order of their cases and
+// sizes.
+func controlled(rule stats.Continuation, units []Unit) []bool {
+	strata := map[string][]int{}
+	for i, u := range units {
+		strata[u.Entrant.ID] = append(strata[u.Entrant.ID], i)
+	}
+	out := make([]bool, len(units))
+	for _, idx := range strata {
+		slices.SortFunc(idx, func(a, b int) int {
+			if c := strings.Compare(units[a].Case.ID, units[b].Case.ID); c != 0 {
+				return c
+			}
+			return units[a].InputBytes - units[b].InputBytes
+		})
+		for k, i := range idx {
+			out[i] = rule.Controlled(false, k)
+		}
+	}
+	return out
+}
+
 // Timed measures the units by the timed method: rounds in which every unit still measured runs
-// once in the head arm and once in the control arm, the units and the arms in an order that
-// rotates every round, until the continuation rule ends each unit's rounds. The time of a run is
-// that of its one parse in a fresh process, or with warm above 0, the mean of the parse repeated
-// warm for that long after the first. A run that does not complete, which the sweep did, fails the
-// part: a stop, a cap, a crash, or an end that its input does not call for.
+// once in the head arm and, if the rule gives it the A/A control (controlled), once in the control
+// arm, the units and the arms in an order that rotates every round, until the continuation rule ends
+// each unit's rounds. The time of a run is that of its one parse in a fresh process, or with warm
+// above 0, the mean of the parse repeated warm for that long after the first. A run that does not
+// complete, which the sweep did, fails the part: a stop, a cap, a crash, or an end that its input
+// does not call for.
 func (s Sweep) Timed(control Runner, rule stats.Continuation, units []Unit, warm time.Duration) error {
 	type state struct {
 		head, control []float64
+		withControl   bool
 		done          bool
 	}
 	st := make([]state, len(units))
+	for i, c := range controlled(rule, units) {
+		st[i].withControl = c
+	}
 	inputs := filepath.Join(s.Dir, "timed")
 	if err := os.MkdirAll(inputs, 0o755); err != nil {
 		return err
@@ -115,6 +146,9 @@ func (s Sweep) Timed(control Runner, rule stats.Continuation, units []Unit, warm
 			grammarPath := Grammars[u.Case.Grammar].Path(s.Root, s.Harness)
 			for a := range arms {
 				arm := arms[(round+i+a)%2]
+				if arm.name == ArmControl && !st[i].withControl {
+					continue
+				}
 				var r Run
 				if warm > 0 {
 					r, err = RunWarm(arm.rn, s.Caps, u.Case, u.Entrant, grammarPath, path, in, warm)
@@ -144,8 +178,7 @@ func (s Sweep) Timed(control Runner, rule stats.Continuation, units []Unit, warm
 		}
 		for i := range st {
 			if !st[i].done {
-				more, _ := rule.Next(st[i].head, st[i].control, false)
-				st[i].done = !more
+				st[i].done = !rule.Next(st[i].head, st[i].control, false).More
 			}
 		}
 	}

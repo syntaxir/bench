@@ -299,56 +299,106 @@ func runGoSuites(c *timedConfig, part string, suites []goSuite, prov *provenance
 		names[i] = u.suite.importPath() + " " + u.name
 	}
 	rs := newRounds(c, part, names)
-	for round := 1; ; round++ {
+	if rs.continuation() {
+		// The rule decides the rounds of each row, so the rows are listed first, by a run of each
+		// unit's benchmarks once in head; it is not recorded.
 		for i, u := range units {
-			if !rs.runs(i) {
-				continue
+			lines, err := runBench(bins[armHead][u.suite.pkg], c.suiteDir(armHead, u.suite), u.pattern, "1x", nil)
+			if err != nil {
+				return nil, nil, fmt.Errorf("listing the rows of %s: %w", u.name, err)
 			}
-			for _, arm := range rotated(c.arms(), round+i) {
-				fmt.Fprintf(os.Stderr, "round %d/%d %s %s\n", round, rs.max(), arm, u.name)
-				cmd := exec.Command(bins[arm][u.suite.pkg], "-test.run", "^$", "-test.bench", u.pattern,
-					"-test.benchmem", "-test.count", "1", "-test.benchtime", c.benchtime, "-test.timeout", "0")
-				cmd.Dir = c.suiteDir(arm, u.suite)
-				var out bytes.Buffer
-				cmd.Stdout = &out
-				cmd.Stderr = os.Stderr
-				if err := cmd.Run(); err != nil {
-					return nil, nil, fmt.Errorf("%s in %s, round %d: %w\n%s", u.name, arm, round, err, out.String())
-				}
-				var lines []string
-				sc := bufio.NewScanner(&out)
-				sc.Buffer(make([]byte, 1<<20), 1<<20)
-				for sc.Scan() {
-					l := sc.Text()
-					switch {
-					case strings.HasPrefix(l, "Benchmark"):
-						lines = append(lines, l)
-					case !configured && (strings.HasPrefix(l, "goos: ") || strings.HasPrefix(l, "goarch: ") || strings.HasPrefix(l, "cpu: ")):
-						fmt.Fprintln(&b, l)
-					}
-				}
-				configured = true
-				if len(lines) == 0 && arm == armBase {
-					// The unit is newer than base: its rows are head's and control's alone, and the
-					// analysis marks them as not in base.
-					continue
-				}
-				if len(lines) == 0 {
-					return nil, nil, fmt.Errorf("%s in %s, round %d: no results\n%s", u.name, arm, round, out.String())
-				}
-				fmt.Fprintf(&b, "pkg: %s\narm: %s\nround: %d\n", u.suite.importPath(), arm, round)
-				for _, l := range lines {
-					fmt.Fprintln(&b, l)
-				}
-				rs.record(i, arm, lines)
+			var rows []string
+			for _, l := range lines {
+				rows = append(rows, procsSuffix.ReplaceAllString(strings.Fields(l)[0], ""))
+			}
+			if err := rs.setRows(i, rows); err != nil {
+				return nil, nil, err
 			}
 		}
-		if !rs.endRound(round) {
+	}
+	if err := rs.plan(); err != nil {
+		return nil, nil, err
+	}
+	for round := 1; ; round++ {
+		for i, u := range units {
+			for _, arm := range rotated(c.arms(), round+i) {
+				if !rs.runs(i, arm) {
+					continue
+				}
+				// Without the rule a unit runs whole; under it, only its rows that take this
+				// round in the arm, which may need more than one pattern.
+				patterns := []string{u.pattern}
+				if rows := rs.open(i, arm); rows != nil {
+					patterns = coverPatterns(rows)
+				}
+				for _, pattern := range patterns {
+					fmt.Fprintf(os.Stderr, "round %d/%d %s %s\n", round, rs.max(), arm, pattern)
+					config := func(l string) {
+						if !configured {
+							fmt.Fprintln(&b, l)
+						}
+					}
+					lines, err := runBench(bins[arm][u.suite.pkg], c.suiteDir(arm, u.suite), pattern, c.benchtime, config)
+					if err != nil {
+						return nil, nil, fmt.Errorf("%s in %s, round %d: %w", u.name, arm, round, err)
+					}
+					configured = true
+					if len(lines) == 0 && arm == armBase {
+						// The unit is newer than base: its rows are head's and control's alone, and the
+						// analysis marks them as not in base.
+						continue
+					}
+					if len(lines) == 0 {
+						return nil, nil, fmt.Errorf("%s in %s, round %d: no results of %s", u.name, arm, round, pattern)
+					}
+					fmt.Fprintf(&b, "pkg: %s\narm: %s\nround: %d\n", u.suite.importPath(), arm, round)
+					for _, l := range lines {
+						fmt.Fprintln(&b, l)
+					}
+					if err := rs.record(i, arm, lines); err != nil {
+						return nil, nil, err
+					}
+				}
+			}
+		}
+		more, err := rs.endRound()
+		if err != nil {
+			return nil, nil, err
+		}
+		if !more {
 			break
 		}
 	}
 	rs.annotate(prov)
 	return b.Bytes(), hashes, nil
+}
+
+// runBench runs the benchmarks of a test binary that the pattern selects, once each for benchtime,
+// in dir, and returns their result lines. config, when set, gets the lines of go test's
+// configuration (goos, goarch, cpu).
+func runBench(bin, dir, pattern, benchtime string, config func(string)) ([]string, error) {
+	cmd := exec.Command(bin, "-test.run", "^$", "-test.bench", pattern,
+		"-test.benchmem", "-test.count", "1", "-test.benchtime", benchtime, "-test.timeout", "0")
+	cmd.Dir = dir
+	var out bytes.Buffer
+	cmd.Stdout = &out
+	cmd.Stderr = os.Stderr
+	if err := cmd.Run(); err != nil {
+		return nil, fmt.Errorf("%w\n%s", err, out.String())
+	}
+	var lines []string
+	sc := bufio.NewScanner(&out)
+	sc.Buffer(make([]byte, 1<<20), 1<<20)
+	for sc.Scan() {
+		l := sc.Text()
+		switch {
+		case strings.HasPrefix(l, "Benchmark"):
+			lines = append(lines, l)
+		case config != nil && (strings.HasPrefix(l, "goos: ") || strings.HasPrefix(l, "goarch: ") || strings.HasPrefix(l, "cpu: ")):
+			config(l)
+		}
+	}
+	return lines, sc.Err()
 }
 
 // matchLevels reports whether a -bench pattern selects a row name, level by level as go test does:
@@ -419,6 +469,7 @@ const (
 	verdictSame      verdict = "no difference"            // the interval of the ratio holds 1
 	verdictInSpread  verdict = "within A/A spread"        // the effect is not larger than the row's A/A spread
 	verdictNotInBase verdict = "not in base: no claim"    // base has no such benchmark: head and control only
+	verdictNoControl verdict = "no A/A control: no claim" // the row did not run the control arm
 )
 
 // row is the analysis of one benchmark of a timed capture.
@@ -426,6 +477,7 @@ type row struct {
 	name            string
 	head, lo, hi    float64 // head's median and its interval
 	headCI          bool
+	hasAA           bool    // the row ran the control arm, which a continuation rule may leave out
 	aa              float64 // stats.Median(control) / stats.Median(head)
 	noisy           bool
 	hasBase         bool
@@ -469,10 +521,11 @@ func analyzeDistributions(body []byte) ([]*analysis, []string, error) {
 	return as, units, nil
 }
 
-// analyze compares the arms of a capture. The capture is rejected when the geomean of the rows' A/A
-// ratios is further than aaLimit from 1. A row is noisy when its own A/A ratio is. A claim on a row
-// against base (its verdict) needs the row not noisy, an interval of the ratio that does not hold
-// 1, and an effect larger than the row's own A/A spread.
+// analyze compares the arms of a capture. The capture is rejected when the geomean of the A/A ratios
+// of the rows with the control arm is further than aaLimit from 1. A row is noisy when its own A/A
+// ratio is. A claim on a row against base (its verdict) needs the row's A/A ratio, the row not
+// noisy, an interval of the ratio that does not hold 1, and an effect larger than the row's own A/A
+// spread.
 func analyze(samples map[string]map[string][]float64, order []string) (*analysis, error) {
 	head, control, base := samples[armHead], samples[armControl], samples[armBase]
 	if len(control) == 0 {
@@ -482,17 +535,22 @@ func analyze(samples map[string]map[string][]float64, order []string) (*analysis
 	logSum, n := 0.0, 0
 	for _, name := range order {
 		h, c := head[name], control[name]
-		if len(h) == 0 || len(c) == 0 {
-			return nil, fmt.Errorf("%s: missing in the head or control arm", name)
+		if len(h) == 0 {
+			return nil, fmt.Errorf("%s: missing in the head arm", name)
 		}
 		r := row{name: name, head: stats.Median(h)}
 		r.lo, r.hi, r.headCI = stats.MedianCI(h, stats.Confidence)
-		r.aa = stats.Median(c) / r.head
-		r.noisy = math.Abs(r.aa-1) > aaLimit
-		logSum += math.Log(r.aa)
-		n++
+		if len(c) > 0 {
+			r.hasAA = true
+			r.aa = stats.Median(c) / r.head
+			r.noisy = math.Abs(r.aa-1) > aaLimit
+			logSum += math.Log(r.aa)
+			n++
+		}
 		if b := base[name]; len(base) > 0 && len(b) == 0 {
 			r.verdict = verdictNotInBase
+		} else if len(b) > 0 && !r.hasAA {
+			r.verdict = verdictNoControl
 		} else if len(b) > 0 {
 			r.hasBase = true
 			r.ratio, r.rLo, r.rHi, r.ratioCI = stats.RatioCI(b, h, stats.Confidence)
@@ -500,6 +558,9 @@ func analyze(samples map[string]map[string][]float64, order []string) (*analysis
 			r.verdict = judge(r.aa, r.ratio, r.rLo, r.rHi, r.ratioCI)
 		}
 		a.rows = append(a.rows, r)
+	}
+	if n == 0 {
+		return nil, fmt.Errorf("no row ran the control arm")
 	}
 	a.geomean = math.Exp(logSum / float64(n))
 	a.rejected = math.Abs(a.geomean-1) > aaLimit
@@ -527,10 +588,13 @@ func judge(aa, ratio, lo, hi float64, ok bool) verdict {
 
 // summary returns the lines that the header of the results records about the analysis.
 func (a *analysis) summary() []string {
-	noisy := 0
+	noisy, withAA := 0, 0
 	for _, r := range a.rows {
 		if r.noisy {
 			noisy++
+		}
+		if r.hasAA {
+			withAA++
 		}
 	}
 	state := "accepted"
@@ -541,7 +605,7 @@ func (a *analysis) summary() []string {
 	}
 	return []string{
 		fmt.Sprintf("aa-geomean: %.4f (%+.2f%%, limit ±%.1f%%, %s)", a.geomean, (a.geomean-1)*100, aaLimit*100, state),
-		fmt.Sprintf("aa-noisy: %d of %d rows", noisy, len(a.rows)),
+		fmt.Sprintf("aa-noisy: %d of %d rows with the control (%d rows)", noisy, withAA, len(a.rows)),
 	}
 }
 
@@ -564,7 +628,10 @@ func (a *analysis) write(w io.Writer, title, unit string) {
 		if r.headCI {
 			ci = fmt.Sprintf("[%s, %s]", fmtSig(r.lo, 4), fmtSig(r.hi, 4))
 		}
-		aa := fmt.Sprintf("%.4f", r.aa)
+		aa := "–"
+		if r.hasAA {
+			aa = fmt.Sprintf("%.4f", r.aa)
+		}
 		if r.noisy {
 			aa += "!"
 		}

@@ -9,12 +9,19 @@ import (
 	"fmt"
 	"math/rand/v2"
 	"strings"
+	"time"
 
 	"github.com/syntaxir/bench/freshproc"
 )
 
 // Family is the family of every scaling case on its page.
 const Family = "ordinary"
+
+// Corpus is the scaling corpus as the harness runs it: its cases, each timed rung's parse repeated
+// warm for 1 s after the first by default.
+func Corpus() freshproc.Corpus {
+	return freshproc.Corpus{Name: "scaling", Cases: Cases, Warm: time.Second}
+}
 
 // Cases are the scaling cases, one per grammar, in the order the scaling view lists them.
 var Cases = []freshproc.Case{

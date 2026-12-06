@@ -18,14 +18,13 @@ package main
 import (
 	"fmt"
 	"os"
-	"time"
 
 	"github.com/syntaxir/bench/freshproc"
 	"github.com/syntaxir/bench/scaling"
 )
 
 func main() {
-	if err := freshproc.Main(freshproc.Corpus{Name: "scaling", Cases: scaling.Cases, Warm: time.Second}, os.Args[1:]); err != nil {
+	if err := freshproc.Main(scaling.Corpus(), os.Args[1:]); err != nil {
 		fmt.Fprintln(os.Stderr, "scaling:", err)
 		os.Exit(1)
 	}

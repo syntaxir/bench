@@ -2020,8 +2020,10 @@
     "minRounds": 6,
     "maxRounds": 20,
     "maxWidth": 0.01,
+    "futileWidth": 0.03,
     "confidence": 0.95,
     "aaLimit": 0.015,
+    "aaSample": 0.25,
     "bounds": {
       "alloc-bytes": 1.05,
       "peak-memory": 1.1,
@@ -2034,6 +2036,7 @@
     "promiseHolds": "A control holds its predicted class when its growth stays within the predicted bound.",
     "peakMemory": "Peak memory is the peak resident set of the measuring process, over the first parse and its warm repeats for a timed scaling rung.",
     "singleAboveNs": 1000000000,
+    "singleBelowNs": 10000000,
     "rounds": "Every timed value takes at least 6 rounds and at most 20."
   }
 }

@@ -23,6 +23,9 @@ type Corpus struct {
 	Cancellation *Cancellation
 	// Warm is the default of -warm: 0 times one parse per run, above 0 the parse repeated warm.
 	Warm time.Duration
+	// SingleBelow is the floor of a timed rung: a rung whose sweep parse took less stays its single
+	// run (0: none).
+	SingleBelow time.Duration
 }
 
 // Main runs the command of a corpus with the arguments: a part of it (-part sweep, cancel or
@@ -63,7 +66,7 @@ func Main(corpus Corpus, args []string) error {
 		if err != nil {
 			return err
 		}
-		if units, err = TimedUnits(runs, corpus.Cases); err != nil {
+		if units, err = TimedUnits(runs, corpus.Cases, corpus.SingleBelow); err != nil {
 			return err
 		}
 	}
@@ -228,7 +231,7 @@ func ReadRuns(data []byte) ([]Run, error) {
 // 0. Each run goes to emit, and the InputLine of each input that the runs parse to input. It is how
 // a capture of the board times a corpus.
 func Capture(corpus Corpus, harness, root, work, node string, sweep []Run, warm time.Duration, emit func(Run) error, input func(string) error) error {
-	units, err := TimedUnits(sweep, corpus.Cases)
+	units, err := TimedUnits(sweep, corpus.Cases, corpus.SingleBelow)
 	if err != nil {
 		return err
 	}

@@ -10,12 +10,17 @@ import (
 
 func TestRoundsFixed(t *testing.T) {
 	r := newRounds(&timedConfig{rounds: 3}, "go", []string{"a", "b"})
+	if err := r.plan(); err != nil {
+		t.Fatal(err)
+	}
 	for round := 1; round <= 3; round++ {
-		if !r.runs(0) || !r.runs(1) {
-			t.Fatalf("round %d: a unit does not run", round)
+		for _, arm := range []string{armHead, armControl} {
+			if !r.runs(0, arm) || !r.runs(1, arm) || r.open(0, arm) != nil {
+				t.Fatalf("round %d: a unit does not run whole in %s", round, arm)
+			}
 		}
-		if more := r.endRound(round); more != (round < 3) {
-			t.Fatalf("round %d: more %v", round, more)
+		if more, err := r.endRound(); err != nil || more != (round < 3) {
+			t.Fatalf("round %d: more %v, %v", round, more, err)
 		}
 	}
 	if r.max() != 3 {
@@ -28,28 +33,48 @@ func TestRoundsFixed(t *testing.T) {
 	}
 }
 
-// run drives the rounds with per-row samples: sample(row, arm, round) gives a row's ns/op, and
-// units maps each unit to its rows.
+// runRounds drives the rounds with per-row samples: sample(row, arm, round) gives a row's ns/op, and
+// units maps each unit to its rows. Each run prints the rows that the unit runs in the arm.
 func runRounds(t *testing.T, r *rounds, units [][]string, sample func(row, arm string, round int) float64) {
 	t.Helper()
+	for i, rows := range units {
+		if err := r.setRows(i, rows); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := r.plan(); err != nil {
+		t.Fatal(err)
+	}
 	for round := 1; round <= 100; round++ {
-		for i, rows := range units {
-			if !r.runs(i) {
-				continue
-			}
+		for i := range units {
 			for _, arm := range []string{armHead, armControl} {
+				if !r.runs(i, arm) {
+					continue
+				}
 				var lines []string
-				for _, row := range rows {
+				for _, row := range r.open(i, arm) {
 					lines = append(lines, fmt.Sprintf("%s-8 \t 100\t %.1f ns/op\t 10 B/op\t 1 allocs/op", row, sample(row, arm, round)))
 				}
-				r.record(i, arm, lines)
+				if err := r.record(i, arm, lines); err != nil {
+					t.Fatal(err)
+				}
 			}
 		}
-		if !r.endRound(round) {
+		more, err := r.endRound()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !more {
 			return
 		}
 	}
 	t.Fatal("the rounds did not end")
+}
+
+// taken returns the rounds a row took and why it stopped.
+func taken(r *rounds, row string) (int, string) {
+	s := r.row[row]
+	return s.taken, s.why
 }
 
 func TestRoundsContinuation(t *testing.T) {
@@ -63,8 +88,9 @@ func TestRoundsContinuation(t *testing.T) {
 		// v is a labelled variant in that contest, which is not ranked and so never overlaps.
 		v = "BenchmarkParse/JSON/closure/bytes"
 	)
-	r := newRounds(&timedConfig{rule: &rule}, "go", []string{"steady", "jittery", "a", "b", "v"})
-	runRounds(t, r, [][]string{{steady}, {jittery}, {a}, {b}, {v}}, func(row, arm string, round int) float64 {
+	r := newRounds(&timedConfig{rule: &rule}, "go", []string{"unit1", "unit2"})
+	// steady and jittery share a unit: each row takes its own rounds.
+	runRounds(t, r, [][]string{{steady, jittery}, {a, b, v}}, func(row, arm string, round int) float64 {
 		switch row {
 		case jittery:
 			return 1000 + float64(round%2)*100
@@ -81,46 +107,140 @@ func TestRoundsContinuation(t *testing.T) {
 		taken int
 		why   string
 	}{
-		"steady":  {6, "settled"},
-		"jittery": {8, "maximum reached; " + jittery + ": " + stats.ReasonWide},
-		"a":       {8, "maximum reached; " + a + ": " + stats.ReasonOverlap},
-		"b":       {8, "maximum reached; " + b + ": " + stats.ReasonOverlap},
-		"v":       {6, "settled"},
+		steady:  {6, stats.StopSettled},
+		jittery: {8, stats.StopMaximum + "; " + stats.ReasonWide},
+		a:       {8, stats.StopMaximum + "; " + stats.ReasonOverlap},
+		b:       {8, stats.StopMaximum + "; " + stats.ReasonOverlap},
+		v:       {6, stats.StopSettled},
 	}
-	for i, n := range r.names {
-		if w := want[n]; r.taken[i] != w.taken || r.why[i] != w.why {
-			t.Errorf("%s: %d rounds (%s), want %d (%s)", n, r.taken[i], r.why[i], w.taken, w.why)
+	for row, w := range want {
+		if n, why := taken(r, row); n != w.taken || why != w.why {
+			t.Errorf("%s: %d rounds (%s), want %d (%s)", row, n, why, w.taken, w.why)
 		}
 	}
 	p := &provenance{rounds: 10}
 	r.annotate(p)
-	if p.rounds != 0 || p.extra[0] != rule.String() || len(p.extra) != 1+len(r.names) || !strings.HasPrefix(p.extra[1], "rounds-taken: steady 6 (settled)") {
+	if p.rounds != 0 || p.extra[0] != rule.String() || len(p.extra) != 1+len(want) ||
+		p.extra[1] != "rounds-taken: "+steady+" 6 (settled; head and control)" {
 		t.Errorf("header lines %q, rounds %d", p.extra, p.rounds)
 	}
 }
 
-func TestRoundsTieByAA(t *testing.T) {
-	rule := stats.Continuation{MinRounds: 6, MaxRounds: 8, MaxWidth: 0.01, AALimit: 0.015}
-	const (
-		a = "BenchmarkParse/JSON/closure/codepoints"
-		b = "BenchmarkParse/JSON/generated_ast"
-	)
-	r := newRounds(&timedConfig{rule: &rule}, "go", []string{"a", "b"})
-	// The control of a is 0.5% off its head: the two medians differ by less, a tie, so their
-	// overlapping intervals need no more rounds.
-	runRounds(t, r, [][]string{{a}, {b}}, func(row, arm string, round int) float64 {
-		base := 1000.0
-		if row == b {
-			base = 1002
+// TestRoundsBoardRule checks the futility limit and the sampled control arm of the board's rule: a
+// row 10% wide stops at the least rounds, and of the unranked rows of a top-level benchmark only
+// every fourth by name runs the control arm, while every ranked row does.
+func TestRoundsBoardRule(t *testing.T) {
+	rule := stats.BoardContinuation
+	ranked := []string{"BenchmarkParse/CSV/closure/codepoints", "BenchmarkParse/CSV/bytecode/codepoints"}
+	var unranked []string
+	for k := range 6 {
+		unranked = append(unranked, fmt.Sprintf("BenchmarkShort/case%d", k))
+	}
+	const wide = "BenchmarkCold/once"
+	r := newRounds(&timedConfig{rule: &rule}, "go", []string{"parse", "short", "cold"})
+	ran := map[string]map[string]int{}
+	runRounds(t, r, [][]string{ranked, unranked, {wide}}, func(row, arm string, round int) float64 {
+		if ran[row] == nil {
+			ran[row] = map[string]int{}
 		}
-		if row == a && arm == armControl {
-			base *= 1.005
+		ran[row][arm]++
+		if row == wide {
+			return 1000 + float64(round%2)*100
 		}
-		return base + float64(round%3)
+		if row == ranked[1] {
+			return 2000
+		}
+		return 1000
 	})
-	for i, n := range r.names {
-		if r.taken[i] != 6 || r.why[i] != "settled" {
-			t.Errorf("%s: %d rounds (%s), want 6 (settled)", n, r.taken[i], r.why[i])
+	for _, row := range ranked {
+		if ran[row][armControl] != 6 {
+			t.Errorf("ranked %s: %d control runs", row, ran[row][armControl])
+		}
+	}
+	for k, row := range unranked {
+		if want := map[bool]int{true: 6}[k%4 == 0]; ran[row][armControl] != want {
+			t.Errorf("unranked %s: %d control runs, want %d", row, ran[row][armControl], want)
+		}
+	}
+	if n, why := taken(r, wide); n != 6 || why != stats.StopFutile {
+		t.Errorf("a row 10%% wide: %d rounds (%s)", n, why)
+	}
+}
+
+func TestRoundsRefuseAnUndeclaredRow(t *testing.T) {
+	rule := stats.BoardContinuation
+	r := newRounds(&timedConfig{rule: &rule}, "go", []string{"u"})
+	if err := r.setRows(0, []string{"BenchmarkShort/a", "BenchmarkShort/b"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.plan(); err != nil {
+		t.Fatal(err)
+	}
+	// b is the second unranked row of its stratum, which runs no control.
+	if err := r.record(0, armControl, []string{"BenchmarkShort/b-8 \t 100\t 1.0 ns/op"}); err == nil {
+		t.Error("a control sample of a row without the control arm was accepted")
+	}
+	if err := r.record(0, armHead, []string{"BenchmarkShort/c-8 \t 100\t 1.0 ns/op"}); err == nil {
+		t.Error("a sample of an undeclared row was accepted")
+	}
+	if err := r.record(0, armHead, []string{"BenchmarkShort/a-8 \t 100\t 1.0 ns/op"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.endRound(); err == nil {
+		t.Error("a round in which a row printed nothing was accepted")
+	}
+}
+
+func TestCoverPatterns(t *testing.T) {
+	rows := []string{
+		"BenchmarkParse/JSON/closure/codepoints", "BenchmarkParse/JSON/bytecode/codepoints",
+		"BenchmarkParse/CSV/closure/codepoints", "BenchmarkParse/CSV/bytecode/codepoints",
+		"BenchmarkParse/XML/closure/bytes",
+		"BenchmarkParse/JSON/generated_ast",
+		"BenchmarkParse/a.b/x(y)",
+	}
+	patterns := coverPatterns(rows)
+	if len(patterns) != 4 {
+		t.Errorf("%d patterns, want 4: %q", len(patterns), patterns)
+	}
+	// Every row is selected by exactly one pattern, and no pattern selects a name outside the rows,
+	// over every name of the rows' levels.
+	levels := map[int][]map[string]bool{}
+	for _, row := range rows {
+		f := strings.Split(row, "/")
+		if levels[len(f)] == nil {
+			levels[len(f)] = make([]map[string]bool, len(f))
+			for l := range f {
+				levels[len(f)][l] = map[string]bool{}
+			}
+		}
+		for l, v := range f {
+			levels[len(f)][l][v] = true
+		}
+	}
+	in := map[string]bool{}
+	for _, row := range rows {
+		in[row] = true
+	}
+	for _, ls := range levels {
+		sets := make([][]string, len(ls))
+		for l, m := range ls {
+			for v := range m {
+				sets[l] = append(sets[l], v)
+			}
+		}
+		for _, name := range product(sets) {
+			n := 0
+			for _, p := range patterns {
+				if ok, err := matchLevels(p, name); err != nil {
+					t.Fatal(err)
+				} else if ok && len(splitPattern(p)) == strings.Count(name, "/")+1 {
+					n++
+				}
+			}
+			if want := map[bool]int{true: 1}[in[name]]; n != want {
+				t.Errorf("%s: selected by %d patterns, want %d (%q)", name, n, want, patterns)
+			}
 		}
 	}
 }

@@ -231,10 +231,12 @@ func TestBuild(t *testing.T) {
 // so that a change of the bench's constants shows here, and checks that the rule's text states them.
 func TestMethodPinsTheRule(t *testing.T) {
 	m := Method()
-	if m.MinRounds != 6 || m.MaxRounds != 20 || m.MaxWidth != 0.01 || m.AALimit != 0.015 || m.Confidence != 0.95 || m.SingleAboveNs != 1e9 {
+	if m.MinRounds != 6 || m.MaxRounds != 20 || m.MaxWidth != 0.01 || m.FutileWidth != 0.03 || m.AALimit != 0.015 || m.AASample != 0.25 ||
+		m.Confidence != 0.95 || m.SingleAboveNs != 1e9 || m.SingleBelowNs != 1e7 {
 		t.Errorf("method: %+v", m)
 	}
-	for _, s := range []string{"at least 6 rounds and at most 20", "wider than 1% of the median", "more than 1.5% from 1", "95% interval"} {
+	for _, s := range []string{"at least 6 rounds and at most 20", "wider than 1% of the median", "more than 1.5% from 1", "95% interval",
+		"wider than 3% of its median after 6 rounds stops there", "for 25% of the other values", "a value without the control has no A/A ratio"} {
 		if !strings.Contains(m.Rounds, s) {
 			t.Errorf("the rounds text does not state %q: %s", s, m.Rounds)
 		}

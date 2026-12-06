@@ -25,8 +25,7 @@ import (
 )
 
 func main() {
-	cancel := hostile.DefaultCancellation
-	if err := freshproc.Main(freshproc.Corpus{Name: "hostile", Cases: hostile.Cases, Cancellation: &cancel}, os.Args[1:]); err != nil {
+	if err := freshproc.Main(hostile.Corpus(), os.Args[1:]); err != nil {
 		fmt.Fprintln(os.Stderr, "hostile:", err)
 		os.Exit(1)
 	}

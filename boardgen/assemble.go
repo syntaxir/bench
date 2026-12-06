@@ -280,20 +280,33 @@ func Method() board.Method {
 	for m, v := range Bounds {
 		bounds[m] = v
 	}
-	return board.Method{MinRounds: r.MinRounds, MaxRounds: r.MaxRounds, MaxWidth: r.MaxWidth, Confidence: stats.Confidence,
-		AALimit: r.AALimit, Bounds: bounds, EditBound: EditBound, ComplexityBand: math.Round(math.Pow(2, 1.15)*1e4) / 1e4,
-		PromiseHolds: PromiseHolds, PeakMemory: PeakMemory, Rounds: Rounds(r), SingleAboveNs: freshproc.TimedLimit.Nanoseconds()}
+	return board.Method{MinRounds: r.MinRounds, MaxRounds: r.MaxRounds, MaxWidth: r.MaxWidth, FutileWidth: r.FutileWidth,
+		Confidence: stats.Confidence, AALimit: r.AALimit, AASample: r.AASample, Bounds: bounds, EditBound: EditBound,
+		ComplexityBand: math.Round(math.Pow(2, 1.15)*1e4) / 1e4, PromiseHolds: PromiseHolds, PeakMemory: PeakMemory,
+		Rounds: Rounds(r), SingleAboveNs: freshproc.TimedLimit.Nanoseconds(), SingleBelowNs: stats.BoardSingleBelow.Nanoseconds()}
 }
 
 // Rounds states the continuation rule r for the method section.
 func Rounds(r stats.Continuation) string {
-	return fmt.Sprintf("Every timed value is measured in interleaved rounds, each running head and its byte-identical "+
-		"A/A control once, and takes at least %d rounds and at most %d. After each round from the %dth, it takes "+
-		"another while any of these holds: the 95%% interval of its median is wider than %g%% of the median; the "+
-		"ratio of the control's median to head's is more than %g%% from 1; or, in a ranked contest, its interval "+
-		"overlaps a neighbour's where the A/A spread does not already tie the two. At %d rounds it stops whatever "+
-		"holds, and its value is shown as measured, with its interval and the rounds it took.",
-		r.MinRounds, r.MaxRounds, r.MinRounds, r.MaxWidth*100, r.AALimit*100, r.MaxRounds)
+	s := fmt.Sprintf("Every timed value is measured in interleaved rounds and takes at least %d rounds and at most %d. "+
+		"After each round from the %dth, it takes another while any of these holds: the 95%% interval of its median is "+
+		"wider than %g%% of the median; the ratio of its A/A control's median to head's is more than %g%% from 1; or, "+
+		"in a ranked contest, its interval overlaps a neighbour's where the A/A spread does not already tie the two. ",
+		r.MinRounds, r.MaxRounds, r.MinRounds, r.MaxWidth*100, r.AALimit*100)
+	if r.FutileWidth > 0 {
+		s += fmt.Sprintf("A value whose interval is wider than %g%% of its median after %d rounds stops there: within %d rounds "+
+			"it would not narrow to %g%%. ", r.FutileWidth*100, r.MinRounds, r.MaxRounds, r.MaxWidth*100)
+	}
+	s += fmt.Sprintf("At %d rounds a value stops whatever holds. A value that stops before its interval is %g%% wide is "+
+		"shown as measured, with its interval and the rounds it took. ", r.MaxRounds, r.MaxWidth*100)
+	if r.AASample > 0 && r.AASample < 1 {
+		s += fmt.Sprintf("Each round runs head and, for every ranked value and for %g%% of the other values of each "+
+			"benchmark or entrant, spread evenly over them, a byte-identical A/A control; a value without the control "+
+			"has no A/A ratio, and the A/A judgment of a part rests on the values with it.", r.AASample*100)
+	} else {
+		s += "Each round runs head and its byte-identical A/A control once."
+	}
+	return s
 }
 
 // EditBound is the bound on the slope of the cost of an edit against the document's size.

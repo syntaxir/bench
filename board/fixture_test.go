@@ -269,8 +269,8 @@ func fixture() *Board {
 			{Grammar: "json", Entrant: "syntaxir/go/vm-recursive/recognize", GeneratedSourceBytes: marked(MarkerGeneratesNothing), ProgramBytes: exact(2.9e6), GzipBytes: marked(MarkerNotMeasured)},
 			{Grammar: "calc", Entrant: "pigeon/go", GeneratedSourceBytes: marked(MarkerNotYetMeasured), ProgramBytes: marked(MarkerNotYetMeasured), GzipBytes: marked(MarkerNotYetMeasured)},
 		},
-		Method: Method{MinRounds: 6, MaxRounds: 20, MaxWidth: 0.01, Confidence: 0.95, AALimit: 0.015, EditBound: 0.10, ComplexityBand: 2.2191, PromiseHolds: "A control holds its predicted class when its growth stays within the predicted bound.",
-			Rounds: "Every timed value takes at least 6 rounds and at most 20.", SingleAboveNs: 1e9,
+		Method: Method{MinRounds: 6, MaxRounds: 20, MaxWidth: 0.01, FutileWidth: 0.03, Confidence: 0.95, AALimit: 0.015, AASample: 0.25, EditBound: 0.10, ComplexityBand: 2.2191, PromiseHolds: "A control holds its predicted class when its growth stays within the predicted bound.",
+			Rounds: "Every timed value takes at least 6 rounds and at most 20.", SingleAboveNs: 1e9, SingleBelowNs: 1e7,
 			PeakMemory: "Peak memory is the peak resident set of the measuring process, over the first parse and its warm repeats for a timed scaling rung.",
 			Bounds:     map[Measure]float64{MeasureTime: 1.10, MeasureThroughput: 1.10, MeasurePeakMemory: 1.10, MeasureAllocBytes: 1.05, MeasureUnits: 1.05}},
 	}

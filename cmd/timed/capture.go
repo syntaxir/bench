@@ -117,33 +117,47 @@ func captureTS(c *timedConfig, prov *provenance, node string) ([]byte, error) {
 		names[i] = "TS/" + u.m.name + "/" + u.w.Name
 	}
 	rs := newRounds(c, "ts", names)
+	if rs.continuation() {
+		for i, u := range units {
+			if err := rs.setRows(i, []string{"BenchmarkTS/" + u.m.name + "/" + u.w.Name}); err != nil {
+				return nil, err
+			}
+		}
+	}
+	if err := rs.plan(); err != nil {
+		return nil, err
+	}
 	for round := 1; ; round++ {
 		for i, u := range units {
 			w, mode := u.w, u.m
-			if rs.runs(i) {
-				for _, arm := range rotated(c.arms(), round+i) {
-					if arm == armBase && notInBase[w.Name] {
-						continue
-					}
-					line, err := execOut(c.work, nil, node, "--experimental-strip-types", script,
-						"--module", filepath.Join(c.work, "ts", arm, w.Name, "parser.ts"),
-						"--input", m.Path(w.Input),
-						"--name", mode.name+"/"+w.Name, "--entry", mode.entry)
-					if err != nil {
-						return nil, fmt.Errorf("%s %s in %s: %w", mode.name, w.Name, arm, err)
-					}
-					line = strings.TrimSpace(line)
-					if !strings.HasPrefix(line, "BenchmarkTSParse/") {
-						return nil, fmt.Errorf("%s %s in %s: unexpected output %q", mode.name, w.Name, arm, line)
-					}
-					line = "BenchmarkTS/" + strings.TrimPrefix(line, "BenchmarkTSParse/")
-					fmt.Fprintf(os.Stderr, "round %d/%d %s %s\n", round, rs.max(), arm, line)
-					fmt.Fprintf(&b, "arm: %s\nround: %d\n%s\n", arm, round, line)
-					rs.record(i, arm, []string{line})
+			for _, arm := range rotated(c.arms(), round+i) {
+				if arm == armBase && notInBase[w.Name] || !rs.runs(i, arm) {
+					continue
+				}
+				line, err := execOut(c.work, nil, node, "--experimental-strip-types", script,
+					"--module", filepath.Join(c.work, "ts", arm, w.Name, "parser.ts"),
+					"--input", m.Path(w.Input),
+					"--name", mode.name+"/"+w.Name, "--entry", mode.entry)
+				if err != nil {
+					return nil, fmt.Errorf("%s %s in %s: %w", mode.name, w.Name, arm, err)
+				}
+				line = strings.TrimSpace(line)
+				if !strings.HasPrefix(line, "BenchmarkTSParse/") {
+					return nil, fmt.Errorf("%s %s in %s: unexpected output %q", mode.name, w.Name, arm, line)
+				}
+				line = "BenchmarkTS/" + strings.TrimPrefix(line, "BenchmarkTSParse/")
+				fmt.Fprintf(os.Stderr, "round %d/%d %s %s\n", round, rs.max(), arm, line)
+				fmt.Fprintf(&b, "arm: %s\nround: %d\n%s\n", arm, round, line)
+				if err := rs.record(i, arm, []string{line}); err != nil {
+					return nil, err
 				}
 			}
 		}
-		if !rs.endRound(round) {
+		more, err := rs.endRound()
+		if err != nil {
+			return nil, err
+		}
+		if !more {
 			break
 		}
 	}

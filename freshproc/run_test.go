@@ -24,6 +24,7 @@ case "$2" in
 ok) echo '{"ns":1500,"end":"ok","units":42}' ;;
 warm) echo "{\"ns\":800,\"end\":\"ok\",\"iterations\":1234,\"firstNs\":5000,\"p50Ns\":790,\"p99Ns\":1500,\"message\":\"$*\"}" ;;
 jitter) echo "{\"ns\":$(( $$ % 997 + 1000 )),\"end\":\"ok\"}" ;;
+wild) echo "{\"ns\":$(( $$ * 7919 % 1000 * 2 + 1000 )),\"end\":\"ok\"}" ;;
 syntax) echo '{"ns":900,"end":"syntax-error","message":"unexpected token"}' ;;
 limit) echo '{"ns":700,"end":"limit","message":"limit exceeded: Depth"}' ;;
 strange) echo '{"ns":1,"end":"maybe"}' ;;

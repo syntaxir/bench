@@ -26,7 +26,7 @@ var editTargets = map[string]string{
 // BenchmarkDocumentEdit/GRAMMAR/KIND/TARGET, on documents of documentLines lines whose sizes in
 // bytes documentBytes gives by GRAMMAR (the go part's input lines document/GRAMMAR): per row the
 // timed median over the rounds of the run's median edit (p50-ns/op) and of its 99th percentile
-// (p99-ns/op), head against control. A row without its document's size fails. Rows of an unknown grammar, kind or target fail, so that a new
+// (p99-ns/op), head against control where the row ran the control arm. A row without its document's size fails. Rows of an unknown grammar, kind or target fail, so that a new
 // row is placed on purpose.
 func EditLatencies(rows map[string]map[string]*Series, documentLines int, documentBytes map[string]int64) ([]board.Latency, error) {
 	var out []board.Latency
@@ -50,9 +50,13 @@ func EditLatencies(rows map[string]map[string]*Series, documentLines int, docume
 		if !ok {
 			return nil, fmt.Errorf("%s: unknown target %s", name, f[2])
 		}
+		// The control arm is the continuation rule's to give: a row without it has no A/A ratio.
 		head, control := rows[name]["head"], rows[name]["control"]
-		if head == nil || control == nil || len(head.P50Ns) == 0 || len(head.P99Ns) == 0 {
-			return nil, fmt.Errorf("%s: no percentiles in the head and control arms", name)
+		if head == nil || len(head.P50Ns) == 0 || len(head.P99Ns) == 0 {
+			return nil, fmt.Errorf("%s: no percentiles in the head arm", name)
+		}
+		if control == nil {
+			control = &Series{}
 		}
 		n, ok := documentBytes[f[0]]
 		if !ok {

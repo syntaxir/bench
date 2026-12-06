@@ -263,8 +263,9 @@ const (
 	// KindExact is a machine-independent value (compute units, allocated bytes, allocations,
 	// sizes), which has no interval.
 	KindExact ValueKind = "exact"
-	// KindSingle is the value of one run, not repeated: a hostile rung that ran longer than the
-	// timed rounds allow, or the run that ended at a stop or a cap. It has no interval and no A/A
+	// KindSingle is the value of one run, not repeated: a rung whose sweep parse ran longer than the
+	// timed rounds allow, a hostile rung whose sweep parse ran shorter than they measure, or the run
+	// that ended at a stop or a cap. It has no interval and no A/A
 	// ratio and is never cited as a timed median.
 	KindSingle ValueKind = "single"
 )
@@ -641,11 +642,17 @@ type Size struct {
 type Method struct {
 	// MinRounds and MaxRounds bound the rounds of a timed value, and MaxWidth is the widest interval
 	// of a median, as a fraction of it, that ends them (the continuation rule: 6, 20, 0.01).
-	MinRounds  int     `json:"minRounds"`
-	MaxRounds  int     `json:"maxRounds"`
-	MaxWidth   float64 `json:"maxWidth"`
-	Confidence float64 `json:"confidence"` // 0.95
-	AALimit    float64 `json:"aaLimit"`    // 0.015
+	MinRounds int     `json:"minRounds"`
+	MaxRounds int     `json:"maxRounds"`
+	MaxWidth  float64 `json:"maxWidth"`
+	// FutileWidth ends the rounds of a value at MinRounds whose interval there is wider than this
+	// fraction of its median (0.03): it is shown as measured, with its interval.
+	FutileWidth float64 `json:"futileWidth"`
+	Confidence  float64 `json:"confidence"` // 0.95
+	AALimit     float64 `json:"aaLimit"`    // 0.015
+	// AASample is the share of the unranked values of each stratum that run the A/A control arm
+	// (0.25); every ranked value does. A value without it has no A/A ratio.
+	AASample float64 `json:"aaSample"`
 	// Bounds are the slope bounds of the verdicts by measure, and of an edit.
 	Bounds    map[Measure]float64 `json:"bounds"`
 	EditBound float64             `json:"editBound"`
@@ -660,6 +667,9 @@ type Method struct {
 	// SingleAboveNs is the longest parse of a rung's sweep run that the timed part measures again: a
 	// rung whose sweep parse took longer is shown as its single run, never timed (1 s).
 	SingleAboveNs int64 `json:"singleAboveNs"`
+	// SingleBelowNs is the shortest parse of a hostile rung's sweep run that the timed part measures
+	// again: a hostile rung whose sweep parse took less is shown as its single run (10 ms).
+	SingleBelowNs int64 `json:"singleBelowNs"`
 	// Rounds states, as Markdown, the continuation rule of a timed value: the rounds it takes and
 	// the conditions that call for another, which the numbers above bound.
 	Rounds string `json:"rounds"`

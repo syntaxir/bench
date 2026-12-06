@@ -24,10 +24,9 @@ var freshParts = map[string]string{"hostile": "results-hostile.jsonl", "scaling"
 // freshCorpus returns the corpus of a fresh-process part.
 func freshCorpus(part string) freshproc.Corpus {
 	if part == "hostile" {
-		cancel := hostile.DefaultCancellation
-		return freshproc.Corpus{Name: "hostile", Cases: hostile.Cases, Cancellation: &cancel}
+		return hostile.Corpus()
 	}
-	return freshproc.Corpus{Name: "scaling", Cases: scaling.Cases, Warm: time.Second}
+	return scaling.Corpus()
 }
 
 // captureFresh times a fresh-process part on head's checkout from the runs of its sweep, which

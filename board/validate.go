@@ -378,11 +378,14 @@ func (v *validator) board(b *Board) {
 	// The numbers of the method are the bench's own: a board cannot publish looser bounds than the
 	// rule its harness applies. Changing them changes the format, with SchemaVersion.
 	r := stats.BoardContinuation
-	if m := b.Method; m.MinRounds != r.MinRounds || m.MaxRounds != r.MaxRounds || m.MaxWidth != r.MaxWidth ||
-		m.AALimit != r.AALimit || m.Confidence != stats.Confidence || m.SingleAboveNs != stats.BoardSingleAbove.Nanoseconds() {
-		v.fail("method: rounds %d to %d, width %g, A/A %g, confidence %g, timed rungs to %d ns; the board's rule is %d to %d, %g, %g, %g, %d ns",
-			m.MinRounds, m.MaxRounds, m.MaxWidth, m.AALimit, m.Confidence, m.SingleAboveNs,
-			r.MinRounds, r.MaxRounds, r.MaxWidth, r.AALimit, stats.Confidence, stats.BoardSingleAbove.Nanoseconds())
+	if m := b.Method; m.MinRounds != r.MinRounds || m.MaxRounds != r.MaxRounds || m.MaxWidth != r.MaxWidth || m.FutileWidth != r.FutileWidth ||
+		m.AALimit != r.AALimit || m.AASample != r.AASample || m.Confidence != stats.Confidence ||
+		m.SingleAboveNs != stats.BoardSingleAbove.Nanoseconds() || m.SingleBelowNs != stats.BoardSingleBelow.Nanoseconds() {
+		v.fail("method: rounds %d to %d, width %g, futile width %g, A/A %g, A/A sample %g, confidence %g, timed rungs %d to %d ns; "+
+			"the board's rule is %d to %d, %g, %g, %g, %g, %g, %d to %d ns",
+			m.MinRounds, m.MaxRounds, m.MaxWidth, m.FutileWidth, m.AALimit, m.AASample, m.Confidence, m.SingleBelowNs, m.SingleAboveNs,
+			r.MinRounds, r.MaxRounds, r.MaxWidth, r.FutileWidth, r.AALimit, r.AASample, stats.Confidence,
+			stats.BoardSingleBelow.Nanoseconds(), stats.BoardSingleAbove.Nanoseconds())
 	}
 	if b.Method.Rounds == "" {
 		v.fail("method: no statement of the continuation rule")

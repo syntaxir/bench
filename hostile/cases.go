@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/syntaxir/bench/freshproc"
+	"github.com/syntaxir/bench/stats"
 )
 
 // Family is a family of hostile cases: one way of attacking a parser, run on several grammars.
@@ -179,6 +180,14 @@ func CaseByID(id string) (freshproc.Case, bool) {
 // milliseconds on every SyntaxIR backend, 100 ms after it starts, in 20 rounds of a head and a
 // control run per entrant.
 var DefaultCancellation = freshproc.Cancellation{Case: mustCase("go-selector-chain"), InputBytes: 1 << 20, After: 100 * time.Millisecond, Runs: 20}
+
+// Corpus is the hostile corpus as the harness runs it: its cases, its cancellation part, and one
+// parse per run, with the rungs whose sweep parse took less than stats.BoardSingleBelow left as
+// single runs.
+func Corpus() freshproc.Corpus {
+	cancel := DefaultCancellation
+	return freshproc.Corpus{Name: "hostile", Cases: Cases, Cancellation: &cancel, SingleBelow: stats.BoardSingleBelow}
+}
 
 func mustCase(id string) freshproc.Case {
 	c, ok := CaseByID(id)

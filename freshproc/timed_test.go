@@ -14,6 +14,7 @@ import (
 func TestTimedUnits(t *testing.T) {
 	c, e := Case{ID: "c", Grammar: "json"}, Entrants[0]
 	runs := []Run{
+		{Case: c.ID, Entrant: e.ID, InputBytes: 512, Outcome: Completes, ParseNs: 4999},
 		{Case: c.ID, Entrant: e.ID, InputBytes: 1024, Outcome: Completes, ParseNs: 5000},
 		{Case: c.ID, Entrant: e.ID, InputBytes: 2048, Outcome: Completes, ParseNs: TimedLimit.Nanoseconds()},
 		{Case: c.ID, Entrant: e.ID, InputBytes: 4096, Outcome: Completes, ParseNs: TimedLimit.Nanoseconds() + 1},
@@ -23,17 +24,25 @@ func TestTimedUnits(t *testing.T) {
 		{Case: c.ID, Entrant: e.ID, InputBytes: 1024, Outcome: Completes, ParseNs: 10, Arm: ArmHead, Round: 1},
 		{Case: c.ID, Entrant: e.ID, InputBytes: 1024, Outcome: Completes, ParseNs: 10, CancelAfterNs: 1},
 	}
-	units, err := TimedUnits(runs, []Case{c})
+	units, err := TimedUnits(runs, []Case{c}, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(units) != 2 || units[0].InputBytes != 1024 || units[1].InputBytes != 2048 || units[0].Case.ID != c.ID || units[0].Entrant.ID != e.ID {
+	if len(units) != 3 || units[0].InputBytes != 512 || units[1].InputBytes != 1024 || units[2].InputBytes != 2048 || units[0].Case.ID != c.ID || units[0].Entrant.ID != e.ID {
 		t.Fatalf("units %+v", units)
 	}
-	if _, err := TimedUnits([]Run{{Case: "nope", Entrant: e.ID, Outcome: Completes}}, []Case{c}); err == nil {
+	// With a floor, a rung whose sweep parse took less stays its single run.
+	units, err = TimedUnits(runs, []Case{c}, 5000*time.Nanosecond)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(units) != 2 || units[0].InputBytes != 1024 || units[1].InputBytes != 2048 {
+		t.Fatalf("units above the floor %+v", units)
+	}
+	if _, err := TimedUnits([]Run{{Case: "nope", Entrant: e.ID, Outcome: Completes}}, []Case{c}, 0); err == nil {
 		t.Error("an unknown case was accepted")
 	}
-	if _, err := TimedUnits([]Run{{Case: c.ID, Entrant: "nope", Outcome: Completes}}, []Case{c}); err == nil {
+	if _, err := TimedUnits([]Run{{Case: c.ID, Entrant: "nope", Outcome: Completes}}, []Case{c}, 0); err == nil {
 		t.Error("an unknown entrant was accepted")
 	}
 }
@@ -108,6 +117,39 @@ func TestTimedContinues(t *testing.T) {
 	}
 }
 
+// TestTimedFutileAndSampled checks the board's rule in the timed part: a unit whose interval after
+// the least rounds is wider than the futility limit stops there, and only a quarter of the units of
+// each entrant, spread over its cases and sizes, run the control arm.
+func TestTimedFutileAndSampled(t *testing.T) {
+	bin := fakeRunner(t)
+	var runs []Run
+	s := Sweep{Runner: Runner{Bin: bin}, Caps: Caps{Wall: 5 * time.Second, MemoryBytes: 4 << 30}, Dir: t.TempDir(),
+		Emit: func(r Run) error { runs = append(runs, r); return nil }}
+	c := Case{ID: "c", Grammar: "json", Valid: true, Make: func(n int) []byte { return bytes.Repeat([]byte("1"), n) }}
+	var units []Unit
+	for k := range 8 {
+		units = append(units, Unit{c, Entrant{ID: "ok"}, 1024 << k})
+	}
+	units = append(units, Unit{c, Entrant{ID: "wild"}, 1024})
+	if err := s.Timed(Runner{Bin: bin}, stats.BoardContinuation, units, 0); err != nil {
+		t.Fatal(err)
+	}
+	control := map[int]int{}
+	rounds := map[string]int{}
+	for _, r := range runs {
+		if r.Arm == ArmControl && r.Entrant == "ok" {
+			control[r.InputBytes]++
+		}
+		rounds[r.Entrant] = max(rounds[r.Entrant], r.Round)
+	}
+	if len(control) != 2 || control[1024] != 6 || control[1024<<4] != 6 {
+		t.Errorf("the units of ok with the control arm, by size: %v", control)
+	}
+	if rounds["wild"] != stats.BoardContinuation.MinRounds {
+		t.Errorf("a unit 10%% wide took %d rounds, want the least", rounds["wild"])
+	}
+}
+
 func TestTimedFailsOnAStop(t *testing.T) {
 	bin := fakeRunner(t)
 	s := Sweep{Runner: Runner{Bin: bin}, Caps: Caps{Wall: 5 * time.Second, MemoryBytes: 4 << 30}, Dir: t.TempDir(), Emit: func(Run) error { return nil }}
@@ -139,6 +181,7 @@ func TestTimedWarm(t *testing.T) {
 	if err := s.Timed(Runner{Bin: bin}, stats.BoardContinuation, []Unit{{c, Entrant{ID: "warm"}, 16}}, time.Second); err != nil {
 		t.Fatal(err)
 	}
+	// The one unit of its entrant is the first of its stratum, which runs the control.
 	if len(runs) != 2*stats.BoardContinuation.MinRounds {
 		t.Fatalf("%d runs", len(runs))
 	}

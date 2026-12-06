@@ -36,13 +36,20 @@ against base needs a 95% interval of the ratio that excludes 1 and an effect lar
 A/A spread.
 
 The performance board's parts (`-continuation`, and always for `hostile` and `scaling`) take as many
-rounds as each value needs instead of a fixed `-rounds`: every value takes at least 6 rounds and at
-most 20, and after each round from the sixth it takes another while any of three conditions holds:
-the 95% interval of its median is wider than 1% of the median; the ratio of the control's median to
-head's is more than 1.5% from 1; or, in a ranked contest, its interval overlaps a neighbour's where
-the A/A spread does not already tie the two. At 20 rounds it stops whatever holds and is shown as
-measured, with its interval. The header of each part records the rule and the rounds its values took,
-and the board's method section states it (`stats.BoardContinuation`).
+rounds as each value needs instead of a fixed `-rounds`. A value is one row of a part: a Go
+benchmark, a TypeScript entry point on a workload, a fresh-process rung of one entrant. Every value
+takes at least 6 rounds and at most 20, and after each round from the sixth it takes another while
+any of three conditions holds: the 95% interval of its median is wider than 1% of the median; the
+ratio of the control's median to head's is more than 1.5% from 1; or, in a ranked contest, its
+interval overlaps a neighbour's where the A/A spread does not already tie the two. A value whose
+interval is still wider than 3% of its median at round 6 stops there, since its noise would not let
+it reach 1% within 20 rounds, and so does a value at round 20 whatever holds; both are shown as
+measured, with their interval. Every ranked value runs in the control arm; of the other values, a
+quarter of each stratum (the rows of one top-level benchmark, or the rungs of one entrant) does,
+spread evenly over the stratum's order, and a value without the control has no A/A ratio. A Go
+process runs, in each round, only its rows that still take one. The header of each part records the
+rule and, per value, the rounds it took, why it stopped and its arms, and the board's method section
+states it (`stats.BoardContinuation`).
 
 ## Running
 
@@ -75,9 +82,11 @@ completes when it returns the end that its input calls for, a result on a valid 
 error on an invalid one; one that rejects a valid input or accepts an invalid one ends
 unexpectedly, which is a result of its own: the sweep ends the entrant's ladder there, and the hostile
 cell and the scaling ladder show it as a labelled single run, the last, never timed or ranked; a
-scaling fit uses only the completed points before it. The timed part then measures the rungs that the sweep completed within 1 s, in rounds of the
+scaling fit uses only the completed points before it. The timed part then measures the rungs that the sweep completed within 1 s, and for the hostile
+corpus in no less than 10 ms, in rounds of the
 measured runners and a byte-identical control, under the board's continuation rule, and fails if a
-timed run ends otherwise than its sweep run; a longer rung is shown as its single run, and each
+timed run ends otherwise than its sweep run; a longer or, on the hostile corpus, shorter rung is
+shown as its single run, and each
 timed rung carries the sweep time that admitted it. The hostile part first measures the latency of
 a canceled parse; it runs under the exclusive lock like every timed part. Every input that a sweep
 or a timed part writes is a header line of its file, `input: CASE BYTES sha256:HEX`, so that a
