@@ -55,20 +55,12 @@ func TestSplitPattern(t *testing.T) {
 	}
 }
 
-// The document is rendered from the head arm alone; the samples of every arm are read for the
-// analysis.
+// The samples of every arm are read apart for the analysis.
 func TestArmsSeparate(t *testing.T) {
 	data := armResults(3, map[string]map[string]float64{
 		armHead:    {"Parse/A": 1, "Parse/B": 2},
 		armControl: {"Parse/A": 5, "Parse/B": 5},
 	})
-	r, err := parseResults([]byte(data))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got := r.bench["Parse/A"]; got.runs != 3 || got.ns > 1010 {
-		t.Errorf("head of Parse/A: %d runs, median %v; want 3 runs near 1000", got.runs, got.ns)
-	}
 	s, order := armSamples([]byte(data), "ns/op")
 	if !slices.Equal(order, []string{"Parse/A", "Parse/B"}) || len(s[armHead]["Parse/A"]) != 3 || len(s[armControl]["Parse/B"]) != 3 {
 		t.Errorf("samples: order %v, %v", order, s)
@@ -302,8 +294,8 @@ func TestProvenanceHeader(t *testing.T) {
 			t.Errorf("header lacks %s:\n%s", k, h)
 		}
 	}
-	if _, err := parseResults([]byte(h + "BenchmarkX-16 1 10 ns/op 0 B/op 0 allocs/op\n")); err != nil {
-		t.Errorf("the header does not parse as results: %v", err)
+	if s, _ := armSamples([]byte(h+"BenchmarkX-16 1 10 ns/op 0 B/op 0 allocs/op\n"), "ns/op"); len(s[armHead]["X"]) != 1 {
+		t.Errorf("the row after the header is not read: %v", s)
 	}
 	// The inputs of a part are recorded by size and SHA-256 and read back.
 	dir := t.TempDir()
@@ -340,46 +332,6 @@ func TestProvenanceHeader(t *testing.T) {
 	}
 }
 
-// The document shows the head arm: control runs added to the saved results change nothing in it
-// but the sentence on the A/A judgment, which the header's analysis lines add.
-func TestRenderShowsHeadAndTheAAJudgment(t *testing.T) {
-	data, err := os.ReadFile(filepath.Join(resultsDir, "results.txt"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	plain, err := render(data)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var control strings.Builder
-	control.WriteString("arm: control\n")
-	for _, l := range strings.Split(string(data), "\n") {
-		if strings.HasPrefix(l, "Benchmark") {
-			f := strings.Fields(l)
-			f[1] = "1"
-			f[2] = "1" // 1 ns/op: far from head, so a leak into the document shows
-			control.WriteString(strings.Join(f, " ") + "\n")
-		}
-	}
-	armed, err := render(append(append([]byte("arm: head\n"), data...), control.String()...))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if string(armed) != string(plain) {
-		t.Error("control runs changed the document")
-	}
-	header := "# rounds: 20\n# gogc: 100 (default)\n# gomemlimit: off (default)\n" +
-		"# aa-geomean: 1.0010 (+0.10%, limit ±1.5%, accepted)\n# aa-noisy: 2 of 300 rows\n"
-	judged, err := render(append([]byte(header), data...))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(string(judged), "interleaved in 20 rotated rounds with an A/A control copy") ||
-		!strings.Contains(string(judged), "2 of 300 rows are noisy") {
-		t.Error("the document does not state the A/A judgment of the header")
-	}
-}
-
 func TestMatchLevels(t *testing.T) {
 	for _, tc := range []struct {
 		pattern, name string
@@ -406,7 +358,7 @@ func TestMatchLevels(t *testing.T) {
 
 func TestRerunNames(t *testing.T) {
 	o := options{parts: "go,ts,matrix,wedge", bench: "."}
-	if o.anyRerun() || o.resultsName("ts", "results-ts.txt") != "results-ts.txt" {
+	if o.resultsName("ts", "results-ts.txt") != "results-ts.txt" {
 		t.Fatal("a full capture is not a rerun")
 	}
 	o.bench = "TS/Parse"

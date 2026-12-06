@@ -29,7 +29,7 @@ import (
 // (sweep-hostile.jsonl, sweep-scaling.jsonl). exact adds the deterministic files, which any machine
 // computes alike: the classifier's classes of the corpus grammars, the promise export and the
 // standard library's differential checks against SyntaxIR. build
-// writes BOARD: board.json, RESULTS.md and figures.json, every raw file under results/, and
+// writes BOARD: board.json, figures.json computed from it, every raw file under results/, and
 // manifest.json. publish commits BOARD to the board branch and prints the pin.
 
 // captureFiles are the raw files of a capture by their part or role, as build reads them.
@@ -189,8 +189,8 @@ func boardExact(args []string) error {
 	return nil
 }
 
-// boardBuild builds a board directory from a capture: board.json, built and validated; RESULTS.md
-// and figures.json, rendered from the capture's results; the capture's files under results/; and
+// boardBuild builds a board directory from a capture: board.json, built and validated; figures.json,
+// computed from it; the capture's files under results/; and
 // manifest.json over them all. The output directory must not exist.
 func boardBuild(args []string) error {
 	fl := flag.NewFlagSet("board build", flag.ExitOnError)
@@ -270,7 +270,16 @@ func boardBuild(args []string) error {
 	if err != nil {
 		return err
 	}
-	out, err := publishedFiles(files, boardJSON, b.Withheld())
+	// The figures that SyntaxIR's documents quote, computed from the board.
+	values, err := figureValues(b)
+	if err != nil {
+		return err
+	}
+	figures, err := encodeFigures(values)
+	if err != nil {
+		return err
+	}
+	out, err := publishedFiles(files, boardJSON, figures, b.Withheld())
 	if err != nil {
 		return err
 	}
@@ -298,42 +307,20 @@ func boardBuild(args []string) error {
 	return nil
 }
 
-// publishedFiles returns the files of a board version by their path: board.json, the raw files of
-// the capture under results/, and RESULTS.md and figures.json rendered from them. The frameworks
-// withheld, which the board does not publish yet, leave every file but board.json: the lines of
-// the line-oriented raw files that mention them are dropped, and RESULTS.md, whose wedge section
-// compares SyntaxIR with them, leaves that section out while the wedge results lose lines. The
-// capture's directory, which stays local, keeps every line. A file that still mentions a withheld
-// framework fails the version.
-func publishedFiles(files map[string][]byte, boardJSON []byte, withheld []string) (map[string][]byte, error) {
-	out := map[string][]byte{"board.json": boardJSON}
-	published := map[string][]byte{}
-	wedgeDropped := 0
+// publishedFiles returns the files of a board version by their path: board.json, figures.json and
+// the raw files of the capture under results/. The frameworks withheld, which the board does not
+// publish yet, leave every file but board.json: the lines of the line-oriented raw files that
+// mention them are dropped. The capture's directory, which stays local, keeps every line. A file
+// that still mentions a withheld framework fails the version.
+func publishedFiles(files map[string][]byte, boardJSON, figures []byte, withheld []string) (map[string][]byte, error) {
+	out := map[string][]byte{"board.json": boardJSON, "figures.json": figures}
 	for _, f := range captureFiles {
 		data := files[f.key]
 		if strings.HasSuffix(f.name, ".txt") || strings.HasSuffix(f.name, ".jsonl") {
-			var n int
-			data, n = board.DropWithheld(data, withheld)
-			if f.key == "wedge" {
-				wedgeDropped = n
-			}
+			data, _ = board.DropWithheld(data, withheld)
 		}
-		published[f.key] = data
 		out["results/"+f.name] = data
 	}
-	wedge := published["wedge"]
-	if wedgeDropped > 0 {
-		wedge = nil
-	}
-	doc, values, err := renderDocWith(published["go"], published["ts"], published["size"], wedge)
-	if err != nil {
-		return nil, err
-	}
-	figures, err := encodeFigures(values)
-	if err != nil {
-		return nil, err
-	}
-	out["RESULTS.md"], out["figures.json"] = doc, figures
 	if err := board.CheckWithheld(out, withheld); err != nil {
 		return nil, fmt.Errorf("the board version would publish what it withholds:\n%w", err)
 	}

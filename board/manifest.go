@@ -17,7 +17,7 @@ import (
 )
 
 // A board version is one commit of the board branch of syntaxir/bench. Its tree holds one capture:
-// board.json, RESULTS.md, figures.json, the raw result files under results/, and manifest.json,
+// board.json, figures.json, the raw result files under results/, and manifest.json,
 // which lists every other file of the commit with its SHA-256. SyntaxIR's site/benchmarks.json pins
 // the commit and the manifest's SHA-256, so that a reader of the pin can check every file it
 // downloads, whatever the download path.
@@ -26,7 +26,7 @@ import (
 const ManifestName = "manifest.json"
 
 // RequiredFiles are the files that every board commit holds besides the manifest.
-var RequiredFiles = []string{"board.json", "RESULTS.md", "figures.json"}
+var RequiredFiles = []string{"board.json", "figures.json"}
 
 // Manifest is the content of manifest.json.
 type Manifest struct {

@@ -58,7 +58,7 @@ func TestPublish(t *testing.T) {
 	run(repo, "commit", "--quiet", "--allow-empty", "-m", "main")
 
 	first := t.TempDir()
-	m, data := boardDir(t, first, map[string]string{"board.json": "{}\n", "RESULTS.md": "# r\n", "figures.json": "{}\n", "results/results.txt": "a\n", "results/old.txt": "x\n"}, strings.Repeat("a", 40))
+	m, data := boardDir(t, first, map[string]string{"board.json": "{}\n", "figures.json": "{}\n", "results/results.txt": "a\n", "results/old.txt": "x\n"}, strings.Repeat("a", 40))
 	sha, pin, err := publish(repo, first, "board", m, data, false)
 	if err != nil {
 		t.Fatal(err)
@@ -75,7 +75,7 @@ func TestPublish(t *testing.T) {
 	}
 
 	second := t.TempDir()
-	m2, data2 := boardDir(t, second, map[string]string{"board.json": "{\"v\":2}\n", "RESULTS.md": "# r\n", "figures.json": "{}\n", "results/results.txt": "b\n"}, strings.Repeat("c", 40))
+	m2, data2 := boardDir(t, second, map[string]string{"board.json": "{\"v\":2}\n", "figures.json": "{}\n", "results/results.txt": "b\n"}, strings.Repeat("c", 40))
 	sha2, _, err := publish(repo, second, "board", m2, data2, false)
 	if err != nil {
 		t.Fatal(err)
@@ -98,7 +98,7 @@ func TestPublish(t *testing.T) {
 // TestCheckAgainst refuses a board directory whose files differ from its manifest.
 func TestCheckAgainst(t *testing.T) {
 	dir := t.TempDir()
-	m, _ := boardDir(t, dir, map[string]string{"board.json": "{}\n", "RESULTS.md": "# r\n", "figures.json": "{}\n"}, strings.Repeat("a", 40))
+	m, _ := boardDir(t, dir, map[string]string{"board.json": "{}\n", "figures.json": "{}\n"}, strings.Repeat("a", 40))
 	if err := checkAgainst(dir, m); err != nil {
 		t.Fatal(err)
 	}
@@ -107,7 +107,7 @@ func TestCheckAgainst(t *testing.T) {
 		t.Error("a file outside the manifest was accepted")
 	}
 	os.Remove(filepath.Join(dir, "extra.txt"))
-	os.WriteFile(filepath.Join(dir, "RESULTS.md"), []byte("# changed\n"), 0o644)
+	os.WriteFile(filepath.Join(dir, "figures.json"), []byte("{\"changed\": 1}\n"), 0o644)
 	if err := checkAgainst(dir, m); err == nil {
 		t.Error("a changed file was accepted")
 	}
@@ -115,9 +115,8 @@ func TestCheckAgainst(t *testing.T) {
 
 // TestPublishedFilesWithhold builds the files of a board version from a capture whose wedge part
 // measured pigeon and participle with numbers of their own, and scans every file but board.json for
-// their names and numbers, raw or as RESULTS.md renders them. It checks that the version keeps the
-// wedge section when nothing is withheld, and fails when a file that is not line-oriented names a
-// withheld framework.
+// their names and numbers. It checks that the version keeps every line when nothing is withheld, and
+// fails when a file that is not line-oriented names a withheld framework.
 func TestPublishedFilesWithhold(t *testing.T) {
 	wedge := syntheticWedge(3)
 	wedge = strings.ReplaceAll(wedge, "pigeon-16 100 3000 ns/op", "pigeon-16 100 31415 ns/op")
@@ -127,10 +126,11 @@ func TestPublishedFilesWithhold(t *testing.T) {
 	for _, f := range captureFiles {
 		files[f.key] = []byte("{}\n")
 	}
-	files["go"], files["ts"], files["size"], files["wedge"] = goResults(t), []byte(syntheticTS(3)), []byte(syntheticSizes()), []byte(wedge)
+	files["go"], files["ts"], files["size"], files["wedge"] = goResults(), []byte(syntheticTS(3)), []byte(syntheticSizes()), []byte(wedge)
 	files["sweep-hostile"] = []byte(`{"entrant":"syntaxir/go/generated","ns":5}` + "\n" + `{"entrant":"pigeon/go","ns":31415}` + "\n")
 
-	out, err := publishedFiles(files, []byte(`{"frameworks":["pigeon","participle"]}`), []string{"pigeon", "participle"})
+	figures := []byte(`{"figures": {"run-commit": "aaaaaaaa"}}` + "\n")
+	out, err := publishedFiles(files, []byte(`{"frameworks":["pigeon","participle"]}`), figures, []string{"pigeon", "participle"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -147,20 +147,20 @@ func TestPublishedFilesWithhold(t *testing.T) {
 	if w := string(out["results/results-wedge.txt"]); !strings.HasPrefix(w, "# withheld: 73 lines") || !strings.Contains(w, "BenchmarkWedge/json/long/sxir-16") {
 		t.Errorf("the published wedge results:\n%.300s", w)
 	}
-	if strings.Contains(string(out["RESULTS.md"]), "Other Go Parser Generators") {
-		t.Error("RESULTS.md keeps the wedge section")
+	if string(out["figures.json"]) != string(figures) {
+		t.Errorf("figures.json %s", out["figures.json"])
 	}
 	if s := string(out["results/sweep-hostile.jsonl"]); !strings.Contains(s, "syntaxir/go/generated") {
 		t.Errorf("the hostile sweep lost SyntaxIR's runs: %s", s)
 	}
 
-	all, err := publishedFiles(files, []byte("{}"), nil)
-	if err != nil || !strings.Contains(string(all["RESULTS.md"]), "Other Go Parser Generators") || !strings.Contains(string(all["results/results-wedge.txt"]), "31415") {
+	all, err := publishedFiles(files, []byte("{}"), figures, nil)
+	if err != nil || !strings.Contains(string(all["results/results-wedge.txt"]), "31415") {
 		t.Errorf("with nothing withheld the version changed (err %v)", err)
 	}
 
 	files["classes"] = []byte(`{"pigeon/go": "Linear"}`)
-	if _, err := publishedFiles(files, []byte("{}"), []string{"pigeon", "participle"}); err == nil || !strings.Contains(err.Error(), "results/classes.json mentions pigeon") {
+	if _, err := publishedFiles(files, []byte("{}"), figures, []string{"pigeon", "participle"}); err == nil || !strings.Contains(err.Error(), "results/classes.json mentions pigeon") {
 		t.Errorf("a JSON file naming pigeon: err = %v", err)
 	}
 }

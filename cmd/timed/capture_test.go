@@ -9,7 +9,7 @@ import (
 	"testing"
 )
 
-// tsTableWorkloads are the workloads of the TypeScript table of the document.
+// tsTableWorkloads are the workloads of the TypeScript part.
 var tsTableWorkloads = []string{"JSON", "CSV", "XML", "Arith_OperatorsRule", "Arith_LeftRec", "Minilang", "Outline"}
 
 // syntheticTS returns TypeScript results for every workload and mode, with the given number of runs.
@@ -43,173 +43,16 @@ func syntheticSizes() string {
 	return b.String()
 }
 
-func goResults(t *testing.T) []byte {
-	t.Helper()
-	data, err := os.ReadFile(filepath.Join(resultsDir, "results.txt"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	return data
-}
-
-func TestRenderTypeScriptAndSizeSections(t *testing.T) {
-	doc, err := renderAll(goResults(t), []byte(syntheticTS(3)), []byte(syntheticSizes()))
-	if err != nil {
-		t.Fatal(err)
-	}
-	got := string(doc)
-	for _, want := range []string{
-		"### Generated TypeScript (Node v24.0.0)",
-		"The generated TypeScript parsers were measured with Node v24.0.0.",
-		"Each figure is the median of 3 runs",
-		"| JSON | 2.00 ms (2.5 MB/s) |", // the median of 1, 2 and 3 ms and of 1.5, 2.5 and 3.5 MB/s
-		"### Generated Parser Size",
-		"(commit 012345678, go1.27.1)",
-		"| duckdb | 12.3 KB | 12.3 KB | 12.3 KB | 12.3 KB | 12.3 KB | 12.3 KB | 12.3 KB | 12.3 KB |",
-		"weighs 12.3 KB, 12.3 KB gzipped",
-	} {
-		if !strings.Contains(got, want) {
-			t.Errorf("document lacks %q", want)
+// goResults returns results of the go part: three rounds of a row of each top-level benchmark.
+func goResults() []byte {
+	var b strings.Builder
+	b.WriteString("# commit: abc\n# rounds: 3\n")
+	for r := 1; r <= 3; r++ {
+		for _, name := range []string{"Parse/JSON/closure/codepoints", "Recognize/JSON/generated", "DocumentEdit/json/generated"} {
+			fmt.Fprintf(&b, "Benchmark%s-16 100 %d ns/op 1000 B/op 10 allocs/op\n", name, 1_000_000*r)
 		}
 	}
-	// The TypeScript benchmarks have no memory figures and stay out of the table of Go results.
-	if strings.Contains(got, "| `TS/") {
-		t.Error("the table of all results lists TypeScript benchmarks")
-	}
-}
-
-// TestRenderWithoutTypeScriptOrSizes checks that without TypeScript results the document leaves
-// their section out, and that without sizes it says that they are not available at the commit of
-// the run instead of showing any.
-func TestRenderWithoutTypeScriptOrSizes(t *testing.T) {
-	doc, err := renderAll(goResults(t), nil, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if strings.Contains(string(doc), "TypeScript") || strings.Contains(string(doc), "| Go source |") {
-		t.Error("the document shows sections whose results were not given")
-	}
-	r, err := parseResults(goResults(t))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if want := "Sizes: not available at " + r.meta["commit"] + "."; !strings.Contains(string(doc), want) {
-		t.Errorf("the document lacks %q", want)
-	}
-}
-
-func TestRenderRejectsIncompleteTypeScriptResults(t *testing.T) {
-	var kept []string
-	for _, l := range strings.Split(syntheticTS(3), "\n") {
-		if !strings.HasPrefix(l, "BenchmarkTS/Recognize/XML ") {
-			kept = append(kept, l)
-		}
-	}
-	_, err := renderAll(goResults(t), []byte(strings.Join(kept, "\n")), nil)
-	if err == nil || !strings.Contains(err.Error(), "TS/Recognize/XML") {
-		t.Errorf("got %v, want an error naming TS/Recognize/XML", err)
-	}
-
-	lines := strings.Split(syntheticTS(3), "\n")
-	dropped := false
-	kept = nil
-	for _, l := range lines {
-		if !dropped && strings.HasPrefix(l, "BenchmarkTS/Parse/JSON ") {
-			dropped = true
-			continue
-		}
-		kept = append(kept, l)
-	}
-	_, err = renderAll(goResults(t), []byte(strings.Join(kept, "\n")), nil)
-	if err == nil || !strings.Contains(err.Error(), "TS/Parse/JSON has 2 runs, want 3") {
-		t.Errorf("got %v, want a missing-run error", err)
-	}
-}
-
-func TestRenderRejectsForeignTypeScriptNames(t *testing.T) {
-	_, err := renderAll(goResults(t), []byte("BenchmarkParse/JSON/closure/codepoints 1 10 ns/op\n"), nil)
-	if err == nil || !strings.Contains(err.Error(), "does not start with TS/") {
-		t.Errorf("got %v", err)
-	}
-}
-
-func TestRenderRejectsMissingSize(t *testing.T) {
-	var kept []string
-	for _, l := range strings.Split(syntheticSizes(), "\n") {
-		if l != "size cel ts-gzip 12345 lower" {
-			kept = append(kept, l)
-		}
-	}
-	_, err := renderAll(goResults(t), nil, []byte(strings.Join(kept, "\n")))
-	if err == nil || !strings.Contains(err.Error(), "size cel ts-gzip") {
-		t.Errorf("got %v, want an error naming size cel ts-gzip", err)
-	}
-}
-
-func TestParseBenchLinesWithoutBenchmem(t *testing.T) {
-	line := "BenchmarkTS/Parse/A 5 100 ns/op 2.00 MB/s\n"
-	r, err := parseBenchLines([]byte(line), false)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if a := r.bench["TS/Parse/A"]; a == nil || a.ns != 100 || a.mbs != 2 || a.bytesPerOp != 0 {
-		t.Errorf("TS/Parse/A: %+v", a)
-	}
-	if _, err := parseResults([]byte(line)); err == nil || !strings.Contains(err.Error(), "missing required B/op") {
-		t.Errorf("parseResults accepted a line without B/op: %v", err)
-	}
-	if _, err := parseBenchLines([]byte("BenchmarkTS/Parse/A 5 MB/s\n"), false); err == nil {
-		t.Error("accepted a line without a time")
-	}
-}
-
-func TestParseSizes(t *testing.T) {
-	meta := map[string]string{}
-	got, order, err := parseSizes([]byte("# commit 0123456789abcdef dirty\n# go go1.27.1 linux/amd64\n"+
-		"size json go-source 10 lower\nsize json ts-raw 20 lower\nsize runtime go-lib 5 lower\nsize xml go-source 30 lower\n"), meta)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got["json"]["go-source"] != 10 || got["json"]["ts-raw"] != 20 || got["runtime"]["go-lib"] != 5 {
-		t.Errorf("sizes %v", got)
-	}
-	if strings.Join(order, " ") != "json xml" {
-		t.Errorf("parsers %v, want json xml: in their order, without the whole library", order)
-	}
-	if meta["size.commit"] != "012345678 (with uncommitted changes)" || meta["size.go"] != "go1.27.1" {
-		t.Errorf("meta %v", meta)
-	}
-	for name, data := range map[string]string{
-		"duplicate":    "size json ts-raw 1 lower\nsize json ts-raw 2 lower\n",
-		"short":        "size json ts-raw 1\n",
-		"not a number": "size json ts-raw many lower\n",
-		"empty":        "# commit abc clean\n",
-	} {
-		if _, _, err := parseSizes([]byte(data), map[string]string{}); err == nil {
-			t.Errorf("%s: no error", name)
-		}
-	}
-}
-
-func TestLoadResultsTreatsSiblingFilesAsOptional(t *testing.T) {
-	dir := t.TempDir()
-	goPath := filepath.Join(dir, "results.txt")
-	if err := os.WriteFile(goPath, []byte("go"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	_, ts, sizes, err := loadResults(goPath)
-	if err != nil || ts != nil || sizes != nil {
-		t.Fatalf("ts %q, sizes %q, err %v", ts, sizes, err)
-	}
-	if err := os.WriteFile(filepath.Join(dir, "results-ts.txt"), []byte("ts"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if _, ts, _, err = loadResults(goPath); err != nil || string(ts) != "ts" {
-		t.Fatalf("ts %q, err %v", ts, err)
-	}
-	if _, _, _, err := loadResults(filepath.Join(dir, "missing.txt")); err == nil {
-		t.Error("missing Go results: no error")
-	}
+	return []byte(b.String())
 }
 
 // TestHeadersShareTheCommitDescription checks that a header names the commit it is given, so that
@@ -267,41 +110,4 @@ func syntheticWedge(runs int) string {
 		}
 	}
 	return b.String()
-}
-
-// TestRenderWedgeSection checks that the wedge results add their tables, with the factors relative
-// to SyntaxIR's default form, and stay out of the table of the Go results; and that a wedge run that
-// lacks a row fails the rendering.
-func TestRenderWedgeSection(t *testing.T) {
-	doc, _, err := renderDocWith(goResults(t), nil, nil, []byte(syntheticWedge(3)))
-	if err != nil {
-		t.Fatal(err)
-	}
-	got := string(doc)
-	for _, want := range []string{
-		"### Other Go Parser Generators",
-		"(commit def, measured\non 2026-02-04, the median of 3 runs)",
-		"| json | long | 1.00 µs | 2.00 µs (2.00×) | 3.00 µs (3.00×) | 4.00 µs (4.00×) |",
-		"| calc | short | 64.0 B / 1 | 128 B / 2 | 192 B / 3 | 256 B / 4 |",
-	} {
-		if !strings.Contains(got, want) {
-			t.Errorf("document lacks %q", want)
-		}
-	}
-	if strings.Contains(got, "| `Wedge/") {
-		t.Error("the table of all results lists wedge benchmarks")
-	}
-	without, _, err := renderDocWith(goResults(t), nil, nil, nil)
-	if err != nil || strings.Contains(string(without), "Other Go Parser Generators") {
-		t.Errorf("without wedge results the section is shown (err %v)", err)
-	}
-	var kept []string
-	for _, l := range strings.Split(syntheticWedge(3), "\n") {
-		if !strings.HasPrefix(l, "BenchmarkWedge/filter/long/pigeon-") {
-			kept = append(kept, l)
-		}
-	}
-	if _, _, err := renderDocWith(goResults(t), nil, nil, []byte(strings.Join(kept, "\n"))); err == nil || !strings.Contains(err.Error(), "Wedge/filter/long/pigeon") {
-		t.Errorf("a wedge run without a row: err = %v", err)
-	}
 }

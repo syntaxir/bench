@@ -2,8 +2,6 @@ package main
 
 import (
 	"errors"
-	"net/http"
-	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -219,85 +217,5 @@ func TestProvenancePower(t *testing.T) {
 	q.measured()
 	if h := string(q.header()); strings.Contains(h, "# power-check:") || !strings.Contains(h, "# power-end: source=ac charge=100 probe=pmset\n") {
 		t.Errorf("a part without the guard:\n%s", h)
-	}
-}
-
-func TestRunPower(t *testing.T) {
-	ok := map[string]string{"lock": "exclusive x 1; window w", "power-check": "ok"}
-	with := func(base map[string]string, kv ...string) map[string]string {
-		m := map[string]string{"date": "2026-11-26", "cpu": "M3"}
-		for k, v := range base {
-			m[k] = v
-		}
-		for i := 0; i+1 < len(kv); i += 2 {
-			m[kv[i]] = kv[i+1]
-		}
-		return m
-	}
-	for _, c := range []struct {
-		name string
-		meta map[string]string
-		want string
-	}{
-		{"before the method", with(nil, "ts.date", "2026-11-13"), "pre-method: results.txt, results-ts.txt"},
-		{"all guarded", with(ok, "ts.lock", "exclusive x 1", "ts.power-check", "ok", "wedge.lock", "exclusive x 1", "wedge.power-check", "ok"), "ok"},
-		{"no TypeScript file", with(ok), "ok"},
-		{"TypeScript from before the method", with(ok, "ts.date", "2026-11-13"), "pre-method: results-ts.txt"},
-		{"-force", with(nil, "lock", "unlocked (-force): not a result to cite", "power-check", "invalid: measured with -force, without the power guard"), "invalid: results.txt measured with -force"},
-		{"no power check", with(nil, "lock", "exclusive x 1"), "invalid: results.txt has no power check"},
-		{"battery", with(ok, "ts.lock", "exclusive x 1", "ts.power-check", "invalid: on battery (70%) at t"), "invalid: results-ts.txt invalid: on battery (70%) at t"},
-		{"invalid wins", with(nil, "ts.lock", "unlocked (-force)"), "invalid: results-ts.txt measured with -force"},
-	} {
-		if got := runPower(c.meta); got != c.want {
-			t.Errorf("%s: %q, want %q", c.name, got, c.want)
-		}
-	}
-}
-
-func TestReleasable(t *testing.T) {
-	for _, c := range []struct {
-		values map[string]string
-		tag    string
-		ok     bool
-	}{
-		{map[string]string{"run-power": "ok"}, "results-v3", true},
-		{map[string]string{"run-power": "pre-method: results.txt"}, "results-v3", true},
-		{map[string]string{"run-power": "invalid: results.txt measured with -force"}, "results-v3", false},
-		{map[string]string{"run-power": "invalid: results.txt measured with -force"}, "results-v2", false},
-		{map[string]string{}, "results-v2", true},
-		{map[string]string{}, "results-v1", true},
-		{map[string]string{}, "results-v3", false},
-	} {
-		if why := releasable(c.values, c.tag); (why == "") != c.ok {
-			t.Errorf("%v %s: %q", c.values, c.tag, why)
-		}
-	}
-}
-
-// pin refuses a release whose power verdict is invalid, and a new release without one, before it
-// writes anything into the checkout.
-func TestPinRefusesUnguardedResults(t *testing.T) {
-	for _, c := range []struct {
-		tag, figures, want string
-	}{
-		{"results-v3", `{"figures": {"run-commit": "abc", "run-power": "invalid: results.txt measured with -force"}}`, "run-power is invalid"},
-		{"results-v3", `{"figures": {"run-commit": "abc"}}`, "the figures have no run-power"},
-	} {
-		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if strings.HasSuffix(r.URL.Path, "/figures.json") {
-				w.Write([]byte(c.figures))
-				return
-			}
-			w.Write([]byte("# results\n"))
-		}))
-		main := t.TempDir()
-		err := pinCmd([]string{"-main", main, "-tag", c.tag, "-repo", srv.URL})
-		srv.Close()
-		if err == nil || !strings.Contains(err.Error(), c.want) {
-			t.Errorf("%s %s: %v, want %q", c.tag, c.figures, err, c.want)
-		}
-		if _, err := os.Stat(filepath.Join(main, filepath.FromSlash(pinFile))); !os.IsNotExist(err) {
-			t.Errorf("%s: the pin was written: %v", c.figures, err)
-		}
 	}
 }

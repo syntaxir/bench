@@ -10,6 +10,8 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+
+	"github.com/syntaxir/bench/board"
 )
 
 // Workloads of the parsing benchmarks, in the order of the tables. Direct workloads build the
@@ -19,32 +21,37 @@ var (
 	directWorkloads = []string{"JSON", "CSV", "XML", "Arith_OperatorsRule", "Arith_LeftRec", "Outline"}
 )
 
-// A figure is a number or a range that SyntaxIR's documents quote from the results, so that they say
-// what the results of the pinned run say. The documents mark a quoted figure
+// A figure is a number or a range that SyntaxIR's documents quote from the performance board, so
+// that they say what the pinned board version says. The documents mark a quoted figure
 //
 //	<!-- fig:NAME -->0.44–0.61×<!-- /fig -->
 //
-// figures.json lists the value of every figure, and go run ./cmd/timed pin copies it into a SyntaxIR
-// checkout and rewrites the text between the markers with the value of figure NAME. A test of
-// SyntaxIR's site checks that every marked text equals the value of its figure in the copy, and that
-// every marker names a figure.
+// board build computes every figure from the version's board.json and writes figures.json, which lists
+// the value of each by its name, and go run ./cmd/timed pin copies it into a SyntaxIR checkout and
+// rewrites the text between the markers with the value of figure NAME. A test of SyntaxIR's site
+// checks that every marked text equals the value of its figure in the copy, and that every marker
+// names a figure. figureCatalog is the list of the figures with their meanings.
 type figure struct {
 	name    string
 	meaning string
-	// ts marks a figure computed from the TypeScript results, which a run may not have.
-	ts    bool
-	value func(c *figureCalc) string
+	value   func(c *figureCalc) string
 }
 
-// figureCalc reads the results for the value of a figure.
+// figureRow is the value of one row of the board that a figure reads: the median time of a parse and
+// the bytes it allocates.
+type figureRow struct{ ns, bytesPerOp float64 }
+
+// figureCalc reads the board for the value of a figure.
 type figureCalc struct {
-	get  func(name string) *result
-	meta map[string]string // the description of the run: date, commit, go, cores
+	// get returns a row by the name of its benchmark without the "Benchmark" prefix and the
+	// GOMAXPROCS suffix: Parse/JSON/closure/codepoints, Recognize/JSON/generated, TS/Parse/JSON.
+	get  func(name string) figureRow
+	meta map[string]string // the run: date and commit
 }
 
 // ratios is, for each workload, the figure of a over the figure of b: a and b are the names of
 // the benchmarks of a workload w, given by w, and metric picks the measure compared.
-func (c *figureCalc) ratios(workloads []string, a, b func(w string) string, metric func(*result) float64) []float64 {
+func (c *figureCalc) ratios(workloads []string, a, b func(w string) string, metric func(figureRow) float64) []float64 {
 	var xs []float64
 	for _, w := range workloads {
 		xs = append(xs, metric(c.get(a(w)))/metric(c.get(b(w))))
@@ -52,8 +59,8 @@ func (c *figureCalc) ratios(workloads []string, a, b func(w string) string, metr
 	return xs
 }
 
-func nsOf(r *result) float64    { return r.ns }
-func bytesOf(r *result) float64 { return r.bytesPerOp }
+func nsOf(r figureRow) float64    { return r.ns }
+func bytesOf(r figureRow) float64 { return r.bytesPerOp }
 
 func benchName(format string) func(w string) string {
 	return func(w string) string { return fmt.Sprintf(format, w) }
@@ -77,15 +84,12 @@ func (c *figureCalc) pairMs(a, b string) string {
 	return fmt.Sprintf("%s → %s ms", fmtSig(c.get(a).ns/1e6, 2), fmtSig(c.get(b).ns/1e6, 2))
 }
 
-// figureCatalog is every figure that a document can quote; each is in the table of the figures in
-// docs/benchmarks.md.
+// figureCatalog is every figure that a document can quote.
 var figureCatalog = []figure{
 	{name: "run-commit", meaning: "The commit that the results were measured at",
 		value: func(c *figureCalc) string { return c.meta["commit"] }},
 	{name: "run-date", meaning: "The date of the run",
 		value: func(c *figureCalc) string { return c.meta["date"] }},
-	{name: "run-power", meaning: "The power guard's verdict on the timed results: ok, pre-method (measured before the timed method and the guard) or invalid",
-		value: func(c *figureCalc) string { return runPower(c.meta) }},
 	{name: "generated-vs-closure-codepoints", meaning: "Generated Go `Parse` time over closure time, in code points, across the eight workloads",
 		value: func(c *figureCalc) string {
 			return factorRange(c.ratios(allWorkloads, benchName("Parse/%s/generated/codepoints"), benchName("Parse/%s/closure/codepoints"), nsOf))
@@ -154,7 +158,7 @@ var figureCatalog = []figure{
 		value: func(c *figureCalc) string {
 			return fmtSig(c.get("Parse/Arith_LeftRec/closure/codepoints").ns/c.get("Parse/Arith_OperatorsRule/closure/codepoints").ns, 2)
 		}},
-	{name: "typescript-json-parse-time", meaning: "JSON, generated TypeScript `parse` time under Node, code points", ts: true,
+	{name: "typescript-json-parse-time", meaning: "JSON, generated TypeScript `parse` time under Node, code points",
 		value: func(c *figureCalc) string { return fmtSig(c.get("TS/Parse/JSON").ns/1e6, 2) + " ms" }},
 }
 
@@ -166,28 +170,6 @@ var stdBaselines = []struct{ key, workload, bench string }{
 	{"csv", "CSV", "Parse/CSV/encoding_csv"},
 	{"operators", "Arith_OperatorsRule", "Parse/Arith_OperatorsRule/go_parser"},
 	{"leftrec", "Arith_LeftRec", "Parse/Arith_LeftRec/go_parser"},
-}
-
-// engineModes are the active-control modes of BudgetControlModes, measured against the inactive mode.
-var engineModes = []string{"context", "budget", "combined"}
-
-// engineModeRatios is the time of every active mode over the inactive mode, for JSON and XML on the
-// three engine backends in both position units; only is "" for all modes or the name of one.
-func (c *figureCalc) engineModeRatios(only string) []float64 {
-	var xs []float64
-	for _, w := range []string{"JSON", "XML"} {
-		for _, b := range []string{"closure", "bytecode", "iterative"} {
-			for _, u := range []string{"codepoints", "bytes"} {
-				for _, m := range engineModes {
-					if only == "" || only == m {
-						base := fmt.Sprintf("BudgetControlModes/%s/%s/%s/", w, b, u)
-						xs = append(xs, c.get(base+m).ns/c.get(base+"inactive").ns)
-					}
-				}
-			}
-		}
-	}
-	return xs
 }
 
 func init() {
@@ -205,7 +187,7 @@ func init() {
 				value: func(c *figureCalc) string { return fmtSig(c.get(typed).ns/c.get(s.bench).ns, 2) + "×" }},
 		)
 	}
-	over := func(num func(s struct{ key, workload, bench string }) string, metric func(*result) float64, keys ...string) func(c *figureCalc) []float64 {
+	over := func(num func(s struct{ key, workload, bench string }) string, metric func(figureRow) float64, keys ...string) func(c *figureCalc) []float64 {
 		return func(c *figureCalc) []float64 {
 			var xs []float64
 			for _, s := range stdBaselines {
@@ -233,10 +215,6 @@ func init() {
 			value: func(c *figureCalc) string { return fmtTime(c.get("Recognize/JSON/generated").ns) }},
 		figure{name: "json-valid-time", meaning: "JSON, `json.Valid` time",
 			value: func(c *figureCalc) string { return fmtTime(c.get("Recognize/JSON/json_Valid").ns) }},
-		figure{name: "stream-closure-time", meaning: "Closure `ParseStream` time, 50,000 CSV records",
-			value: func(c *figureCalc) string { return fmtTime(c.get("Stream/closure").ns) }},
-		figure{name: "stream-std-time", meaning: "`encoding/csv` read loop time, 50,000 CSV records",
-			value: func(c *figureCalc) string { return fmtTime(c.get("Stream/encoding_csv").ns) }},
 		figure{name: "typed-vs-std-memory-json-xml", meaning: "`ParseValue` bytes allocated over standard library bytes allocated, JSON then XML",
 			value: func(c *figureCalc) string {
 				xs := over(typedOf, bytesOf, "json", "xml")(c)
@@ -246,13 +224,7 @@ func init() {
 			value: func(c *figureCalc) string {
 				return fmtFactor(c.get("Recognize/JSON/generated").ns/c.get("Recognize/JSON/json_Valid").ns) + "×"
 			}},
-		figure{name: "stream-vs-std", meaning: "Closure `ParseStream` time over an `encoding/csv` read loop, 50,000 records",
-			value: func(c *figureCalc) string {
-				return fmtSig(c.get("Stream/closure").ns/c.get("Stream/encoding_csv").ns, 3) + "×"
-			}},
-		figure{name: "engine-controls", meaning: "Engine backends with a context, compute limits or both active over inactive, JSON and XML, all backends and both position units",
-			value: func(c *figureCalc) string { return factorRange(c.engineModeRatios("")) }},
-		figure{name: "typescript-vs-go", meaning: "Generated TypeScript `parse` time over generated Go `Parse` time (code points), every workload but Recovery, which has no TypeScript benchmark", ts: true,
+		figure{name: "typescript-vs-go", meaning: "Generated TypeScript `parse` time over generated Go `Parse` time (code points), every workload but Recovery, which has no TypeScript benchmark",
 			value: func(c *figureCalc) string {
 				var xs []float64
 				for _, w := range allWorkloads {
@@ -276,25 +248,49 @@ func convertedWorkloads() []string {
 	return ws
 }
 
-// figureRow is a row of the table of figures in RESULTS.md.
-type figureRow struct {
-	Name, Meaning, Value string
-}
-
-// figureValues computes the figures of the catalog from the results. A figure that needs the
-// TypeScript results is left out when there are none.
-func figureValues(get func(string) *result, meta map[string]string, hasTS bool) (rows []figureRow, values map[string]string) {
-	c := &figureCalc{get: get, meta: meta}
-	values = map[string]string{}
-	for _, f := range figureCatalog {
-		if f.ts && !hasTS {
-			continue
-		}
-		v := f.value(c)
-		values[f.name] = v
-		rows = append(rows, figureRow{f.name, f.meaning, v})
+// figureValues computes the figures of the catalog from a board. A figure that reads a row the
+// board lacks, or a row without a value, is an error that names the row.
+func figureValues(b *board.Board) (map[string]string, error) {
+	type key struct {
+		contest board.ContestKey
+		entrant string
 	}
-	return rows, values
+	rows := map[key]board.Row{}
+	for _, c := range b.Leaderboard {
+		for _, r := range c.Rows {
+			rows[key{board.ContestKey{Grammar: c.Grammar, InputName: c.InputName, OutputClass: c.OutputClass}, r.Entrant}] = r
+		}
+	}
+	var missing []string
+	get := func(name string) figureRow {
+		part := "go"
+		if strings.HasPrefix(name, "TS/") {
+			part = "ts"
+		}
+		p, ok := board.PlaceRow(part, "Benchmark"+name)
+		r, found := rows[key{p.Contest, p.Entrant}]
+		if !ok || !found || r.TimeNs.Value == nil || r.AllocBytes.Value == nil && part == "go" {
+			if !slices.Contains(missing, name) {
+				missing = append(missing, name)
+			}
+			return figureRow{ns: 1, bytesPerOp: 1}
+		}
+		out := figureRow{ns: *r.TimeNs.Value}
+		if r.AllocBytes.Value != nil {
+			out.bytesPerOp = *r.AllocBytes.Value
+		}
+		return out
+	}
+	commit := b.Run.SyntaxIR.Commit
+	c := &figureCalc{get: get, meta: map[string]string{"commit": commit[:min(len(commit), 8)], "date": b.Run.WindowStart[:min(len(b.Run.WindowStart), 10)]}}
+	values := map[string]string{}
+	for _, f := range figureCatalog {
+		values[f.name] = f.value(c)
+	}
+	if len(missing) > 0 {
+		return nil, fmt.Errorf("the board lacks the values of %s, which figures read", strings.Join(missing, ", "))
+	}
+	return values, nil
 }
 
 var figureMarker = regexp.MustCompile(`<!-- fig:([a-z0-9-]+) -->(.*?)<!-- /fig -->`)

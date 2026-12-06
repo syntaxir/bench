@@ -1,16 +1,16 @@
 // Command timed measures a SyntaxIR checkout by the timed measurement method of SyntaxIR's
-// docs/performance.md, saves the results in results/ and writes RESULTS.md, figures.json and
-// SETTINGS.md from them, so that none is ever edited by hand:
+// docs/performance.md and saves the results in a capture directory, from which the performance
+// board is built (board.go); the settings part saves its runs in results/settings/ of this
+// repository, from which it writes SETTINGS.md, never edited by hand:
 //
-//	go run ./cmd/timed -main ../syntaxir                  # measure the checkout as it is
-//	go run ./cmd/timed -main ../syntaxir -base v0.3.0     # ... and compare it with a revision
-//	go run ./cmd/timed -main https://github.com/syntaxir/syntaxir.git -head main
-//	go run ./cmd/timed render                             # rewrite RESULTS.md, figures.json, SETTINGS.md
+//	go run ./cmd/timed -main ../syntaxir -dir CAPTURE              # measure the checkout as it is
+//	go run ./cmd/timed -main ../syntaxir -dir CAPTURE -base v0.3.0 # ... and compare it with a revision
+//	go run ./cmd/timed -main https://github.com/syntaxir/syntaxir.git -head main -dir CAPTURE
 //	go run ./cmd/timed -main ../syntaxir -parts settings  # time every setting against every profile
+//	go run ./cmd/timed render                             # rewrite SETTINGS.md
 //	go run ./cmd/timed stale -main ../syntaxir -since 2026-12-01
-//	go run ./cmd/timed release -tag results-v3            # publish them as a release
-//	go run ./cmd/timed pin -main ../syntaxir -tag results-v3
 //	go run ./cmd/timed board build -main ../syntaxir -dir CAPTURE -out BOARD   # see board.go
+//	go run ./cmd/timed pin -main ../syntaxir -commit SHA  # pin a board version in SyntaxIR
 //
 // The checkout is used through its commands, go test of its bench package and its public packages
 // only: the harness builds its sxir command, runs the benchmarks of its bench package, reads the
@@ -20,13 +20,14 @@
 // harness checks the revision out into a temporary worktree. -base checks out another revision the
 // same way. The worktrees are removed when the run ends, fails or is interrupted.
 //
-// A capture saves its results in results/ (or -dir), each file with a header that records the
+// A capture saves its results in -dir, each file with a header that records the
 // provenance of the run (the commits of the checkout and of this harness, toolchain, GOMAXPROCS,
 // GOGC, GOMEMLIMIT, GOEXPERIMENT, the operating system, power and thermal state, benchtime, rounds,
 // the hashes of the binaries, the lock and window held, the load and the power before and after, and
 // the power guard's verdict over the part, power-check):
 //
-//	results.txt          the Go benchmarks of package bench, but generation (go)
+//	results.txt          the Go benchmarks of package bench that the board shows: BenchmarkParse,
+//	                     BenchmarkRecognize and BenchmarkDocumentEdit (go)
 //	results-gen.txt      generation time (BenchmarkGeneration) and the run-time backend compile
 //	                     (BenchmarkRuntimeBackendCompile) (gen)
 //	results-ts.txt       parse, typed and recognition times of the generated TypeScript parsers under
@@ -60,8 +61,8 @@
 // claim), or with -continuation, for the board, the board's continuation rule: 6 to 20 rounds per
 // unit, more while a row's interval is wide, its A/A ratio off or its interval overlaps a ranked
 // neighbour's (board.PlaceRow), with the rule and the rounds each unit took in the header. A timed part whose geomean A/A ratio is more than 1.5% from 1
-// is rejected: its results go to a .rejected.txt file instead, and the command fails without
-// rendering the document. The timed parts run only under the exclusive benchmark lock in a declared
+// is rejected: its results go to a .rejected.txt file instead, and the command fails, so that no
+// board is built from the capture. The timed parts run only under the exclusive benchmark lock in a declared
 // measurement window of the machine, on AC power with at least BENCHLOCK_MIN_CHARGE percent (default
 // 50) of charge for the whole run (power.go), unless -force, whose parts are invalid and never
 // released.
@@ -70,11 +71,8 @@
 // go run ./cmd/timed stale -main ../syntaxir -since DATE lists the adopted and opt-in flags of the
 // checkout whose last window predates DATE, the start of the current milestone.
 //
-// RESULTS.md is rendered from the files of results/ alone and holds results only (their analysis is
-// in SyntaxIR's docs/performance.md); TestResultsAreUpToDate checks that it matches them. The ranges
-// and ratios that SyntaxIR's documents quote are figures (figures.go), which figures.json lists:
-// each quoting place marks the text with <!-- fig:NAME --> and <!-- /fig -->, and pin writes the
-// values of a published release into a SyntaxIR checkout (see pin.go).
+// The figures that SyntaxIR's documents quote are computed from a board version (figures.go), and pin
+// writes them into a SyntaxIR checkout.
 package main
 
 import (
@@ -128,8 +126,6 @@ func main() {
 			err = renderCmd(os.Args[2:])
 		case "pin":
 			err = pinCmd(os.Args[2:])
-		case "release":
-			err = releaseCmd(os.Args[2:])
 		case "board":
 			err = boardCmd(os.Args[2:])
 		case "stale":
@@ -152,7 +148,7 @@ func captureCmd(args []string) error {
 	fl.StringVar(&o.main, "main", "", "the SyntaxIR checkout to measure: a local directory or a Git URL (required)")
 	fl.StringVar(&o.head, "head", "", "the revision to measure (default: a local checkout as it is; main for a URL)")
 	fl.StringVar(&o.base, "base", "", "a revision to compare with: adds a base arm built from it, and the A/B verdicts")
-	fl.StringVar(&o.dir, "dir", "", "directory of the results files (default: results/ of this repository)")
+	fl.StringVar(&o.dir, "dir", "", "directory of the results files (required but for the settings part, which saves in results/settings/ of this repository)")
 	fl.StringVar(&o.parts, "parts", strings.Join(defaultParts, ","), "parts to capture, comma-separated: "+strings.Join(parts, ", "))
 	fl.IntVar(&o.rounds, "rounds", 10, "interleaved rounds of every timed measurement (20 for a landing claim)")
 	fl.StringVar(&o.benchtime, "benchtime", "1s", "the -benchtime of each Go benchmark and profilematrix run")
@@ -178,7 +174,7 @@ func captureCmd(args []string) error {
 		return errors.New("-warm sets the warm time of the scaling part, which needs -scaling-sweep")
 	}
 	if fl.NArg() > 0 {
-		return fmt.Errorf("unexpected arguments %q (subcommands: render, pin, release, stale)", fl.Args())
+		return fmt.Errorf("unexpected arguments %q (subcommands: render, pin, board, stale)", fl.Args())
 	}
 	if o.main == "" {
 		return errors.New("-main names the SyntaxIR checkout to measure")
@@ -189,17 +185,16 @@ func captureCmd(args []string) error {
 	}
 	dir := o.dir
 	if dir == "" {
+		if o.parts != "settings" {
+			return errors.New("-dir names the capture's directory; only the settings part saves in this repository")
+		}
 		dir = filepath.Join(harness, "results")
 	}
 	if err := capture(harness, dir, o); err != nil {
 		return err
 	}
-	if o.anyRerun() {
-		fmt.Println("a -bench or -grammars capture is a rerun of some rows, saved in -rerun files: the document is not rendered")
-		return nil
-	}
 	if o.dir != "" {
-		return nil // results elsewhere leave the document of the repository as it is
+		return nil // results elsewhere leave SETTINGS.md as it is
 	}
 	return renderRepository(harness)
 }
@@ -214,52 +209,24 @@ func renderCmd(args []string) error {
 	return renderRepository(harness)
 }
 
-// renderRepository writes RESULTS.md, figures.json and SETTINGS.md of the repository from its
-// results/.
+// renderRepository writes SETTINGS.md of the repository from its results/settings/.
 func renderRepository(harness string) error {
-	doc, figures, err := renderResults(filepath.Join(harness, "results"))
-	if err != nil {
-		return err
-	}
 	settings, err := renderSettings(filepath.Join(harness, "results"))
 	if err != nil {
 		return err
 	}
-	for name, data := range map[string][]byte{"RESULTS.md": doc, "figures.json": figures, "SETTINGS.md": settings} {
-		path := filepath.Join(harness, name)
-		if err := os.WriteFile(path, data, 0o644); err != nil {
-			return err
-		}
-		fmt.Println("wrote", path)
+	path := filepath.Join(harness, "SETTINGS.md")
+	if err := os.WriteFile(path, settings, 0o644); err != nil {
+		return err
 	}
+	fmt.Println("wrote", path)
 	return nil
-}
-
-// renderResults renders the document and the figures file from the results of a directory.
-func renderResults(dir string) (doc, figures []byte, err error) {
-	data, tsData, sizeData, err := loadResults(filepath.Join(dir, "results.txt"))
-	if err != nil {
-		return nil, nil, err
-	}
-	wedgeData, err := os.ReadFile(filepath.Join(dir, "results-wedge.txt"))
-	if errors.Is(err, os.ErrNotExist) {
-		wedgeData, err = nil, nil
-	}
-	if err != nil {
-		return nil, nil, err
-	}
-	doc, values, err := renderDocWith(data, tsData, sizeData, wedgeData)
-	if err != nil {
-		return nil, nil, err
-	}
-	figures, err = encodeFigures(values)
-	return doc, figures, err
 }
 
 // rerun reports whether a part measures a subset of its rows (-bench for the go, ts and wedge parts,
 // -grammars for the matrix part). Such a part is saved apart from the full results (results-rerun.txt,
-// results-ts-rerun.txt, results-wedge-rerun.txt, results-matrix-rerun.txt) and the document is not
-// rendered: it is a rerun of the noisy rows of a capture, or a focused comparison.
+// results-ts-rerun.txt, results-wedge-rerun.txt, results-matrix-rerun.txt): it is a rerun of the
+// noisy rows of a capture, or a focused comparison, and no board is built from it.
 func (o options) rerun(part string) bool {
 	if !strings.Contains(","+o.parts+",", ","+part+",") {
 		return false
@@ -271,11 +238,6 @@ func (o options) rerun(part string) bool {
 		return o.grammars != ""
 	}
 	return false
-}
-
-// anyRerun reports whether any part of the capture is a rerun.
-func (o options) anyRerun() bool {
-	return o.rerun("go") || o.rerun("ts") || o.rerun("wedge") || o.rerun("matrix")
 }
 
 // resultsName returns the name of a part's results file: name, or its -rerun form.
@@ -601,34 +563,14 @@ func capture(harness, dir string, o options) error {
 }
 
 // genSuites are the benchmarks of the generator and of the run-time compile of a grammar, which the
-// gen part measures; goSuites are the other benchmarks of package bench, which the go part measures.
+// gen part measures; goSuites are the benchmarks of package bench whose rows the board shows, which
+// the go part measures: the parse and recognition contests (BenchmarkParse, BenchmarkRecognize) and
+// the edit latency (BenchmarkDocumentEdit). The board's short-input and first-parse latencies come
+// from the smallest rung of the scaling part.
 var (
 	genSuites = []goSuite{{pkg: "./bench", pattern: "^(BenchmarkGeneration|BenchmarkRuntimeBackendCompile)$"}}
-	goSuites  = []goSuite{{pkg: "./bench", pattern: ".", exclude: genSuites[0].pattern}}
+	goSuites  = []goSuite{{pkg: "./bench", pattern: "^(BenchmarkParse|BenchmarkRecognize|BenchmarkDocumentEdit)$"}}
 )
-
-// loadResults reads the Go results file and, next to it, the TypeScript and size results if they
-// exist (nil otherwise: the document then leaves out the TypeScript section and says that the sizes
-// are not available).
-func loadResults(goPath string) (data, tsData, sizeData []byte, err error) {
-	if data, err = os.ReadFile(goPath); err != nil {
-		return nil, nil, nil, err
-	}
-	optional := func(name string) ([]byte, error) {
-		b, err := os.ReadFile(filepath.Join(filepath.Dir(goPath), name))
-		if os.IsNotExist(err) {
-			return nil, nil
-		}
-		return b, err
-	}
-	if tsData, err = optional("results-ts.txt"); err != nil {
-		return nil, nil, nil, err
-	}
-	if sizeData, err = optional("results-size.txt"); err != nil {
-		return nil, nil, nil, err
-	}
-	return data, tsData, sizeData, nil
-}
 
 // harnessRoot returns the root of this repository (the directory of its go.mod).
 func harnessRoot() (string, error) {

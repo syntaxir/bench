@@ -22,9 +22,9 @@ func TestDropWithheld(t *testing.T) {
 // TestCheckWithheld checks that every file but board.json that names a withheld framework is
 // reported.
 func TestCheckWithheld(t *testing.T) {
-	files := map[string][]byte{"board.json": []byte(`"pigeon"`), "RESULTS.md": []byte("| pigeon |"), "results/a.txt": []byte("participle/go"), "results/b.txt": []byte("pigeonhole")}
+	files := map[string][]byte{"board.json": []byte(`"pigeon"`), "figures.json": []byte(`{"pigeon": "1×"}`), "results/a.txt": []byte("participle/go"), "results/b.txt": []byte("pigeonhole")}
 	err := CheckWithheld(files, []string{"pigeon", "participle"})
-	if err == nil || !strings.Contains(err.Error(), "RESULTS.md mentions pigeon") || !strings.Contains(err.Error(), "results/a.txt mentions participle") ||
+	if err == nil || !strings.Contains(err.Error(), "figures.json mentions pigeon") || !strings.Contains(err.Error(), "results/a.txt mentions participle") ||
 		strings.Contains(err.Error(), "board.json") || strings.Contains(err.Error(), "b.txt") {
 		t.Errorf("CheckWithheld = %v", err)
 	}

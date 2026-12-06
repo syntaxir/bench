@@ -30,7 +30,7 @@ func writeCommit(t *testing.T, files map[string]string) string {
 
 func TestNewManifest(t *testing.T) {
 	dir := writeCommit(t, map[string]string{
-		"board.json": "{}", "RESULTS.md": "# R\n", "figures.json": "{}",
+		"board.json": "{}", "figures.json": "{}",
 		"results/results.txt": "x", ManifestName: "ignored",
 	})
 	m, err := NewManifest(dir, Commit{"https://github.com/syntaxir/syntaxir", commitA}, Commit{PinRepository, commitB})
@@ -41,7 +41,7 @@ func TestNewManifest(t *testing.T) {
 	for _, f := range m.Files {
 		paths = append(paths, f.Path)
 	}
-	if got := strings.Join(paths, " "); got != "RESULTS.md board.json figures.json results/results.txt" {
+	if got := strings.Join(paths, " "); got != "board.json figures.json results/results.txt" {
 		t.Fatalf("paths %q", got)
 	}
 	data, err := Encode(m)
@@ -61,7 +61,7 @@ func TestNewManifest(t *testing.T) {
 		}
 	}
 
-	if _, err := NewManifest(writeCommit(t, map[string]string{"board.json": "{}", "RESULTS.md": ""}), m.SyntaxIR, m.Harness); err == nil || !strings.Contains(err.Error(), "missing figures.json") {
+	if _, err := NewManifest(writeCommit(t, map[string]string{"board.json": "{}", "results/results.txt": ""}), m.SyntaxIR, m.Harness); err == nil || !strings.Contains(err.Error(), "missing figures.json") {
 		t.Errorf("a commit without figures.json: %v", err)
 	}
 	if err := os.Symlink("board.json", filepath.Join(dir, "link")); err != nil {
@@ -77,7 +77,7 @@ func TestManifestRejects(t *testing.T) {
 	base := func() *Manifest {
 		return &Manifest{Schema: SchemaVersion,
 			SyntaxIR: Commit{"https://github.com/syntaxir/syntaxir", commitA}, Harness: Commit{PinRepository, commitB},
-			Files: []File{{"RESULTS.md", sum, 1}, {"board.json", sum, 1}, {"figures.json", sum, 1}}}
+			Files: []File{{"board.json", sum, 1}, {"figures.json", sum, 1}, {"results/results.txt", sum, 1}}}
 	}
 	if err := base().Validate(); err != nil {
 		t.Fatal(err)
@@ -97,7 +97,7 @@ func TestManifestRejects(t *testing.T) {
 		{"duplicate", func(m *Manifest) { m.Files = append(m.Files, m.Files[2]) }, "duplicate path"},
 		{"itself", func(m *Manifest) { m.Files = append(m.Files, File{ManifestName, sum, 1}) }, "lists itself"},
 		{"unsorted", func(m *Manifest) { m.Files[0], m.Files[1] = m.Files[1], m.Files[0] }, "not sorted"},
-		{"missing", func(m *Manifest) { m.Files = m.Files[1:] }, "missing RESULTS.md"},
+		{"missing", func(m *Manifest) { m.Files = m.Files[1:] }, "missing board.json"},
 		{"bad digest", func(m *Manifest) { m.Files[0].SHA256 = "ABC" }, "not 64 lowercase"},
 		{"short commit", func(m *Manifest) { m.Harness.Commit = "89abcdef" }, "full SHA-1"},
 		{"schema", func(m *Manifest) { m.Schema = 9 }, "schema 9"},

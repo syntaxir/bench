@@ -3,12 +3,10 @@ package main
 import (
 	"errors"
 	"fmt"
-	"maps"
 	"os"
 	"os/exec"
 	"regexp"
 	"runtime"
-	"slices"
 	"strconv"
 	"strings"
 )
@@ -22,7 +20,7 @@ import (
 // part (power-start, power-end) and the verdict over them and over the log (power-check). On a Mac a
 // failed probe, or a reading that names neither AC nor battery, is refused like battery. A system
 // with no probe (not a Mac) may run, but its parts are invalid, as nothing checked their power. A
-// part measured with -force is invalid. release refuses results with an invalid part.
+// part measured with -force is invalid, and the board refuses it.
 
 // powerReading is one reading of the power state.
 type powerReading struct {
@@ -202,54 +200,4 @@ func (g *powerGuard) check(start, end powerReading) string {
 		return "invalid: " + bad[0]
 	}
 	return fmt.Sprintf("invalid: %s, and %d more bad readings", bad[0], len(bad)-1)
-}
-
-// runPower returns the run-power figure of the results: "ok" when every timed file was measured
-// under the power guard and passed it; "pre-method: " and the files without a lock line, which predate
-// the timed method and the guard; "invalid: " and the files that failed it, measured with -force or
-// without a power check. The meta keys of the files are those of renderDocWith: the Go results'
-// unprefixed, the TypeScript and wedge results' prefixed with "ts." and "wedge.".
-func runPower(meta map[string]string) string {
-	var pre, invalid []string
-	for _, part := range []struct{ prefix, file string }{{"", "results.txt"}, {"ts.", "results-ts.txt"}, {"wedge.", "results-wedge.txt"}} {
-		if part.prefix != "" && !slices.ContainsFunc(slices.Collect(maps.Keys(meta)), func(k string) bool { return strings.HasPrefix(k, part.prefix) }) {
-			continue // no such file
-		}
-		lock, check := meta[part.prefix+"lock"], meta[part.prefix+"power-check"]
-		switch {
-		case lock == "":
-			pre = append(pre, part.file)
-		case strings.HasPrefix(lock, "unlocked"):
-			invalid = append(invalid, part.file+" measured with -force")
-		case check == "":
-			invalid = append(invalid, part.file+" has no power check")
-		case check != "ok":
-			invalid = append(invalid, part.file+" "+check)
-		}
-	}
-	switch {
-	case len(invalid) > 0:
-		return "invalid: " + strings.Join(invalid, "; ")
-	case len(pre) > 0:
-		return "pre-method: " + strings.Join(pre, ", ")
-	}
-	return "ok"
-}
-
-// legacyReleases are the results releases made before the power guard, whose figures have no
-// run-power; pin accepts them without it, and no other.
-var legacyReleases = map[string]bool{"results-v1": true, "results-v2": true}
-
-// releasable returns why results with the figure values may not be released or pinned, or "".
-func releasable(values map[string]string, tag string) string {
-	v, ok := values["run-power"]
-	switch {
-	case !ok && legacyReleases[tag]:
-		return ""
-	case !ok:
-		return "the figures have no run-power, and only results-v1 and results-v2 predate the power guard"
-	case strings.HasPrefix(v, "invalid"):
-		return "run-power is " + v
-	}
-	return ""
 }

@@ -190,7 +190,7 @@ const metricsCommand = "bench/metrics/main.go"
 
 // captureSizes collects the sizes of the generated parsers of the checkout at root with its
 // go run ./bench/metrics collect -parts sizes, and returns the report. It returns nil when the
-// checkout has no such command: the document then says that the sizes are not available.
+// checkout has no such command: the capture then has no sizes, and no board is built from it.
 func captureSizes(root, work string) ([]byte, error) {
 	if _, err := os.Stat(filepath.Join(root, filepath.FromSlash(metricsCommand))); errors.Is(err, fs.ErrNotExist) {
 		return nil, nil

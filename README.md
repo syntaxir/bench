@@ -6,22 +6,24 @@ and their results. The harness measures a SyntaxIR checkout through its public s
 SyntaxIR's internal packages, so any commit of SyntaxIR that has the benchmarks can be measured and
 compared with another.
 
-[`RESULTS.md`](RESULTS.md) holds the latest results, and [`SETTINGS.md`](SETTINGS.md) the timing of
-each optimization flag in the measurement window that last covered it. SyntaxIR's site shows the results of a
-published release of this repository as its benchmarks page, and SyntaxIR's documents quote the
-figures of that release.
+The results are published as the performance board: each valid capture is a board version, one
+commit of the `board` branch with the board's data, the figures that SyntaxIR's documents quote and
+the raw result files ([Publishing the board](#publishing-the-board)). SyntaxIR's site pins one board
+version and draws it, and its documents quote the figures of that version.
+[`SETTINGS.md`](SETTINGS.md) holds the timing of each optimization flag in the measurement window
+that last covered it.
 
 ## Contents
 
 | Path | What it is |
 |:--|:--|
-| `cmd/timed` | The harness: runs the benchmarks of a checkout by the timed measurement method, saves the results and renders `RESULTS.md` and `figures.json` |
+| `cmd/timed` | The harness: runs the benchmarks of a checkout by the timed measurement method, saves the results of a capture, builds and publishes the board from it, and pins a board version in SyntaxIR |
 | `cmd/profilematrix` | Measures what generation options do to the generated parsers of the language grammars |
 | `wedge/` | The wedge benchmark: SyntaxIR's generated parsers against other Go parser generators on the same grammars, a module of its own |
 | `conformance/` | The differential corpora of the board's coverage matrix: JSONTestSuite's parsing files and an RFC 4180 edge set, run through the standard library's parsers and SyntaxIR's |
 | `scripts/ts-parse.mjs` | Times a generated TypeScript parser under Node, one fresh process per measurement |
-| `results/` | The saved results, each file with the provenance of its run |
-| `RESULTS.md`, `figures.json`, `SETTINGS.md` | Generated from `results/`; never edited by hand |
+| `results/settings/` | The saved runs of the settings part, each file with the provenance of its run |
+| `SETTINGS.md` | Generated from `results/settings/`; never edited by hand |
 
 ## Method
 
@@ -56,19 +58,21 @@ states it (`stats.BoardContinuation`).
 Go 1.27.1 and Node.js 24 or later (for the TypeScript part):
 
 ```bash
-go run ./cmd/timed -main ../syntaxir                       # measure a checkout as it is
-go run ./cmd/timed -main ../syntaxir -base main -rounds 20 # compare with a revision
-go run ./cmd/timed -main https://github.com/syntaxir/syntaxir.git -head v0.3.0
-go run ./cmd/timed -main ../syntaxir -parts go -bench 'Parse/JSON' -rounds 2 -force
-go run ./cmd/timed render                                  # rewrite RESULTS.md, figures.json, SETTINGS.md
+go run ./cmd/timed -main ../syntaxir -dir capture                       # measure a checkout as it is
+go run ./cmd/timed -main ../syntaxir -dir capture -base main -rounds 20 # compare with a revision
+go run ./cmd/timed -main https://github.com/syntaxir/syntaxir.git -head v0.3.0 -dir capture
+go run ./cmd/timed -main ../syntaxir -dir capture -parts go -bench 'Parse/JSON' -rounds 2 -force
+go run ./cmd/timed render                                               # rewrite SETTINGS.md
 ```
 
 `-main` names a local checkout or a Git URL; a URL is cloned into the user's cache directory.
 Without `-head` a local checkout is measured as it is; any other revision is checked out into a
 temporary worktree, which is removed when the run ends, fails or is interrupted. `-parts` selects
 `go`, `gen`, `ts`, `matrix`, `wedge` and `size` (by default), `settings`, and the board's
-`hostile` and `scaling` parts; `-bench` and `-grammars` rerun some rows into `-rerun` files without
-rendering. `go doc ./cmd/timed` describes every file of `results/`.
+`hostile` and `scaling` parts; `-bench` and `-grammars` rerun some rows into `-rerun` files. The `go`
+part runs the benchmarks whose rows the board shows: `BenchmarkParse`, `BenchmarkRecognize` and
+`BenchmarkDocumentEdit` of SyntaxIR's `bench` package. `go doc ./cmd/timed` describes every file of a
+capture.
 
 ## Fresh-process parts of the board
 
@@ -111,7 +115,7 @@ the mean of the repeats; its peak memory is that of the whole process.
 ## Publishing the board
 
 A board version is one signed commit of the `board` branch, which shares no history with `main`
-and holds one capture: `board.json`, `RESULTS.md`, `figures.json`, the capture's raw files under
+and holds one capture: `board.json`, `figures.json`, the capture's raw files under
 `results/`, and `manifest.json` with the SHA-256 of every other file. SyntaxIR's
 `site/benchmarks.json` pins the commit and the manifest's digest. A capture directory holds the
 timed parts `go`, `ts`, `wedge`, `size`, `hostile` and `scaling` of one SyntaxIR commit, and the
@@ -144,8 +148,7 @@ while each of its numbers carries the marker not-yet-measured; another tool's eq
 cell on JSON or CSV needs its conformance check; a timed value took between the rule's least and
 most rounds; and no rung whose sweep took longer than 1 s is timed. The hold covers every file of
 the board version, not only `board.json`: the raw files under `results/` lose the lines that
-mention a withheld tool, each such file saying how many, and `RESULTS.md` leaves out its section
-on the other parser generators. The capture's directory, which stays local, keeps every line.
+mention a withheld tool, each such file saying how many. The capture's directory, which stays local, keeps every line.
 `build` and `publish` refuse a version in which any file but `board.json` names a withheld tool.
 `publish` checks the directory against its manifest, refuses a second board of the same commits,
 and commits without pushing.
@@ -187,21 +190,24 @@ neither AC nor battery counts as bad power. A part with a bad reading, measured 
 no power probe, or measured with `-force`, is invalid. The figure `run-power` sums the verdicts of the timed files: `ok`, `pre-method` for
 files measured before the timed method, or `invalid`.
 
-## Releases
+## Figures and the pin
 
-A release tagged `results-vN` publishes `RESULTS.md` and `figures.json` of a commit of `main`:
+SyntaxIR's documents quote figures of the pinned board version, each marked
+`<!-- fig:NAME -->...<!-- /fig -->`: ranges and ratios over the rows of the board's contests, such
+as generated Go `Parse` time over closure time across the workloads. `build` computes every figure
+from `board.json` (the catalogue with each figure's meaning is `figureCatalog` in
+`cmd/timed/figures.go`) and writes them to the version's `figures.json`; a figure whose row the
+board lacks fails the build.
 
 ```bash
-go run ./cmd/timed release -tag results-v2
-go run ./cmd/timed pin -main ../syntaxir -tag results-v2
+go run ./cmd/timed pin -main ../syntaxir -commit SHA
 ```
 
-`release` refuses a dirty tree, an `invalid` run-power, generated files that do not match
-`results/`, and a commit that is not `main` of the remote. `pin` downloads the release into a
-SyntaxIR checkout: it writes `site/benchmarks.json` with the SHA-256 of both assets, the release's
-`figures.json` as `site/figures.json`, and the marked figures of SyntaxIR's documents, so that the
-bump is one commit. It refuses an `invalid` run-power, and a release without one other than
-`results-v1` and `results-v2`, which predate the guard.
+`pin` downloads the manifest, `board.json` and `figures.json` of a board version, checks both files
+against the manifest and the board against its validation and the manifest's commits, and then
+writes into the SyntaxIR checkout `site/benchmarks.json` (the commit and the manifest's SHA-256),
+the version's `figures.json` as `site/figures.json`, and the marked figures of its documents, so
+that the bump is one commit.
 
 ## Development
 
