@@ -138,9 +138,14 @@ func (v *validator) value(where string, x Value) {
 			v.fail("%s: a marker with measurement fields", where)
 		}
 	case x.Kind == KindTimed:
-		if x.Lo == nil || x.Hi == nil || x.AA == nil || x.Rounds <= 0 {
-			v.fail("%s: a timed value without its interval, A/A ratio and rounds", where)
+		// The A/A control runs for every ranked value and a sample of the others (Method.AASample),
+		// so a timed value may lack an A/A ratio; rank requires it of a ranked row.
+		if x.Lo == nil || x.Hi == nil || x.Rounds <= 0 {
+			v.fail("%s: a timed value without its interval and rounds", where)
 			return
+		}
+		if x.Noisy && x.AA == nil {
+			v.fail("%s: noisy without an A/A ratio", where)
 		}
 		if !(*x.Lo <= *x.Value && *x.Value <= *x.Hi) {
 			v.fail("%s: the value %g outside its interval [%g, %g]", where, *x.Value, *x.Lo, *x.Hi)
@@ -157,21 +162,94 @@ func (v *validator) value(where string, x Value) {
 	}
 }
 
-// rung checks the timing of a rung's values: a rung is timed only when its sweep run completed with
-// a parse of at most Method.SingleAboveNs, and any other, an unexpected end included, is shown as
-// that single run. The sweep time is given exactly for a rung with a timed value.
-func (v *validator) rung(where string, outcome Outcome, sweepNs int64, values ...Value) {
-	timed := false
+// rung checks the timing of a rung's values. A rung is timed only when its sweep run completed with
+// a parse of at most Method.SingleAboveNs, on the hostile corpus of at least Method.SingleBelowNs,
+// and on the scaling ladders, whose timed runs are warm, with a sweep peak of at most
+// Method.WarmPeakBytes; the sweep time is then given exactly. Any other rung is its sweep's single
+// run, and single says why. Exact values (compute units) are neither.
+func (v *validator) rung(where string, hostile bool, inputBytes int64, outcome Outcome, sweepNs int64, single SingleReason, values ...measured) {
+	timed, isSingle := false, false
 	for _, x := range values {
-		timed = timed || x.Kind == KindTimed
+		timed = timed || x.v.Kind == KindTimed
+		isSingle = isSingle || x.v.Kind == KindSingle
+	}
+	floor := int64(0)
+	if hostile {
+		floor = v.method.SingleBelowNs
 	}
 	switch {
+	case timed && isSingle:
+		v.fail("%s: timed and single values on one rung", where)
 	case timed && outcome != OutcomeCompletes:
 		v.fail("%s: a timed value on a rung that ended %s", where, outcome)
-	case timed && (sweepNs <= 0 || sweepNs > v.method.SingleAboveNs):
-		v.fail("%s: a timed rung whose sweep parse took %d ns, not within the %d ns of a timed rung", where, sweepNs, v.method.SingleAboveNs)
+	case timed && (sweepNs < max(floor, 1) || sweepNs > v.method.SingleAboveNs):
+		v.fail("%s: a timed rung whose sweep parse took %d ns, not within the %d to %d ns of a timed rung", where, sweepNs, floor, v.method.SingleAboveNs)
+	case timed && single != "":
+		v.fail("%s: a timed rung with the reason %q for a single run", where, single)
 	case !timed && sweepNs != 0:
 		v.fail("%s: a sweep time on a rung that was not timed", where)
+	case !isSingle && single != "":
+		v.fail("%s: the reason %q for a single run on a rung without one", where, single)
+	case isSingle:
+		v.single(where, hostile, inputBytes, outcome, single, values)
+	}
+}
+
+// measured is a value of a rung with its measure: time, throughput or peak memory.
+type measured struct {
+	m Measure
+	v Value
+}
+
+// single checks the reason of a single rung against its values.
+func (v *validator) single(where string, hostile bool, inputBytes int64, outcome Outcome, single SingleReason, values []measured) {
+	if (single == SingleEnded) != (outcome != OutcomeCompletes) {
+		v.fail("%s: a single run that ended %s with the reason %q", where, outcome, single)
+		return
+	}
+	timeNs := func() (float64, bool) {
+		for _, x := range values {
+			switch {
+			case x.v.Value == nil:
+			case x.m == MeasureTime:
+				return *x.v.Value, true
+			case x.m == MeasureThroughput && *x.v.Value > 0:
+				return float64(inputBytes) / *x.v.Value * 1e9, true
+			}
+		}
+		return 0, false
+	}
+	peak := func() (float64, bool) {
+		for _, x := range values {
+			if x.m == MeasurePeakMemory && x.v.Value != nil {
+				return *x.v.Value, true
+			}
+		}
+		return 0, false
+	}
+	// The time of a single run is in nanoseconds or derived from a throughput, so it is compared
+	// within a part in a million.
+	const eps = 1e-6
+	switch single {
+	case SingleEnded:
+	case SingleSlow:
+		if t, ok := timeNs(); ok && t <= float64(v.method.SingleAboveNs)*(1-eps) {
+			v.fail("%s: slow, but its parse took %g ns, within the %d ns of a timed rung", where, t, v.method.SingleAboveNs)
+		}
+	case SingleFast:
+		if !hostile {
+			v.fail("%s: fast on a scaling rung, which has no floor", where)
+		} else if t, ok := timeNs(); ok && t >= float64(v.method.SingleBelowNs)*(1+eps) {
+			v.fail("%s: fast, but its parse took %g ns, not under the %d ns floor", where, t, v.method.SingleBelowNs)
+		}
+	case SingleWarmPeak:
+		if hostile {
+			v.fail("%s: warm-peak on a hostile rung, which is not timed warm", where)
+		} else if p, ok := peak(); ok && p <= float64(v.method.WarmPeakBytes) {
+			v.fail("%s: warm-peak, but its peak of %g bytes is within the %d bytes of a warm rung", where, p, v.method.WarmPeakBytes)
+		}
+	default:
+		v.fail("%s: unknown reason %q for a single run", where, single)
 	}
 }
 
@@ -346,7 +424,7 @@ func (v *validator) board(b *Board) {
 					if o != OutcomeCompletes && i != len(f.Points)-1 {
 						v.fail("%s: points after the first that did not complete", pw)
 					}
-					v.rung(pw, o, p.SweepNs, p.Value)
+					v.rung(pw, false, p.InputBytes, o, p.SweepNs, p.Single, measured{f.Measure, p.Value})
 					// A point that ended unexpectedly is shown, labelled, but no slope uses it.
 					if o == OutcomeUnexpectedEnd {
 						if p.Message == "" {
@@ -389,6 +467,12 @@ func (v *validator) board(b *Board) {
 	}
 	if b.Method.Rounds == "" {
 		v.fail("method: no statement of the continuation rule")
+	}
+	if b.Method.WarmPeakBytes != b.Hostile.Caps.MemoryBytes/2 {
+		v.fail("method: a warm rung's peak limit of %d bytes, not half the memory cap of %d", b.Method.WarmPeakBytes, b.Hostile.Caps.MemoryBytes)
+	}
+	if b.Method.Runs == "" {
+		v.fail("method: no statement of what a run times")
 	}
 	if b.Method.PeakMemory == "" {
 		v.fail("method: no statement of what peak memory covers")
@@ -462,6 +546,9 @@ func (v *validator) rank(w string, r Row, e Entrant, last *int) {
 		if !e.Headline || r.TimeNs.Noisy || r.TimeNs.Kind != KindTimed {
 			v.fail("%s: a rank for a row that is not a measured headline entrant", w)
 		}
+		if r.TimeNs.AA == nil {
+			v.fail("%s: a ranked row without its A/A ratio; every ranked value runs the A/A control", w)
+		}
 		if e.ID != "" && !slices.Contains(RankedFrameworks, e.Framework) {
 			v.fail("%s: a rank for the framework %s, which the board does not rank (only %s)", w, e.Framework, strings.Join(RankedFrameworks, ", "))
 		}
@@ -525,7 +612,8 @@ func (v *validator) hostile(b *Board, entrants, cases, families, grammars map[st
 		for i, r := range c.Runs {
 			v.value(fmt.Sprintf("%s at %d timeNs", w, r.InputBytes), r.TimeNs)
 			v.value(fmt.Sprintf("%s at %d peakBytes", w, r.InputBytes), r.PeakBytes)
-			v.rung(fmt.Sprintf("%s at %d", w, r.InputBytes), r.Outcome, r.SweepNs, r.TimeNs, r.PeakBytes)
+			v.rung(fmt.Sprintf("%s at %d", w, r.InputBytes), true, r.InputBytes, r.Outcome, r.SweepNs, r.Single,
+				measured{MeasureTime, r.TimeNs}, measured{MeasurePeakMemory, r.PeakBytes})
 			if r.Outcome == OutcomeCompletes {
 				singleTime = singleTime || r.TimeNs.Kind == KindSingle
 				singlePeak = singlePeak || r.PeakBytes.Kind == KindSingle

@@ -69,6 +69,20 @@ const PeakMemory = "Peak memory is the peak resident set (maximum RSS) of the pr
 	"a timed scaling rung, whose process repeats the parse warm after the first, it covers the first parse and all " +
 	"its repeats; it is the median of that peak over the rounds."
 
+// Runs is the board's statement of what a run times, the text of Method.Runs.
+const Runs = "A fresh-process run of one parse (a sweep run, a hostile run, a single scaling rung) first parses the " +
+	"empty input with the case's options, untimed, so that its time is that of the process's second parse: a SyntaxIR " +
+	"parser builds the program of its backend on its first parse, and the run records the time of that build as " +
+	"prepareNs in the capture's raw files. A timed scaling run parses once and then repeats the parse warm; its time is " +
+	"the mean of the repeats, and its first parse, the first of the process, build included, is the first-parse latency. " +
+	"A rung is timed when its sweep run completed with a parse of at most 1 s, for a hostile rung of at least 10 ms, and " +
+	"for a scaling rung with a sweep peak of at most half the memory cap: a warm run holds the previous parse's garbage " +
+	"while the next parse builds its own, and can reach twice the sweep's peak. Any other rung is its sweep's single " +
+	"run, and says why: it ended without completing, its parse was too slow or too fast, or its peak too large for a " +
+	"warm run. A leaderboard row's allocated bytes and allocations are those of one operation of its benchmark (B/op " +
+	"and allocs/op, with the collector on), the median over its head rounds, for a benchmark that reports them; they " +
+	"vary by a fraction of a percent from round to round, and do not depend on the machine's speed."
+
 // PromiseHolds is the board's definition of a control that holds its predicted class, the text of
 // Method.PromiseHolds.
 const PromiseHolds = "A control holds its predicted class when its growth in compute units stays within the bound " +

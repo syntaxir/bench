@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -26,18 +27,49 @@ func rawHeader(commit string, extra ...string) string {
 	return strings.Join(append(lines, extra...), "\n") + "\n"
 }
 
-// rounds writes six rounds of head and control rows: each row's ns/op with the round added.
-func rounds(rows map[string]int) string {
+// rounds writes six rounds of head and control rows: each row's ns/op with the round added, and,
+// with allocs, 2 B/op per ns/op of the row in 3 allocs/op. The rows of headOnly have no control
+// runs, as the values outside the A/A sample.
+func rounds(rows map[string]int, allocs bool, headOnly ...string) string {
 	var b strings.Builder
 	for round := 1; round <= 6; round++ {
 		for _, arm := range []string{"head", "control"} {
 			fmt.Fprintf(&b, "arm: %s\nround: %d\n", arm, round)
 			for name, ns := range rows {
-				fmt.Fprintf(&b, "%s-18 100 %d ns/op %d p50-ns/op %d p99-ns/op\n", name, ns+round, ns/2+round, ns*2+round)
+				if arm == "control" && slices.Contains(headOnly, name) {
+					continue
+				}
+				fmt.Fprintf(&b, "%s-18 100 %d ns/op %d p50-ns/op %d p99-ns/op", name, ns+round, ns/2+round, ns*2+round)
+				if allocs {
+					fmt.Fprintf(&b, " %d B/op 3 allocs/op", 2*ns)
+				}
+				b.WriteString("\n")
 			}
 		}
 	}
 	return b.String()
+}
+
+// goRows are the rows of the Go part that the figures read, every row of the eight workloads,
+// with their ns/op: each backend and position unit, ParseValue, Recognize and the standard
+// library's. The "bytes" variants are outside the A/A sample.
+func goRows() (rows map[string]int, unsampled []string) {
+	rows = map[string]int{"BenchmarkRecognize/JSON/json_Valid": 400000, "BenchmarkDocumentEdit/CSV/same-length/generated-typed": 3000}
+	for i, w := range allWorkloads {
+		base := 1000000 + 100000*i
+		for j, backend := range []string{"generated", "closure", "bytecode", "iterative"} {
+			rows["BenchmarkParse/"+w+"/"+backend+"/codepoints"] = base * (j + 1)
+			rows["BenchmarkParse/"+w+"/"+backend+"/bytes"] = base*(j+1) - 50000
+			unsampled = append(unsampled, "BenchmarkParse/"+w+"/"+backend+"/bytes")
+		}
+		rows["BenchmarkParse/"+w+"/generated_ast"] = base * 11 / 10
+		rows["BenchmarkRecognize/"+w+"/closure"] = base / 2
+		rows["BenchmarkRecognize/"+w+"/generated"] = base / 4
+	}
+	for _, s := range stdBaselines {
+		rows["Benchmark"+s.bench] = 3000000
+	}
+	return rows, unsampled
 }
 
 // freshFile writes a fresh-process part's runs as JSON lines after a header.
@@ -58,19 +90,25 @@ func TestBuild(t *testing.T) {
 		t.Fatal(err)
 	}
 	commit := strings.Fields(strings.Split(string(size), "\n")[1])[2]
-	goPart := rawHeader(commit, "# input: JSON 262000 sha256:aa", "# input: CSV 140000 sha256:cc", "# input: document/CSV 4200000 sha256:ee", "# document-lines: 100000") + rounds(map[string]int{
-		"BenchmarkParse/JSON/generated/codepoints": 900000, "BenchmarkParse/JSON/generated_ast": 1000000,
-		"BenchmarkParse/JSON/closure/codepoints": 2000000, "BenchmarkParse/JSON/encoding_json": 3000000,
-		"BenchmarkRecognize/JSON/json_Valid": 400000, "BenchmarkRecognize/JSON/generated": 500000,
-		"BenchmarkParse/CSV/encoding_csv": 700000, "BenchmarkParse/CSV/generated_ast": 600000,
-		"BenchmarkDocumentEdit/CSV/same-length/generated-typed": 3000,
-	})
-	tsPart := rawHeader(commit, "# input: JSON 262000 sha256:aa") + rounds(map[string]int{"BenchmarkTS/ParseValue/JSON": 4000000})
+	var inputs []string
+	for i, w := range allWorkloads {
+		inputs = append(inputs, fmt.Sprintf("# input: %s %d sha256:%02x", w, 262000+i, i))
+	}
+	goBench, unsampled := goRows()
+	goPart := rawHeader(commit, append(inputs, "# input: document/CSV 4200000 sha256:ee", "# document-lines: 100000")...) + rounds(goBench, true, unsampled...)
+	tsRows := map[string]int{"BenchmarkTS/ParseValue/JSON": 4000000}
+	for _, w := range allWorkloads {
+		if w != "Recovery" {
+			tsRows["BenchmarkTS/Parse/"+w] = 3500000
+		}
+	}
+	tsPart := rawHeader(commit, inputs...) + rounds(tsRows, false)
 	wedgePart := rawHeader(commit, "# input: wedge/json/short 999 sha256:dd") + rounds(map[string]int{
-		"BenchmarkWedge/json/short/sxir": 5000, "BenchmarkWedge/json/short/pigeon": 50000, "BenchmarkWedge/json/short/sxir_nolimits": 4800})
+		"BenchmarkWedge/json/short/sxir": 5000, "BenchmarkWedge/json/short/pigeon": 50000, "BenchmarkWedge/json/short/sxir_nolimits": 4800}, true)
 
 	// The hostile part: one case swept up three rungs by SyntaxIR's closure and encoding/json, the
-	// smallest timed, the last stopped; and the cancellation runs.
+	// closure's smallest timed, its next slow and its last stopped, encoding/json's under the floor;
+	// and the cancellation runs.
 	deep, _ := hostile.CaseByID("json-deep-arrays")
 	var hsweep, htimed []freshproc.Run
 	for i, rung := range []int{1024, 2048, 4096} {
@@ -80,14 +118,14 @@ func TestBuild(t *testing.T) {
 		}
 		u := uint64(rung * 3)
 		hsweep = append(hsweep,
-			freshproc.Run{Case: deep.ID, Entrant: "syntaxir/go/closure", InputBytes: rung, Outcome: out, ParseNs: int64(rung) * 50, WallNs: 1e7, PeakBytes: int64(rung) * 100, Units: &u, Message: msg},
+			freshproc.Run{Case: deep.ID, Entrant: "syntaxir/go/closure", InputBytes: rung, Outcome: out, ParseNs: []int64{2e7, 2e9, 3e9}[i], WallNs: 4e9, PeakBytes: int64(rung) * 100, Units: &u, Message: msg},
 			freshproc.Run{Case: deep.ID, Entrant: "go-stdlib/encoding-json", InputBytes: rung, Outcome: freshproc.Completes, ParseNs: int64(rung) * 20, WallNs: 1e7, PeakBytes: int64(rung) * 80})
 	}
 	ns := int64(300000)
 	for round := 1; round <= 6; round++ {
 		for _, arm := range []string{freshproc.ArmHead, freshproc.ArmControl} {
 			htimed = append(htimed,
-				freshproc.Run{Case: deep.ID, Entrant: "syntaxir/go/closure", InputBytes: 1024, Arm: arm, Round: round, Outcome: freshproc.Completes, ParseNs: 51200 + int64(round), PeakBytes: 102400},
+				freshproc.Run{Case: deep.ID, Entrant: "syntaxir/go/closure", InputBytes: 1024, Arm: arm, Round: round, Outcome: freshproc.Completes, ParseNs: 2e7 + int64(round), PeakBytes: 102400},
 				freshproc.Run{Case: hostile.DefaultCancellation.Case.ID, Entrant: "syntaxir/go/closure", Arm: arm, Round: round, Outcome: freshproc.Completes,
 					End: "canceled", CancelAfterNs: 1e8, CancelNs: &ns})
 		}
@@ -143,7 +181,41 @@ func TestBuild(t *testing.T) {
 		}
 	}
 	if cell == nil || cell.Outcome != board.OutcomeControlledStop || len(b.Hostile.Stops) != 1 || b.Hostile.Stops[0].Entrant != "syntaxir/go/closure" {
-		t.Errorf("hostile: %+v, stops %+v", cell, b.Hostile.Stops)
+		t.Fatalf("hostile: %+v, stops %+v", cell, b.Hostile.Stops)
+	}
+	if cell.Runs[0].Single != "" || cell.Runs[1].Single != board.SingleSlow || cell.Runs[2].Single != board.SingleEnded {
+		t.Errorf("hostile reasons: %q %q %q", cell.Runs[0].Single, cell.Runs[1].Single, cell.Runs[2].Single)
+	}
+
+	// The leaderboard carries the head's B/op and allocs/op, which the TS part does not report; a
+	// row outside the A/A sample has no A/A ratio and validates.
+	byEntrant := map[string]board.Row{}
+	for _, ct := range b.Leaderboard {
+		if ct.Grammar == "json" && ct.OutputClass == board.ClassTypedValues && ct.InputName == "JSON document, 256 KB" {
+			for _, r := range ct.Rows {
+				byEntrant[r.Entrant] = r
+			}
+		}
+	}
+	if r := byEntrant["syntaxir/go/generated"]; r.AllocBytes.Kind != board.KindExact || *r.AllocBytes.Value != 2*1000000*11/10 || *r.Allocs.Value != 3 || r.TimeNs.AA == nil {
+		t.Errorf("ParseValue's row: %v B, %v allocs, %+v", *r.AllocBytes.Value, *r.Allocs.Value, r)
+	}
+	if r := byEntrant["syntaxir/go/closure/bytes"]; r.TimeNs.Kind != board.KindTimed || r.TimeNs.AA != nil || r.Rank != nil {
+		t.Errorf("an unsampled row: %+v", r)
+	}
+	if r := byEntrant["syntaxir/ts/generated"]; r.AllocBytes.Marker != board.MarkerNotYetMeasured {
+		t.Errorf("a TS row: %+v", r)
+	}
+	// Every figure computes from the board alone.
+	figs, err := Figures(b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := figs["json-typed-memory"]; got != "2.0 → 2.2 MB" {
+		t.Errorf("json-typed-memory = %q", got)
+	}
+	if got := figs["json-typed-time"]; got != "1.0 → 1.1 ms" {
+		t.Errorf("json-typed-time = %q", got)
 	}
 	var deepCase board.Case
 	for _, cs := range b.Hostile.Cases {
@@ -239,6 +311,16 @@ func TestMethodPinsTheRule(t *testing.T) {
 		"wider than 3% of its median after 6 rounds stops there", "for 25% of the other values", "a value without the control has no A/A ratio"} {
 		if !strings.Contains(m.Rounds, s) {
 			t.Errorf("the rounds text does not state %q: %s", s, m.Rounds)
+		}
+	}
+	if m.WarmPeakBytes != 2<<30 {
+		t.Errorf("warm peak limit %d, want half of the 4 GiB memory cap", m.WarmPeakBytes)
+	}
+	for _, s := range []string{"empty input with the case's options, untimed", "the process's second parse", "prepareNs",
+		"first-parse latency", "at most 1 s", "at least 10 ms", "at most half the memory cap", "ended without completing",
+		"too slow or too fast", "too large for a warm run", "B/op", "allocs/op", "median over its head rounds"} {
+		if !strings.Contains(m.Runs, s) {
+			t.Errorf("the runs text does not state %q: %s", s, m.Runs)
 		}
 	}
 }

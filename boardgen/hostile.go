@@ -33,7 +33,7 @@ func HostileCells(l Ladder) ([]board.Cell, error) {
 			case len(rungs) == 0:
 				cell.Marker = board.MarkerNotYetMeasured
 			default:
-				if err := fillCell(&cell, c, e, rungs, sweep, timed, l.Size); err != nil {
+				if err := fillCell(&cell, c, e, rungs, sweep, timed, l); err != nil {
 					return nil, err
 				}
 			}
@@ -99,13 +99,15 @@ type rung struct {
 	message string
 	// sweepNs is the parse time of the sweep's run of a timed rung, which admitted it; 0 otherwise.
 	sweepNs int64
+	// single says why a rung is its sweep's single run; empty for a timed rung.
+	single board.SingleReason
 }
 
 // ladderRungs returns the rungs of one case on one entrant up to and including the first that did
 // not complete (an unexpected end, a controlled stop, a runaway or a crash). Only a completed rung
 // may be timed; any other is its sweep's single run.
 func ladderRungs(c freshproc.Case, e freshproc.Entrant, rungs []int, sweep map[ladderKey]freshproc.Run,
-	timed map[ladderKey]map[string][]freshproc.Run, size func(freshproc.Case, int) int64) ([]rung, error) {
+	timed map[ladderKey]map[string][]freshproc.Run, l Ladder) ([]rung, error) {
 	var out []rung
 	for i, r := range rungs {
 		if i > 0 && r != 2*rungs[i-1] {
@@ -113,17 +115,20 @@ func ladderRungs(c freshproc.Case, e freshproc.Entrant, rungs []int, sweep map[l
 		}
 		k := ladderKey{c.ID, e.ID, r}
 		run := sweep[k]
-		g := rung{n: size(c, r), outcome: board.Outcome(run.Outcome), units: run.Units, message: run.Message}
+		g := rung{n: l.Size(c, r), outcome: board.Outcome(run.Outcome), units: run.Units, message: run.Message}
 		if run.Outcome == freshproc.UnexpectedEnd {
 			g.message = unexpectedMessage(run)
 		}
 		single := func(x int64) board.Value { v := float64(x); return board.Value{Value: &v, Kind: board.KindSingle} }
 		switch {
 		case run.Outcome == freshproc.Runaway || run.Outcome == freshproc.Crash:
-			g.time, g.peak = single(run.WallNs), single(run.PeakBytes)
+			g.time, g.peak, g.single = single(run.WallNs), single(run.PeakBytes), board.SingleEnded
 		case timed[k] != nil && run.Outcome != freshproc.Completes:
 			return nil, fmt.Errorf("%s %s %d: timed runs of a rung that ended %s in the sweep", c.ID, e.ID, r, run.Outcome)
 		case timed[k] != nil:
+			if why := freshproc.SingleReason(run, l.Floor, l.PeakLimit); why != "" {
+				return nil, fmt.Errorf("%s %s %d: timed runs of a rung that the sweep makes a single run (%s)", c.ID, e.ID, r, why)
+			}
 			var hn, cn, hp, cp []float64
 			for _, t := range timed[k]["head"] {
 				hn, hp = append(hn, float64(t.ParseNs)), append(hp, float64(t.PeakBytes))
@@ -136,7 +141,11 @@ func ladderRungs(c freshproc.Case, e freshproc.Entrant, rungs []int, sweep map[l
 				return nil, fmt.Errorf("%s %s %d: %d timed rounds, too few for an interval", c.ID, e.ID, r, len(hn))
 			}
 		default:
-			g.time, g.peak = single(run.ParseNs), single(run.PeakBytes)
+			why := freshproc.SingleReason(run, l.Floor, l.PeakLimit)
+			if why == "" {
+				return nil, fmt.Errorf("%s %s %d: no timed runs of a rung that the timed part measures", c.ID, e.ID, r)
+			}
+			g.time, g.peak, g.single = single(run.ParseNs), single(run.PeakBytes), board.SingleReason(why)
 		}
 		out = append(out, g)
 		if run.Outcome != freshproc.Completes {
@@ -159,15 +168,15 @@ func unexpectedMessage(run freshproc.Run) string {
 }
 
 func fillCell(cell *board.Cell, c freshproc.Case, e freshproc.Entrant, rungs []int, sweep map[ladderKey]freshproc.Run,
-	timed map[ladderKey]map[string][]freshproc.Run, size func(freshproc.Case, int) int64) error {
-	rs, err := ladderRungs(c, e, rungs, sweep, timed, size)
+	timed map[ladderKey]map[string][]freshproc.Run, l Ladder) error {
+	rs, err := ladderRungs(c, e, rungs, sweep, timed, l)
 	if err != nil {
 		return err
 	}
 	cell.Outcome = board.OutcomeCompletes
 	var times, peaks, units []point
 	for _, r := range rs {
-		hr := board.HostileRun{InputBytes: r.n, Outcome: r.outcome, TimeNs: r.time, PeakBytes: r.peak, Message: r.message, SweepNs: r.sweepNs}
+		hr := board.HostileRun{InputBytes: r.n, Outcome: r.outcome, TimeNs: r.time, PeakBytes: r.peak, Message: r.message, SweepNs: r.sweepNs, Single: r.single}
 		if r.units != nil {
 			u := int64(*r.units)
 			hr.Units = &u

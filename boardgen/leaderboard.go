@@ -51,18 +51,28 @@ func throughput(t board.Value, inputBytes int64) board.Value {
 	return board.Value{Value: per(t.Value), Kind: t.Kind, Lo: per(t.Hi), Hi: per(t.Lo), AA: t.AA, Noisy: t.Noisy, Rounds: t.Rounds}
 }
 
-// unmeasured is the value of a measure that the leaderboard's rows do not carry yet.
-var unmeasured = board.Value{Marker: board.MarkerNotYetMeasured}
+// perOp is the exact value of a measure per operation that a benchmark reports with every round
+// (B/op, allocs/op): the median over the head's rounds, which vary by a fraction of a percent. A
+// benchmark that does not report it, such as the TypeScript one, carries the marker
+// not-yet-measured.
+func perOp(xs []float64) board.Value {
+	if len(xs) == 0 {
+		return board.Value{Marker: board.MarkerNotYetMeasured}
+	}
+	m := stats.Median(xs)
+	return board.Value{Value: &m, Kind: board.KindExact}
+}
 
 // Leaderboard builds the contests from the timed parts: every row that board.PlaceRow places, in
 // its contest, with its time, throughput, rank, tie and comparison with the fastest. inputBytes
-// gives the size of a contest's input. Allocated bytes and allocations wait for the deterministic
-// part and carry the marker not-yet-measured. A row whose entrant references gives on its grammar
+// gives the size of a contest's input. Allocated bytes and allocations are the head's B/op and
+// allocs/op (perOp). A row whose entrant references gives on its grammar
 // (see References) is a reference row, never ranked.
 func Leaderboard(parts []Part, inputBytes func(board.ContestKey) (int64, error), references map[[2]string]string) ([]board.Contest, error) {
 	type row struct {
-		p    board.Placement
-		time board.Value
+		p             board.Placement
+		time          board.Value
+		bytes, allocs board.Value
 	}
 	byContest := map[board.ContestKey][]row{}
 	var keys []board.ContestKey
@@ -90,6 +100,9 @@ func Leaderboard(parts []Part, inputBytes func(board.ContestKey) (int64, error),
 			if control != nil {
 				cs = control.Ns
 			}
+			if p.Ranked() && len(cs) == 0 {
+				return nil, fmt.Errorf("%s %s: a ranked row without A/A control runs", part.Name, name)
+			}
 			if _, seen := byContest[p.Contest]; !seen {
 				keys = append(keys, p.Contest)
 			}
@@ -98,7 +111,7 @@ func Leaderboard(parts []Part, inputBytes func(board.ContestKey) (int64, error),
 					return nil, fmt.Errorf("%s: two rows of %s in %+v", name, p.Entrant, p.Contest)
 				}
 			}
-			byContest[p.Contest] = append(byContest[p.Contest], row{p, Timed(head.Ns, cs)})
+			byContest[p.Contest] = append(byContest[p.Contest], row{p, Timed(head.Ns, cs), perOp(head.Bytes), perOp(head.Allocs)})
 		}
 	}
 	var out []board.Contest
@@ -127,7 +140,7 @@ func Leaderboard(parts []Part, inputBytes func(board.ContestKey) (int64, error),
 		rank := 0
 		for i := range rows {
 			r := rows[i]
-			out := board.Row{Entrant: r.p.Entrant, TimeNs: r.time, BytesPerSecond: throughput(r.time, n), AllocBytes: unmeasured, Allocs: unmeasured}
+			out := board.Row{Entrant: r.p.Entrant, TimeNs: r.time, BytesPerSecond: throughput(r.time, n), AllocBytes: r.bytes, Allocs: r.allocs}
 			switch {
 			case ranked(r):
 				// A row tied with the next better-ranked row shares its rank.

@@ -438,7 +438,6 @@
             "kind": "timed",
             "lo": 3680000,
             "hi": 3730000,
-            "aa": 1.001,
             "rounds": 6
           },
           "bytesPerSecond": {
@@ -446,7 +445,6 @@
             "kind": "timed",
             "lo": 70300000,
             "hi": 71200000,
-            "aa": 1.001,
             "rounds": 6
           },
           "allocBytes": {
@@ -806,10 +804,19 @@
                     "rounds": 6
                   },
                   "sweepNs": 1000000
+                },
+                {
+                  "inputBytes": 8192,
+                  "value": {
+                    "value": 2100000000,
+                    "kind": "single"
+                  },
+                  "single": "warm-peak"
                 }
               ],
               "slope": 1.2,
               "slopeNoisy": true,
+              "fromSingleRuns": true,
               "bound": 1.1,
               "verdict": "noisy",
               "doubling": "2× input → 1.7–2.4× peak memory"
@@ -893,7 +900,8 @@
                     "value": 10000000000,
                     "kind": "single"
                   },
-                  "outcome": "runaway"
+                  "outcome": "runaway",
+                  "single": "ended"
                 }
               ],
               "slope": 1.26,
@@ -923,7 +931,8 @@
                     "value": 4000000000,
                     "kind": "single"
                   },
-                  "outcome": "runaway"
+                  "outcome": "runaway",
+                  "single": "ended"
                 }
               ],
               "fromSingleRuns": true,
@@ -970,7 +979,8 @@
                     "kind": "single"
                   },
                   "outcome": "unexpected-end",
-                  "message": "rejected a valid input: 1:4090: unexpected end of input"
+                  "message": "rejected a valid input: 1:4090: unexpected end of input",
+                  "single": "ended"
                 }
               ],
               "bound": 1.1,
@@ -1052,10 +1062,10 @@
             "inputBytes": 1024,
             "outcome": "completes",
             "timeNs": {
-              "value": 20000,
+              "value": 20000000,
               "kind": "timed",
-              "lo": 19600,
-              "hi": 20400,
+              "lo": 19600000,
+              "hi": 20400000,
               "aa": 1,
               "rounds": 6
             },
@@ -1068,7 +1078,7 @@
               "rounds": 6
             },
             "units": 4100,
-            "sweepNs": 20000
+            "sweepNs": 20000000
           },
           {
             "inputBytes": 2048,
@@ -1082,7 +1092,8 @@
               "kind": "single"
             },
             "units": 8200,
-            "message": "1:1025: nesting limit 1000 exceeded"
+            "message": "1:1025: nesting limit 1000 exceeded",
+            "single": "ended"
           }
         ],
         "outcome": "controlled-stop",
@@ -1114,7 +1125,8 @@
               "value": 1100000000,
               "kind": "single"
             },
-            "message": "goroutine stack exceeds 1000000000-byte limit"
+            "message": "goroutine stack exceeds 1000000000-byte limit",
+            "single": "ended"
           }
         ],
         "outcome": "crash",
@@ -1134,74 +1146,52 @@
             "outcome": "completes",
             "timeNs": {
               "value": 9000,
-              "kind": "timed",
-              "lo": 8820,
-              "hi": 9180,
-              "aa": 1,
-              "rounds": 6
+              "kind": "single"
             },
             "peakBytes": {
               "value": 6000000,
-              "kind": "timed",
-              "lo": 5940000,
-              "hi": 6060000,
-              "aa": 1,
-              "rounds": 6
+              "kind": "single"
             },
             "message": "invalid character",
-            "sweepNs": 9000
+            "single": "fast"
           },
           {
             "inputBytes": 2048,
             "outcome": "completes",
             "timeNs": {
               "value": 18000,
-              "kind": "timed",
-              "lo": 17640,
-              "hi": 18360,
-              "aa": 1,
-              "rounds": 6
+              "kind": "single"
             },
             "peakBytes": {
               "value": 6000000,
-              "kind": "timed",
-              "lo": 5940000,
-              "hi": 6060000,
-              "aa": 1,
-              "rounds": 6
+              "kind": "single"
             },
-            "sweepNs": 18000
+            "single": "fast"
           },
           {
             "inputBytes": 4096,
             "outcome": "completes",
             "timeNs": {
               "value": 36000,
-              "kind": "timed",
-              "lo": 35280,
-              "hi": 36720,
-              "aa": 1,
-              "rounds": 6
+              "kind": "single"
             },
             "peakBytes": {
               "value": 6000000,
-              "kind": "timed",
-              "lo": 5940000,
-              "hi": 6060000,
-              "aa": 1,
-              "rounds": 6
+              "kind": "single"
             },
-            "sweepNs": 36000
+            "single": "fast"
           }
         ],
         "outcome": "completes",
         "timeGrowth": {
           "class": "linear",
-          "slope": 1.02
+          "slope": 1.02,
+          "fromSingleRuns": true
         },
         "memoryGrowth": {
           "class": "linear",
-          "slope": 1
+          "slope": 1,
+          "fromSingleRuns": true
         }
       },
       {
@@ -1212,10 +1202,10 @@
             "inputBytes": 1024,
             "outcome": "completes",
             "timeNs": {
-              "value": 1000000,
+              "value": 10000000,
               "kind": "timed",
-              "lo": 980000,
-              "hi": 1020000,
+              "lo": 9800000,
+              "hi": 10200000,
               "aa": 1,
               "rounds": 6
             },
@@ -1228,17 +1218,16 @@
               "rounds": 6
             },
             "units": 270000,
-            "sweepNs": 1000000
+            "sweepNs": 10000000
           },
           {
             "inputBytes": 2048,
             "outcome": "completes",
             "timeNs": {
-              "value": 4000000,
+              "value": 40000000,
               "kind": "timed",
-              "lo": 3920000,
-              "hi": 4080000,
-              "aa": 1,
+              "lo": 39200000,
+              "hi": 40800000,
               "rounds": 6
             },
             "peakBytes": {
@@ -1246,20 +1235,19 @@
               "kind": "timed",
               "lo": 7920000,
               "hi": 8080000,
-              "aa": 1,
               "rounds": 6
             },
             "units": 1080000,
-            "sweepNs": 4000000
+            "sweepNs": 40000000
           },
           {
             "inputBytes": 4096,
             "outcome": "completes",
             "timeNs": {
-              "value": 16000000,
+              "value": 160000000,
               "kind": "timed",
-              "lo": 15680000,
-              "hi": 16320000,
+              "lo": 156800000,
+              "hi": 163200000,
               "aa": 1,
               "rounds": 6
             },
@@ -1272,7 +1260,7 @@
               "rounds": 6
             },
             "units": 4320000,
-            "sweepNs": 16000000
+            "sweepNs": 160000000
           }
         ],
         "outcome": "completes",
@@ -1305,7 +1293,8 @@
             "peakBytes": {
               "value": 8000000,
               "kind": "single"
-            }
+            },
+            "single": "slow"
           },
           {
             "inputBytes": 2048,
@@ -1317,7 +1306,8 @@
             "peakBytes": {
               "value": 9000000,
               "kind": "single"
-            }
+            },
+            "single": "ended"
           }
         ],
         "outcome": "runaway",
@@ -1417,21 +1407,13 @@
             "outcome": "completes",
             "timeNs": {
               "value": 3000,
-              "kind": "timed",
-              "lo": 2940,
-              "hi": 3060,
-              "aa": 1,
-              "rounds": 6
+              "kind": "single"
             },
             "peakBytes": {
               "value": 5000000,
-              "kind": "timed",
-              "lo": 4950000,
-              "hi": 5050000,
-              "aa": 1,
-              "rounds": 6
+              "kind": "single"
             },
-            "sweepNs": 3000
+            "single": "fast"
           },
           {
             "inputBytes": 2048,
@@ -1444,15 +1426,18 @@
               "value": 5000000,
               "kind": "single"
             },
-            "message": "rejected a valid input: exceeded max nesting depth"
+            "message": "rejected a valid input: exceeded max nesting depth",
+            "single": "ended"
           }
         ],
         "outcome": "unexpected-end",
         "timeGrowth": {
-          "class": "undetermined"
+          "class": "undetermined",
+          "fromSingleRuns": true
         },
         "memoryGrowth": {
-          "class": "undetermined"
+          "class": "undetermined",
+          "fromSingleRuns": true
         }
       },
       {
@@ -2037,6 +2022,8 @@
     "peakMemory": "Peak memory is the peak resident set of the measuring process, over the first parse and its warm repeats for a timed scaling rung.",
     "singleAboveNs": 1000000000,
     "singleBelowNs": 10000000,
+    "warmPeakBytes": 2000000000,
+    "runs": "A single run times the process's second parse; the first builds the parser and is recorded as its preparation.",
     "rounds": "Every timed value takes at least 6 rounds and at most 20."
   }
 }

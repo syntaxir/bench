@@ -263,11 +263,27 @@ const (
 	// KindExact is a machine-independent value (compute units, allocated bytes, allocations,
 	// sizes), which has no interval.
 	KindExact ValueKind = "exact"
-	// KindSingle is the value of one run, not repeated: a rung whose sweep parse ran longer than the
-	// timed rounds allow, a hostile rung whose sweep parse ran shorter than they measure, or the run
-	// that ended at a stop or a cap. It has no interval and no A/A
+	// KindSingle is the value of one run, not repeated: the sweep's run of a rung that the timed
+	// part leaves out, for the reason that the rung's Single gives. It has no interval and no A/A
 	// ratio and is never cited as a timed median.
 	KindSingle ValueKind = "single"
+)
+
+// SingleReason says why a rung of a hostile cell or a scaling ladder is its sweep's single run and
+// not timed (Method.Runs).
+type SingleReason string
+
+const (
+	// SingleEnded: the run did not complete; it ended unexpectedly, at a stop, at a cap or in a
+	// crash.
+	SingleEnded SingleReason = "ended"
+	// SingleSlow: the sweep's parse took longer than Method.SingleAboveNs.
+	SingleSlow SingleReason = "slow"
+	// SingleFast: a hostile rung whose sweep parse took less than Method.SingleBelowNs.
+	SingleFast SingleReason = "fast"
+	// SingleWarmPeak: a scaling rung, whose timed runs repeat the parse warm, with a sweep peak above
+	// Method.WarmPeakBytes.
+	SingleWarmPeak SingleReason = "warm-peak"
 )
 
 // Value is one measured quantity. Exactly one of Value and Marker is set, and Kind is set exactly
@@ -373,6 +389,8 @@ type Point struct {
 	// SweepNs is, for a timed value, the parse time of the sweep's single run of the rung, which
 	// admitted the rung to the timed part: at most Method.SingleAboveNs. It is absent otherwise.
 	SweepNs int64 `json:"sweepNs,omitempty"`
+	// Single says why the rung is its sweep's single run; absent for a timed rung.
+	Single SingleReason `json:"single,omitempty"`
 }
 
 // Fit is a measure on a ladder with its slope and verdict.
@@ -501,8 +519,11 @@ type HostileRun struct {
 	// rejected valid input), or the crash's first line.
 	Message string `json:"message,omitempty"`
 	// SweepNs is, for a timed run, the parse time of the sweep's single run of the rung, which
-	// admitted the rung to the timed part: at most Method.SingleAboveNs. It is absent otherwise.
+	// admitted the rung to the timed part: from Method.SingleBelowNs to Method.SingleAboveNs. It is
+	// absent otherwise.
 	SweepNs int64 `json:"sweepNs,omitempty"`
+	// Single says why the rung is its sweep's single run; absent for a timed rung.
+	Single SingleReason `json:"single,omitempty"`
 }
 
 // ToolSummary is one entrant's bars on the hostile page.
@@ -670,6 +691,14 @@ type Method struct {
 	// SingleBelowNs is the shortest parse of a hostile rung's sweep run that the timed part measures
 	// again: a hostile rung whose sweep parse took less is shown as its single run (10 ms).
 	SingleBelowNs int64 `json:"singleBelowNs"`
+	// WarmPeakBytes is the largest sweep peak of a scaling rung that the timed part measures again,
+	// half the memory cap: a warm run holds the previous parse's garbage while the next parse builds
+	// its own, and can reach twice the peak of the sweep's single parse.
+	WarmPeakBytes int64 `json:"warmPeakBytes"`
+	// Runs states, as Markdown, what a run times: the parse after an untimed preparing parse for a
+	// single run, the repeats of a warm run, where the allocated bytes of a leaderboard row come
+	// from, and why a rung stays a single run.
+	Runs string `json:"runs"`
 	// Rounds states, as Markdown, the continuation rule of a timed value: the rounds it takes and
 	// the conditions that call for another, which the numbers above bound.
 	Rounds string `json:"rounds"`

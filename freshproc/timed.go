@@ -48,11 +48,37 @@ type Unit struct {
 	InputBytes int
 }
 
+// Why a rung of a sweep stays its sweep's single run instead of being timed (SingleReason).
+const (
+	// SingleEnded: the sweep run did not complete (an unexpected end, a stop, a runaway or a crash).
+	SingleEnded = "ended"
+	// SingleSlow: the sweep parse took longer than TimedLimit.
+	SingleSlow = "slow"
+	// SingleFast: the sweep parse took less than the corpus's floor.
+	SingleFast = "fast"
+	// SingleWarmPeak: the sweep's peak was above the peak limit of a warm run (WarmPeakLimit).
+	SingleWarmPeak = "warm-peak"
+)
+
+// SingleReason returns why the timed part leaves the rung of a sweep run as that single run, or ""
+// for a rung that it times: a rung that completed with a parse of at most TimedLimit and at least
+// floor, and, with peakLimit above 0, a peak of at most peakLimit.
+func SingleReason(r Run, floor time.Duration, peakLimit int64) string {
+	switch {
+	case r.Outcome != Completes:
+		return SingleEnded
+	case r.ParseNs > TimedLimit.Nanoseconds():
+		return SingleSlow
+	case r.ParseNs < floor.Nanoseconds():
+		return SingleFast
+	case peakLimit > 0 && r.PeakBytes > peakLimit:
+		return SingleWarmPeak
+	}
+	return ""
+}
+
 // TimedUnits returns the units of the timed part from the runs of a sweep of the cases: every rung
-// that completed with a parse of at most TimedLimit and at least floor, and, with peakLimit above 0,
-// a peak of at most peakLimit, in the order of the sweep. A rung that ended otherwise, an
-// unexpected end included, whose parse took less than floor, or whose peak was above peakLimit,
-// stays the sweep's single run.
+// that SingleReason times, in the order of the sweep. Any other rung stays the sweep's single run.
 func TimedUnits(runs []Run, cases []Case, floor time.Duration, peakLimit int64) ([]Unit, error) {
 	byID := map[string]Case{}
 	for _, c := range cases {
@@ -60,8 +86,7 @@ func TimedUnits(runs []Run, cases []Case, floor time.Duration, peakLimit int64) 
 	}
 	var units []Unit
 	for _, r := range runs {
-		if r.Outcome != Completes || r.ParseNs > TimedLimit.Nanoseconds() || r.ParseNs < floor.Nanoseconds() || r.Arm != "" || r.CancelAfterNs != 0 ||
-			peakLimit > 0 && r.PeakBytes > peakLimit {
+		if r.Arm != "" || r.CancelAfterNs != 0 || SingleReason(r, floor, peakLimit) != "" {
 			continue
 		}
 		c, ok := byID[r.Case]
@@ -75,6 +100,12 @@ func TimedUnits(runs []Run, cases []Case, floor time.Duration, peakLimit int64) 
 		units = append(units, Unit{Case: c, Entrant: e, InputBytes: r.InputBytes})
 	}
 	return units, nil
+}
+
+// CorpusUnits returns the units of a corpus's timed part from its sweep, for runs that repeat the
+// parse warm for warm: TimedUnits with the corpus's floor and the warm peak limit of the caps.
+func CorpusUnits(corpus Corpus, sweep []Run, caps Caps, warm time.Duration) ([]Unit, error) {
+	return TimedUnits(sweep, corpus.Cases, corpus.SingleBelow, WarmPeakLimit(caps, warm))
 }
 
 // WarmPeakLimit returns the peakLimit of TimedUnits for timed runs that repeat the parse warm for

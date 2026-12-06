@@ -152,19 +152,25 @@ func main() {
 		fmt.Fprintln(os.Stderr, "parserun:", err)
 		os.Exit(65)
 	}
-	// A warm run's first parse is the first parse of the process, which includes what the parser
-	// builds on its first use; a single run's parse leaves it out.
+	out, _ := json.Marshal(measure(ru, in, time.Duration(*warm)))
+	fmt.Println(string(out))
+}
+
+// measure runs a prepared entrant on an input: a single run (warm 0) prepares first, untimed by the
+// parse, and records the time of it as PrepareNs; a warm run does not prepare, so that its first
+// parse, the first of the process, includes what the parser builds on its first use, and then
+// repeats the parse for warm.
+func measure(ru run, in []byte, warm time.Duration) Result {
 	var prepareNs int64
-	if *warm == 0 && ru.prepare != nil {
+	if warm == 0 && ru.prepare != nil {
 		prepareNs = timed(ru.prepare)
 	}
 	r := ru.parse(in)
 	r.PrepareNs = prepareNs
-	if *warm > 0 && (r.End == EndOK || r.End == EndSyntaxError) {
-		r = repeat(ru.parse, in, r, time.Duration(*warm))
+	if warm > 0 && (r.End == EndOK || r.End == EndSyntaxError) {
+		r = repeat(ru.parse, in, r, warm)
 	}
-	out, _ := json.Marshal(r)
-	fmt.Println(string(out))
+	return r
 }
 
 // repeat parses the input again until the repeats have taken at least d of wall time, and returns

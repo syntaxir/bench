@@ -49,7 +49,10 @@ it reach 1% within 20 rounds, and so does a value at round 20 whatever holds; bo
 measured, with their interval. Every ranked value runs in the control arm; of the other values, a
 quarter of each stratum (the rows of one top-level benchmark, or the rungs of one entrant) does,
 spread evenly over the stratum's order, and a value without the control has no A/A ratio. A Go
-process runs, in each round, only its rows that still take one. The header of each part records the
+process runs, in each round, only its rows that still take one, and head runs the rows with the
+control in processes apart from the rows without it, the same processes as control runs, so that
+both arms measure a row beside the same rows. A leaderboard row's allocated bytes and allocations are
+the median of head's `B/op` and `allocs/op` over its rounds; the TypeScript part reports none. The header of each part records the
 rule and, per value, the rounds it took, why it stopped and its arms, and the board's method section
 states it (`stats.BoardContinuation`).
 
@@ -92,8 +95,9 @@ ladders, whose runs repeat the parse warm, with a peak of at most half the memor
 holds the previous parse's garbage while the next parse builds its own, and can reach twice the
 peak of the sweep's single parse. It measures them in rounds of the measured runners and a
 byte-identical control, under the board's continuation rule, and fails if a timed run ends
-otherwise than its sweep run; any other rung is shown as its single run, and each timed rung
-carries the sweep time that admitted it. The hostile part first measures the latency of
+otherwise than its sweep run; any other rung is shown as its single run with the reason for it
+(`ended`, `slow`, `fast` or `warm-peak`), and each timed rung carries the sweep time that admitted
+it. The hostile part first measures the latency of
 a canceled parse; it runs under the exclusive lock like every timed part. Every input that a sweep
 or a timed part writes is a header line of its file, `input: CASE BYTES sha256:HEX`, so that a
 reader can regenerate a rung and check that it is the same bytes.

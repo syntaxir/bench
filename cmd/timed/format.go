@@ -19,13 +19,6 @@ func savedLabel(name string) string {
 	return strings.ReplaceAll(name, "/pegoc/", "/sxirc/") // keep-old-name: earlier revisions print the old name
 }
 
-func rangeOf(lo, hi string) string {
-	if lo == hi {
-		return lo
-	}
-	return lo + "–" + hi
-}
-
 // fmtSig formats x with n significant digits, without an exponent.
 func fmtSig(x float64, n int) string {
 	if x == 0 {
@@ -38,19 +31,3 @@ func fmtSig(x float64, n int) string {
 	}
 	return strconv.FormatFloat(x, 'f', d, 64)
 }
-
-// fmtTime formats nanoseconds with three significant digits: "14.3 ms", "730 µs".
-func fmtTime(ns float64) string {
-	switch {
-	case ns >= 1e9:
-		return fmtSig(ns/1e9, 3) + " s"
-	case ns >= 1e6:
-		return fmtSig(ns/1e6, 3) + " ms"
-	case ns >= 1e3:
-		return fmtSig(ns/1e3, 3) + " µs"
-	}
-	return fmtSig(ns, 3) + " ns"
-}
-
-// fmtFactor formats a ratio: two decimals.
-func fmtFactor(x float64) string { return strconv.FormatFloat(x, 'f', 2, 64) }

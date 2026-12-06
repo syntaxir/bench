@@ -271,7 +271,7 @@ func boardBuild(args []string) error {
 		return err
 	}
 	// The figures that SyntaxIR's documents quote, computed from the board.
-	values, err := figureValues(b)
+	values, err := boardgen.Figures(b)
 	if err != nil {
 		return err
 	}

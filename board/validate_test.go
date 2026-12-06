@@ -20,8 +20,9 @@ func TestValidateRejects(t *testing.T) {
 		{"value and marker", func(b *Board) { b.Leaderboard[0].Rows[0].Allocs.Marker = MarkerNotMeasured }, "both a value and a marker"},
 		{"no value", func(b *Board) { b.Leaderboard[0].Rows[0].Allocs = Value{} }, "neither a value nor a marker"},
 		{"outside interval", func(b *Board) { b.Leaderboard[0].Rows[0].TimeNs.Value = f(1) }, "outside its interval"},
-		{"timed without A/A", func(b *Board) { b.Leaderboard[0].Rows[0].TimeNs.AA = nil }, "without its interval, A/A ratio and rounds"},
-		{"timed without rounds", func(b *Board) { b.Leaderboard[0].Rows[0].TimeNs.Rounds = 0 }, "without its interval, A/A ratio and rounds"},
+		{"ranked without A/A", func(b *Board) { b.Leaderboard[0].Rows[0].TimeNs.AA = nil }, "a ranked row without its A/A ratio"},
+		{"noisy without A/A", func(b *Board) { b.Leaderboard[0].Rows[3].BytesPerSecond.AA = nil }, "noisy without an A/A ratio"},
+		{"timed without rounds", func(b *Board) { b.Leaderboard[0].Rows[0].TimeNs.Rounds = 0 }, "a timed value without its interval and rounds"},
 		{"exact with rounds", func(b *Board) { b.Sizes[0].ProgramBytes.Rounds = 6 }, "noise flag or rounds"},
 		{"single with interval", func(b *Board) { b.Hostile.Stops[0].TimeNs.Lo = f(1) }, "kind single with an interval"},
 		{"unknown kind", func(b *Board) { b.Sizes[0].ProgramBytes.Kind = "guess" }, `unknown value kind "guess"`},
@@ -102,8 +103,23 @@ func TestValidateRejects(t *testing.T) {
 		{"withheld size", func(b *Board) { b.Sizes[3].GeneratedSourceBytes = marked(MarkerGeneratesNothing) }, "size calc pigeon/go: a value of an unpublished framework"},
 		{"timed stopped run", func(b *Board) {
 			r := &b.Hostile.Cells[0].Runs[1] // a controlled stop
-			r.TimeNs, r.SweepNs = timed(35000, 34000, 36000, 1.0), 35000
+			r.TimeNs, r.PeakBytes, r.SweepNs, r.Single = timed(2e7, 1.9e7, 2.1e7, 1.0), timed(8e6, 7.9e6, 8.1e6, 1.0), 2e7, ""
 		}, "a timed value on a rung that ended controlled-stop"},
+		{"timed hostile rung under the floor", func(b *Board) {
+			r := &b.Hostile.Cells[0].Runs[0]
+			r.TimeNs, r.SweepNs = timed(9e6, 8.9e6, 9.1e6, 1.0), 9e6
+		}, "not within the 10000000 to 1000000000 ns of a timed rung"},
+		{"timed rung with a reason", func(b *Board) { b.Hostile.Cells[0].Runs[0].Single = SingleSlow }, `a timed rung with the reason "slow"`},
+		{"single rung without a reason", func(b *Board) { b.Hostile.Cells[2].Runs[1].Single = "" }, `unknown reason "" for a single run`},
+		{"ended single rung that completed", func(b *Board) { b.Hostile.Cells[2].Runs[1].Single = SingleEnded }, "a single run that ended completes"},
+		{"single rung that did not end, but stopped", func(b *Board) { b.Hostile.Cells[0].Runs[1].Single = SingleFast }, "a single run that ended controlled-stop"},
+		{"fast rung over the floor", func(b *Board) { b.Hostile.Cells[2].Runs[1].TimeNs = single(2e7) }, "fast, but its parse took 2e+07 ns"},
+		{"slow rung within a second", func(b *Board) { b.Hostile.Cells[4].Runs[0].TimeNs = single(9e8) }, "slow, but its parse took 9e+08 ns"},
+		{"fast scaling rung", func(b *Board) { b.Scaling[0].Series[0].Fits[1].Points[3].Single = SingleFast }, "fast on a scaling rung"},
+		{"warm-peak hostile rung", func(b *Board) { b.Hostile.Cells[2].Runs[1].Single = SingleWarmPeak }, "warm-peak on a hostile rung"},
+		{"warm-peak rung within half the cap", func(b *Board) { b.Scaling[0].Series[0].Fits[1].Points[3].Value = single(1.9e9) }, "warm-peak, but its peak of 1.9e+09 bytes"},
+		{"reason on a timed point", func(b *Board) { b.Scaling[0].Series[0].Fits[1].Points[0].Single = SingleWarmPeak }, `a timed rung with the reason "warm-peak"`},
+		{"sweep time on a single rung", func(b *Board) { b.Hostile.Cells[2].Runs[1].SweepNs = 18000 }, "a sweep time on a rung that was not timed"},
 		{"timed capped point", func(b *Board) {
 			p := &b.Scaling[0].Series[1].Fits[0].Points[1] // a runaway at the cap
 			p.Value, p.SweepNs = timed(9e9, 8.9e9, 9.1e9, 1.0), 9e8
@@ -112,6 +128,8 @@ func TestValidateRejects(t *testing.T) {
 		{"looser A/A than the rule", func(b *Board) { b.Method.AALimit = 0.03 }, "A/A 0.03"},
 		{"longer timed rungs than the rule", func(b *Board) { b.Method.SingleAboveNs = 2e9 }, "timed rungs 10000000 to 2000000000 ns"},
 		{"shorter timed rungs than the rule", func(b *Board) { b.Method.SingleBelowNs = 0 }, "timed rungs 0 to 1000000000 ns"},
+		{"another warm peak limit", func(b *Board) { b.Method.WarmPeakBytes = 4e9 }, "a warm rung's peak limit of 4000000000 bytes, not half"},
+		{"no text on the runs", func(b *Board) { b.Method.Runs = "" }, "no statement of what a run times"},
 		{"no futility limit", func(b *Board) { b.Method.FutileWidth = 0 }, "futile width 0,"},
 		{"another A/A sample", func(b *Board) { b.Method.AASample = 1 }, "A/A sample 1,"},
 		{"fewer rounds than the rule", func(b *Board) { b.Method.MinRounds = 3 }, "rounds 3 to 20, width"},

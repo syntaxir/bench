@@ -1,7 +1,9 @@
 package boardgen
 
 import (
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/syntaxir/bench/board"
 	"github.com/syntaxir/bench/freshproc"
@@ -53,7 +55,12 @@ func TestHostileCells(t *testing.T) {
 		if i == 2 {
 			out, msg = freshproc.ControlledStop, "nesting limit at 4000"
 		}
-		add(deep, sxir.ID, rung, out, 3*n, 3*n+1e6, units(uint64(2*n)), msg)
+		// SyntaxIR's first rung is timed, its second slow; the stdlib's rungs are under the floor.
+		ns := map[int]int64{1024: 2e7, 2048: 2e9}[rung]
+		if ns == 0 {
+			ns = 3 * n
+		}
+		add(deep, sxir.ID, rung, out, ns, ns+1e6, units(uint64(2*n)), msg)
 		if i < 2 {
 			add(deep, std.ID, rung, freshproc.Completes, n*n, n*n+1e6, nil, "")
 		}
@@ -62,11 +69,11 @@ func TestHostileCells(t *testing.T) {
 	for round := 1; round <= 6; round++ {
 		for _, arm := range []string{"head", "control"} {
 			timed = append(timed, freshproc.Run{Case: deep.ID, Entrant: sxir.ID, InputBytes: 1024, Arm: arm, Round: round,
-				Outcome: freshproc.Completes, ParseNs: 3072 + int64(round), PeakBytes: 10240})
+				Outcome: freshproc.Completes, ParseNs: 2e7 + int64(round), PeakBytes: 10240})
 		}
 	}
 	cells, err := HostileCells(Ladder{Cases: []freshproc.Case{deep, golang}, Entrants: []freshproc.Entrant{sxir, std},
-		Sweep: sweep, Timed: timed, Size: func(_ freshproc.Case, rung int) int64 { return int64(rung) }})
+		Sweep: sweep, Timed: timed, Floor: 10 * time.Millisecond, Size: func(_ freshproc.Case, rung int) int64 { return int64(rung) }})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -78,13 +85,14 @@ func TestHostileCells(t *testing.T) {
 		t.Errorf("SyntaxIR cell: %+v", s)
 	}
 	if s.Runs[0].TimeNs.Kind != board.KindTimed || s.Runs[1].TimeNs.Kind != board.KindSingle || *s.Runs[1].Units != 4096 ||
-		s.Runs[0].SweepNs <= 0 || s.Runs[1].SweepNs != 0 {
+		s.Runs[0].SweepNs <= 0 || s.Runs[1].SweepNs != 0 || s.Runs[0].Single != "" || s.Runs[1].Single != board.SingleSlow || s.Runs[2].Single != board.SingleEnded {
 		t.Errorf("SyntaxIR runs: %+v", s.Runs)
 	}
 	if s.UnitsGrowth == nil || s.UnitsGrowth.Class != "undetermined" || s.TimeGrowth.Class != "undetermined" || !s.TimeGrowth.FromSingleRuns {
 		t.Errorf("SyntaxIR growth: %+v %+v", s.TimeGrowth, s.UnitsGrowth)
 	}
-	if st.Outcome != board.OutcomeRunaway || len(st.Runs) != 3 || *st.Runs[2].TimeNs.Value != 10e9 || st.UnitsGrowth != nil {
+	if st.Outcome != board.OutcomeRunaway || len(st.Runs) != 3 || *st.Runs[2].TimeNs.Value != 10e9 || st.UnitsGrowth != nil ||
+		st.Runs[0].Single != board.SingleFast || st.Runs[2].Single != board.SingleEnded {
 		t.Errorf("stdlib cell: %+v", st)
 	}
 	if gs.Marker != board.MarkerNotYetMeasured || gt.Marker != board.MarkerNoEquivalent {
@@ -119,7 +127,7 @@ func TestHostileCellsUnexpectedEnd(t *testing.T) {
 			Message: "exceeded max nesting depth"},
 		{Case: deep.ID, Entrant: std.ID, InputBytes: 4096, Outcome: freshproc.UnexpectedEnd, End: "syntax-error", ParseNs: 4100, WallNs: 1e6, PeakBytes: 5e6},
 	}
-	l := Ladder{Cases: []freshproc.Case{deep}, Entrants: []freshproc.Entrant{std}, Sweep: sweep,
+	l := Ladder{Cases: []freshproc.Case{deep}, Entrants: []freshproc.Entrant{std}, Sweep: sweep, Floor: 10 * time.Millisecond,
 		Size: func(_ freshproc.Case, rung int) int64 { return int64(rung) }}
 	cells, err := HostileCells(l)
 	if err != nil {
@@ -128,6 +136,9 @@ func TestHostileCellsUnexpectedEnd(t *testing.T) {
 	c := cells[0]
 	if c.Outcome != board.OutcomeUnexpectedEnd || len(c.Runs) != 2 {
 		t.Fatalf("cell: %+v", c)
+	}
+	if c.Runs[0].Single != board.SingleFast || c.Runs[1].Single != board.SingleEnded {
+		t.Errorf("reasons: %q %q", c.Runs[0].Single, c.Runs[1].Single)
 	}
 	last := c.Runs[1]
 	if last.Outcome != board.OutcomeUnexpectedEnd || last.TimeNs.Kind != board.KindSingle || *last.TimeNs.Value != 4000 ||
@@ -156,8 +167,19 @@ func TestHostileCellsUnexpectedEnd(t *testing.T) {
 	}
 	// A timed run that itself ended unexpectedly.
 	l.Timed = []freshproc.Run{{Case: deep.ID, Entrant: std.ID, InputBytes: 1024, Arm: freshproc.ArmHead, Round: 1, Outcome: freshproc.UnexpectedEnd}}
-	if _, err := HostileCells(l); err == nil {
-		t.Error("a timed run that ended unexpectedly was accepted")
+	if _, err := HostileCells(l); err == nil || !strings.Contains(err.Error(), "did not complete") {
+		t.Errorf("a timed run that ended unexpectedly: %v", err)
+	}
+	// Timed runs of a rung whose sweep parse was under the floor.
+	l.Timed = nil
+	for round := 1; round <= 6; round++ {
+		for _, arm := range []string{freshproc.ArmHead, freshproc.ArmControl} {
+			l.Timed = append(l.Timed, freshproc.Run{Case: deep.ID, Entrant: std.ID, InputBytes: 1024, Arm: arm, Round: round,
+				Outcome: freshproc.Completes, ParseNs: 3000, PeakBytes: 5e6})
+		}
+	}
+	if _, err := HostileCells(l); err == nil || !strings.Contains(err.Error(), "makes a single run (fast)") {
+		t.Errorf("timed runs of a rung under the floor: %v", err)
 	}
 }
 

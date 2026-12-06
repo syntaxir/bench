@@ -3,6 +3,7 @@ package boardgen
 import (
 	"fmt"
 	"math"
+	"time"
 
 	"github.com/syntaxir/bench/board"
 	"github.com/syntaxir/bench/freshproc"
@@ -28,6 +29,10 @@ type Ladder struct {
 	// Size returns the size of a case's input at a rung, which is at most the rung and at least
 	// half of it (the corpus generators' contract): the throughput and the slopes use it.
 	Size func(c freshproc.Case, rung int) int64
+	// Floor and PeakLimit are the admission of the corpus's timed part (freshproc.SingleReason):
+	// its floor, and the peak limit of its warm runs, 0 for none.
+	Floor     time.Duration
+	PeakLimit int64
 }
 
 type ladderKey struct {
@@ -69,7 +74,7 @@ func ScalingCards(l Ladder) ([]board.ScalingCard, error) {
 				card.Series = append(card.Series, s)
 				continue
 			}
-			fits, err := seriesFits(c, e, rungs, sweep, timed, l.Size)
+			fits, err := seriesFits(c, e, rungs, sweep, timed, l)
 			if err != nil {
 				return nil, err
 			}
@@ -100,8 +105,8 @@ func caseGrammar(cases []freshproc.Case, id string) string {
 // unexpectedly, an ordinary input rejected or accepted against its validity, is shown as its single
 // run, and the fits use only the completed points before it.
 func seriesFits(c freshproc.Case, e freshproc.Entrant, rungs []int, sweep map[ladderKey]freshproc.Run,
-	timed map[ladderKey]map[string][]freshproc.Run, size func(freshproc.Case, int) int64) ([]board.Fit, error) {
-	rs, err := ladderRungs(c, e, rungs, sweep, timed, size)
+	timed map[ladderKey]map[string][]freshproc.Run, l Ladder) ([]board.Fit, error) {
+	rs, err := ladderRungs(c, e, rungs, sweep, timed, l)
 	if err != nil {
 		return nil, err
 	}
@@ -111,8 +116,8 @@ func seriesFits(c freshproc.Case, e freshproc.Entrant, rungs []int, sweep map[la
 		if o == board.OutcomeCompletes {
 			o, msg = "", ""
 		}
-		times = append(times, point{n: r.n, v: r.time, outcome: o, message: msg, sweepNs: r.sweepNs})
-		peaks = append(peaks, point{n: r.n, v: r.peak, outcome: o, message: msg, sweepNs: r.sweepNs})
+		times = append(times, point{n: r.n, v: r.time, outcome: o, message: msg, sweepNs: r.sweepNs, single: r.single})
+		peaks = append(peaks, point{n: r.n, v: r.peak, outcome: o, message: msg, sweepNs: r.sweepNs, single: r.single})
 		if e.Units && r.outcome == board.OutcomeCompletes {
 			if r.units == nil {
 				return nil, fmt.Errorf("%s %s %d: no compute units from an entrant that counts them", c.ID, e.ID, r.n)
@@ -139,6 +144,7 @@ type point struct {
 	outcome board.Outcome
 	message string // of a point with an outcome
 	sweepNs int64  // of a timed rung, as rung.sweepNs
+	single  board.SingleReason
 }
 
 // nouns are the words of a measure's cost in a fit's doubling sentence.
@@ -162,7 +168,7 @@ func fit(m board.Measure, all []point) board.Fit {
 	f := board.Fit{Measure: m, Bound: Bounds[m]}
 	var ps []point
 	for _, p := range all {
-		f.Points = append(f.Points, board.Point{InputBytes: p.n, Value: p.v, Outcome: p.outcome, Message: p.message, SweepNs: p.sweepNs})
+		f.Points = append(f.Points, board.Point{InputBytes: p.n, Value: p.v, Outcome: p.outcome, Message: p.message, SweepNs: p.sweepNs, Single: p.single})
 		if p.outcome == board.OutcomeUnexpectedEnd {
 			continue
 		}

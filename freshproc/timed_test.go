@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -55,6 +56,95 @@ func TestTimedUnits(t *testing.T) {
 	}
 	if _, err := TimedUnits([]Run{{Case: c.ID, Entrant: "nope", Outcome: Completes}}, []Case{c}, 0, 0); err == nil {
 		t.Error("an unknown entrant was accepted")
+	}
+}
+
+func TestSingleReason(t *testing.T) {
+	floor, peak := 10*time.Millisecond, int64(2<<30)
+	for _, tc := range []struct {
+		r    Run
+		want string
+	}{
+		{Run{Outcome: Completes, ParseNs: 20e6, PeakBytes: 1 << 30}, ""},
+		{Run{Outcome: Completes, ParseNs: floor.Nanoseconds(), PeakBytes: peak}, ""},
+		{Run{Outcome: Completes, ParseNs: TimedLimit.Nanoseconds()}, ""},
+		{Run{Outcome: ControlledStop, ParseNs: 20e6}, SingleEnded},
+		{Run{Outcome: UnexpectedEnd, ParseNs: 20e6}, SingleEnded},
+		{Run{Outcome: Completes, ParseNs: TimedLimit.Nanoseconds() + 1}, SingleSlow},
+		{Run{Outcome: Completes, ParseNs: floor.Nanoseconds() - 1}, SingleFast},
+		{Run{Outcome: Completes, ParseNs: 20e6, PeakBytes: peak + 1}, SingleWarmPeak},
+	} {
+		if got := SingleReason(tc.r, floor, peak); got != tc.want {
+			t.Errorf("%+v: %q, want %q", tc.r, got, tc.want)
+		}
+	}
+	if got := SingleReason(Run{Outcome: Completes, ParseNs: 20e6, PeakBytes: 3 << 30}, 0, 0); got != "" {
+		t.Errorf("no peak limit: %q", got)
+	}
+}
+
+// TestCorpusUnits checks that a corpus's timed part leaves out the rungs below its floor and, for
+// warm runs, the rungs whose sweep peak is above half the memory cap.
+func TestCorpusUnits(t *testing.T) {
+	c, e := Case{ID: "c", Grammar: "json"}, Entrants[0]
+	sweep := []Run{
+		{Case: c.ID, Entrant: e.ID, InputBytes: 1024, Outcome: Completes, ParseNs: 1e6, PeakBytes: 1 << 20},
+		{Case: c.ID, Entrant: e.ID, InputBytes: 2048, Outcome: Completes, ParseNs: 2e7, PeakBytes: 1 << 20},
+		{Case: c.ID, Entrant: e.ID, InputBytes: 4096, Outcome: Completes, ParseNs: 5e8, PeakBytes: DefaultCaps.MemoryBytes/2 + 1},
+	}
+	sizes := func(us []Unit) []int {
+		var out []int
+		for _, u := range us {
+			out = append(out, u.InputBytes)
+		}
+		return out
+	}
+	floored := Corpus{Cases: []Case{c}, SingleBelow: 10 * time.Millisecond}
+	if us, err := CorpusUnits(floored, sweep, DefaultCaps, 0); err != nil || !slices.Equal(sizes(us), []int{2048, 4096}) {
+		t.Errorf("single runs above the floor: %v, %v", sizes(us), err)
+	}
+	warm := Corpus{Cases: []Case{c}, Warm: time.Second}
+	if us, err := CorpusUnits(warm, sweep, DefaultCaps, time.Second); err != nil || !slices.Equal(sizes(us), []int{1024, 2048}) {
+		t.Errorf("warm runs within the peak limit: %v, %v", sizes(us), err)
+	}
+}
+
+// TestCaptureAdmitsByTheWarmPeak checks that a capture times warm only the rungs within the warm
+// peak limit: a rung over it, which the sweep completed within the timed limits, is not run.
+func TestCaptureAdmitsByTheWarmPeak(t *testing.T) {
+	bin := fakeRunner(t)
+	c := Case{ID: "c", Grammar: "json", Valid: true, Make: func(n int) []byte { return make([]byte, n) }}
+	e := Entrants[0]
+	sweep := []Run{
+		{Case: c.ID, Entrant: e.ID, InputBytes: 16, Outcome: Completes, ParseNs: 2e7, PeakBytes: 1 << 20},
+		{Case: c.ID, Entrant: e.ID, InputBytes: 32, Outcome: Completes, ParseNs: 4e7, PeakBytes: DefaultCaps.MemoryBytes/2 + 1},
+	}
+	var runs []Run
+	prepare := func() (Sweep, Runner, error) {
+		return Sweep{Runner: Runner{Bin: bin}, Caps: DefaultCaps, Dir: t.TempDir(), Emit: func(r Run) error { runs = append(runs, r); return nil }}, Runner{Bin: bin}, nil
+	}
+	if err := capture(Corpus{Cases: []Case{c}, Warm: time.Second}, sweep, time.Second, prepare); err != nil {
+		t.Fatal(err)
+	}
+	if len(runs) == 0 {
+		t.Fatal("no timed runs")
+	}
+	for _, r := range runs {
+		if r.InputBytes != 16 || r.WarmNs != time.Second.Nanoseconds() {
+			t.Errorf("run %+v, want only the rung within the warm peak limit, warm", r)
+		}
+	}
+	// A single parse has no peak limit: both rungs run.
+	runs = nil
+	if err := capture(Corpus{Cases: []Case{c}}, sweep, 0, prepare); err != nil {
+		t.Fatal(err)
+	}
+	sizes := map[int]bool{}
+	for _, r := range runs {
+		sizes[r.InputBytes] = true
+	}
+	if !sizes[16] || !sizes[32] {
+		t.Errorf("single-parse capture ran the rungs %v, want 16 and 32", sizes)
 	}
 }
 

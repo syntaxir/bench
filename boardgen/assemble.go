@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/syntaxir/bench/board"
 	"github.com/syntaxir/bench/conformance"
@@ -99,11 +100,11 @@ func Build(c Capture) (*board.Board, error) {
 	}
 
 	// The fresh-process parts.
-	hl, err := ladder(c.HostileSweep, c.Timed["hostile"], hostile.Cases)
+	hl, err := ladder(c.HostileSweep, c.Timed["hostile"], hostile.Corpus())
 	if err != nil {
 		return nil, fmt.Errorf("hostile: %w", err)
 	}
-	sl, err := ladder(c.ScalingSweep, c.Timed["scaling"], scaling.Cases)
+	sl, err := ladder(c.ScalingSweep, c.Timed["scaling"], scaling.Corpus())
 	if err != nil {
 		return nil, fmt.Errorf("scaling: %w", err)
 	}
@@ -174,8 +175,9 @@ func Build(c Capture) (*board.Board, error) {
 }
 
 // ladder reads a corpus's sweep and its timed part: the timed runs of its rungs, without the
-// cancellation runs.
-func ladder(sweepData, timedData []byte, cases []freshproc.Case) (Ladder, error) {
+// cancellation runs, and the admission of its timed part, with the warm time that the timed part's
+// header gives (the corpus's default without one).
+func ladder(sweepData, timedData []byte, corpus freshproc.Corpus) (Ladder, error) {
 	sweep, err := freshproc.ReadRuns(sweepData)
 	if err != nil {
 		return Ladder{}, err
@@ -190,8 +192,15 @@ func ladder(sweepData, timedData []byte, cases []freshproc.Case) (Ladder, error)
 			timed = append(timed, r)
 		}
 	}
-	return Ladder{Cases: cases, Entrants: freshproc.Entrants, Sweep: sweep, Timed: timed,
-		Size: func(c freshproc.Case, rung int) int64 { return int64(len(c.Make(rung))) }}, nil
+	warm := corpus.Warm
+	if w := ReadHeader(timedData).One("warm"); w != "" {
+		if warm, err = time.ParseDuration(w); err != nil {
+			return Ladder{}, fmt.Errorf("warm %q: %w", w, err)
+		}
+	}
+	return Ladder{Cases: corpus.Cases, Entrants: freshproc.Entrants, Sweep: sweep, Timed: timed,
+		Size:  func(c freshproc.Case, rung int) int64 { return int64(len(c.Make(rung))) },
+		Floor: corpus.SingleBelow, PeakLimit: freshproc.WarmPeakLimit(freshproc.DefaultCaps, warm)}, nil
 }
 
 // hostilePage builds the hostile-inputs page: the caps, families and cases, a cell per case and
@@ -283,7 +292,8 @@ func Method() board.Method {
 	return board.Method{MinRounds: r.MinRounds, MaxRounds: r.MaxRounds, MaxWidth: r.MaxWidth, FutileWidth: r.FutileWidth,
 		Confidence: stats.Confidence, AALimit: r.AALimit, AASample: r.AASample, Bounds: bounds, EditBound: EditBound,
 		ComplexityBand: math.Round(math.Pow(2, 1.15)*1e4) / 1e4, PromiseHolds: PromiseHolds, PeakMemory: PeakMemory,
-		Rounds: Rounds(r), SingleAboveNs: freshproc.TimedLimit.Nanoseconds(), SingleBelowNs: stats.BoardSingleBelow.Nanoseconds()}
+		Rounds: Rounds(r), SingleAboveNs: freshproc.TimedLimit.Nanoseconds(), SingleBelowNs: stats.BoardSingleBelow.Nanoseconds(),
+		WarmPeakBytes: freshproc.WarmPeakLimit(freshproc.DefaultCaps, time.Second), Runs: Runs}
 }
 
 // Rounds states the continuation rule r for the method section.

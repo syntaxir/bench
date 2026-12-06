@@ -35,6 +35,7 @@ hang) exec sleep 30 ;;
 args) echo "{\"ns\":1,\"end\":\"ok\",\"message\":\"$*\"}" ;;
 cancel) echo '{"ns":120000000,"end":"canceled","message":"context canceled","cancelNs":2500}' ;;
 setup) echo 'parserun: no such grammar' >&2; exit 65 ;;
+*/*) echo '{"ns":800,"end":"ok","iterations":10}' ;;
 esac
 `
 	if err := os.WriteFile(bin, []byte(script), 0o755); err != nil {

@@ -105,11 +105,11 @@ func EntrantByID(id string) (Entrant, bool) {
 
 const runnerModule = "github.com/syntaxir/bench/parserun"
 
-// Prepare builds the runners into work. It copies the parserun module of the
-// harness at harness, with a go.work that resolves syntaxir.dev/sxir to the SyntaxIR checkout at
-// root, generates the Go parsers of Grammars there with that checkout's sxir (generatedVariants),
-// writes generated.go to register them, and builds the command. It generates the TypeScript parsers
-// of Grammars, with and without Documents, for node, the program that runs them.
+// Prepare builds the runners into work. It copies the parserun module of the harness at harness,
+// with a go.work that resolves syntaxir.dev/sxir to the SyntaxIR checkout at root, generates the Go
+// parsers of Grammars there with that checkout's sxir (generatedVariants), writes generated.go to
+// register them, builds the command and runs its tests. It generates the TypeScript parsers of
+// Grammars, with and without Documents, for node, the program that runs them.
 func Prepare(harness, root, work, node string) (Runner, error) {
 	// The go command finds the go.work of its directory by the real path of the directory, which
 	// differs from a path through a symbolic link (the system's temporary directory on macOS); with
@@ -175,6 +175,11 @@ func Prepare(harness, root, work, node string) (Runner, error) {
 	}
 	rn.Bin = filepath.Join(work, "parserun.bin")
 	if err := run("build", "-o", rn.Bin, "."); err != nil {
+		return rn, err
+	}
+	// The runner's own tests, which need the checkout and so run here rather than with the
+	// harness's: what a run times, and that only a single run prepares the parser.
+	if err := run("test", "."); err != nil {
 		return rn, err
 	}
 	return rn, nil

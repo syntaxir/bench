@@ -114,8 +114,11 @@ func TestScalingCards(t *testing.T) {
 				End: "ok", ParseNs: ns, WallNs: wall, PeakBytes: int64(9 << 20)})
 		}
 	}
+	// The warm peak limit lies between SyntaxIR's peaks at 4096 and 8192 and under the stdlib's,
+	// so those rungs are single runs.
+	limit := int64(8<<20 + 40*6000)
 	cards, err := ScalingCards(Ladder{Cases: []freshproc.Case{c, x}, Entrants: []freshproc.Entrant{sxir, std, csv},
-		Sweep: sweep, Timed: timed, Size: func(_ freshproc.Case, rung int) int64 { return int64(rung - 10) }})
+		Sweep: sweep, Timed: timed, PeakLimit: limit, Size: func(_ freshproc.Case, rung int) int64 { return int64(rung - 10) }})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -130,7 +133,8 @@ func TestScalingCards(t *testing.T) {
 		t.Fatalf("SyntaxIR fits: %+v", ss[0].Fits)
 	}
 	thr := ss[0].Fits[0]
-	if len(thr.Points) != 4 || thr.Points[0].InputBytes != 1014 || thr.Points[0].Value.Kind != board.KindTimed || thr.Points[3].Value.Kind != board.KindSingle || !thr.FromSingleRuns {
+	if len(thr.Points) != 4 || thr.Points[0].InputBytes != 1014 || thr.Points[0].Value.Kind != board.KindTimed || thr.Points[3].Value.Kind != board.KindSingle || !thr.FromSingleRuns ||
+		thr.Points[2].Single != "" || thr.Points[3].Single != board.SingleWarmPeak {
 		t.Errorf("throughput points: %+v", thr.Points)
 	}
 	if v := thr.Points[3].Value; math.Abs(*v.Value-float64(8182)/float64(1000+100*8192)*1e9) > 1e-6 {
@@ -148,7 +152,7 @@ func TestScalingCards(t *testing.T) {
 	if len(st) != 2 || len(st[0].Points) != 3 {
 		t.Fatalf("stdlib fits: %+v", st)
 	}
-	if p := st[0].Points[2]; p.Outcome != board.OutcomeRunaway || p.Value.Kind != board.KindSingle || math.Abs(*p.Value.Value-408.6) > 1e-9 {
+	if p := st[0].Points[2]; p.Outcome != board.OutcomeRunaway || p.Value.Kind != board.KindSingle || math.Abs(*p.Value.Value-408.6) > 1e-9 || p.Single != board.SingleEnded {
 		t.Errorf("stdlib runaway point: %+v (%v)", p, *p.Value.Value)
 	}
 
@@ -178,7 +182,7 @@ func TestScalingCards(t *testing.T) {
 	unexpected := append([]freshproc.Run{}, sweep...)
 	last := &unexpected[len(unexpected)-1] // SyntaxIR at 8192, after three timed rungs
 	last.Outcome, last.End, last.Message = freshproc.UnexpectedEnd, "syntax-error", "1:5: unexpected token"
-	cards, err = ScalingCards(Ladder{Cases: []freshproc.Case{c}, Entrants: []freshproc.Entrant{sxir, std}, Sweep: unexpected, Timed: timed,
+	cards, err = ScalingCards(Ladder{Cases: []freshproc.Case{c}, Entrants: []freshproc.Entrant{sxir, std}, Sweep: unexpected, Timed: timed, PeakLimit: limit,
 		Size: func(_ freshproc.Case, rung int) int64 { return int64(rung) }})
 	if err != nil {
 		t.Fatal(err)
@@ -200,10 +204,22 @@ func TestScalingCards(t *testing.T) {
 			t.Errorf("%s: fit %+v, want a slope over the timed completed points only", f.Measure, f)
 		}
 	}
+	// A completed rung within the limits with no timed runs, and timed runs of a rung over the
+	// limit, are refused.
+	if _, err := ScalingCards(Ladder{Cases: []freshproc.Case{c}, Entrants: []freshproc.Entrant{sxir}, Sweep: sweep, Timed: timed,
+		Size: func(_ freshproc.Case, rung int) int64 { return int64(rung) }}); err == nil || !strings.Contains(err.Error(), "no timed runs") {
+		t.Errorf("an untimed rung within the limits: %v", err)
+	}
+	if _, err := ScalingCards(Ladder{Cases: []freshproc.Case{c}, Entrants: []freshproc.Entrant{sxir}, Sweep: sweep, Timed: timed, PeakLimit: 1,
+		Size: func(_ freshproc.Case, rung int) int64 { return int64(rung) }}); err == nil || !strings.Contains(err.Error(), "makes a single run (warm-peak)") {
+		t.Errorf("timed runs of a rung over the limit: %v", err)
+	}
 	// With one completed point before it, the fit is undetermined by the existing rule.
 	short := []freshproc.Run{sweep[0], sweep[2]} // SyntaxIR at 1024 and 2048
 	short[1].Outcome, short[1].End = freshproc.UnexpectedEnd, "syntax-error"
-	cards, err = ScalingCards(Ladder{Cases: []freshproc.Case{c}, Entrants: []freshproc.Entrant{sxir}, Sweep: short,
+	// With no timed runs, a completed rung is a single run only for a reason: here every peak is
+	// over the limit.
+	cards, err = ScalingCards(Ladder{Cases: []freshproc.Case{c}, Entrants: []freshproc.Entrant{sxir}, Sweep: short, PeakLimit: 1,
 		Size: func(_ freshproc.Case, rung int) int64 { return int64(rung) }})
 	if err != nil {
 		t.Fatal(err)

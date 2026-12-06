@@ -9,14 +9,19 @@ import (
 )
 
 // benchfmt writes 6 rounds of rows in the head and control arms; times gives a row's head and
-// control ns/op of a round.
+// control ns/op of a round. The head allocates 10, 11 or 12 bytes in 1 allocation, by round; the
+// control 99 bytes in 7, which no value may take.
 func benchfmt(rows []string, times func(row, arm string, round int) float64) []byte {
 	var b strings.Builder
 	for round := 1; round <= 6; round++ {
 		for _, arm := range []string{"head", "control"} {
 			fmt.Fprintf(&b, "arm: %s\nround: %d\n", arm, round)
+			bytes, allocs := 10+round%3, 1
+			if arm == "control" {
+				bytes, allocs = 99, 7
+			}
 			for _, r := range rows {
-				fmt.Fprintf(&b, "%s-8 \t 100\t %.1f ns/op\t 7.00 MB/s\t 10 B/op\t 1 allocs/op\n", r, times(r, arm, round))
+				fmt.Fprintf(&b, "%s-8 \t 100\t %.1f ns/op\t 7.00 MB/s\t %d B/op\t %d allocs/op\n", r, times(r, arm, round), bytes, allocs)
 			}
 		}
 	}
@@ -89,7 +94,8 @@ func TestLeaderboard(t *testing.T) {
 		if bps := *r.BytesPerSecond.Value; bps != 262144/(*r.TimeNs.Value)*1e9 || *r.BytesPerSecond.Lo > bps || *r.BytesPerSecond.Hi < bps {
 			t.Errorf("%s: throughput %+v", r.Entrant, r.BytesPerSecond)
 		}
-		if r.AllocBytes.Marker != board.MarkerNotYetMeasured || r.Allocs.Marker != board.MarkerNotYetMeasured {
+		// The medians of the head's B/op and allocs/op, exact.
+		if r.AllocBytes.Kind != board.KindExact || *r.AllocBytes.Value != 11 || r.Allocs.Kind != board.KindExact || *r.Allocs.Value != 1 {
 			t.Errorf("%s: allocations %+v %+v", r.Entrant, r.AllocBytes, r.Allocs)
 		}
 	}
@@ -113,6 +119,40 @@ func TestLeaderboard(t *testing.T) {
 	}
 	if ranks["go-stdlib/encoding-json"] != string(board.UnrankedReference) || ranks["syntaxir/go/closure"] != "2" {
 		t.Errorf("with encoding-json a reference: %v", ranks)
+	}
+}
+
+// TestLeaderboardRows checks a row's allocations when the part has none, as the TS part's rows,
+// and refuses a ranked row without control runs.
+func TestLeaderboardRows(t *testing.T) {
+	rows := []string{"BenchmarkParse/JSON/generated_ast", "BenchmarkParse/JSON/encoding_json"}
+	data := benchfmt(rows, func(string, string, int) float64 { return 100 })
+	parsed := ReadBenchfmt(data)
+	for _, arms := range parsed {
+		for _, s := range arms {
+			s.Bytes, s.Allocs = nil, nil
+		}
+	}
+	contests, err := Leaderboard([]Part{{Name: "go", Rows: parsed}}, func(board.ContestKey) (int64, error) { return 1, nil }, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range contests[0].Rows {
+		if r.AllocBytes.Marker != board.MarkerNotYetMeasured || r.Allocs.Marker != board.MarkerNotYetMeasured {
+			t.Errorf("%s without B/op: %+v %+v", r.Entrant, r.AllocBytes, r.Allocs)
+		}
+	}
+
+	var head strings.Builder
+	for _, line := range strings.SplitAfter(string(data), "\n") {
+		if strings.HasPrefix(line, "arm: control") {
+			break
+		}
+		head.WriteString(line)
+	}
+	if _, err := Leaderboard([]Part{{Name: "go", Rows: ReadBenchfmt([]byte(head.String()))}}, func(board.ContestKey) (int64, error) { return 1, nil }, nil); err == nil ||
+		!strings.Contains(err.Error(), "without A/A control runs") {
+		t.Errorf("ranked rows without control runs: %v", err)
 	}
 }
 
