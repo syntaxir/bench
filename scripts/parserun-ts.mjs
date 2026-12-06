@@ -12,7 +12,8 @@
 // input, parses it, and times the edit and the reparse. With --warm-ns, the run then repeats its
 // timed part for W nanoseconds and reports the mean of the repeats, with their number as iterations,
 // the first parse's time as firstNs and the repeats' median and 99th percentile as p50Ns and p99Ns. A thrown exception (a stack overflow, a heap
-// limit) is not caught: the process then ends abnormally, and the harness records a crash.
+// limit) is not caught: the process then ends abnormally, and the harness records a crash. A single
+// run first parses the empty input, untimed, and reports its time as prepareNs.
 import {readFileSync} from "node:fs";
 import {resolve} from "node:path";
 import {pathToFileURL} from "node:url";
@@ -102,6 +103,17 @@ if (warm > 0n && cancelAfter > 0n) {
   console.error("parserun-ts: a cancellation run is a single parse; --warm-ns goes without --cancel-after-ns");
   process.exit(64);
 }
+// A single run first parses the empty input, untimed, with the options of the timed parse, a signal
+// that never aborts and a report that nothing reads, as the Go runner does; prepareNs is its time. A
+// warm run's first parse, the first of the process, has nothing before it.
+let prepareNs;
+if (warm === 0n && typeof mod.parseWithOptions === "function") {
+  const prepareOptions = {...options, computeReport: {units: 0}};
+  if (cancelAfter > 0n) prepareOptions.signal = {aborted: false, reason: "canceled"};
+  const start = process.hrtime.bigint();
+  mod.parseWithOptions("", prepareOptions);
+  prepareNs = Number(process.hrtime.bigint() - start);
+}
 let {ns, result, returned} = once();
 // The units of the first parse: the repeats of a warm run, the same parse, do not change them.
 const units = report.units;
@@ -132,6 +144,7 @@ if (warm > 0n && (firstEnd === "ok" || firstEnd === "syntax-error")) {
   iterations = n;
 }
 const line = {ns, ...end(result.error), units};
+if (prepareNs !== undefined) line.prepareNs = prepareNs;
 if (iterations !== undefined) Object.assign(line, {iterations}, warmStats);
 // A cancel that comes after the parse returned is no cancellation of it.
 if (cancelAt !== null && cancelAt <= returned) line.cancelNs = Number(returned - cancelAt);

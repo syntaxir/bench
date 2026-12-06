@@ -21,7 +21,7 @@ func fakeRunner(t *testing.T) string {
 	bin := filepath.Join(t.TempDir(), "runner")
 	script := `#!/bin/sh
 case "$2" in
-ok) echo '{"ns":1500,"end":"ok","units":42}' ;;
+ok) echo '{"ns":1500,"end":"ok","units":42,"prepareNs":90000}' ;;
 warm) echo "{\"ns\":800,\"end\":\"ok\",\"iterations\":1234,\"firstNs\":5000,\"p50Ns\":790,\"p99Ns\":1500,\"message\":\"$*\"}" ;;
 jitter) echo "{\"ns\":$(( $$ % 997 + 1000 )),\"end\":\"ok\"}" ;;
 wild) echo "{\"ns\":$(( $$ * 7919 % 1000 * 2 + 1000 )),\"end\":\"ok\"}" ;;
@@ -89,7 +89,7 @@ func TestRunOnceOutcomes(t *testing.T) {
 		})
 	}
 	r, err := RunOnce(Runner{Bin: bin}, caps, valid, Entrant{ID: "ok"}, "g", "in", make([]byte, 10))
-	if err != nil || r.ParseNs != 1500 || r.Units == nil || *r.Units != 42 || r.PeakBytes <= 0 {
+	if err != nil || r.ParseNs != 1500 || r.PrepareNs != 90000 || r.Units == nil || *r.Units != 42 || r.PeakBytes <= 0 {
 		t.Errorf("ok run: %+v, %v", r, err)
 	}
 }

@@ -49,17 +49,19 @@ type Unit struct {
 }
 
 // TimedUnits returns the units of the timed part from the runs of a sweep of the cases: every rung
-// that completed with a parse of at most TimedLimit and at least floor, in the order of the sweep. A
-// rung that ended otherwise, an unexpected end included, or whose parse took less than floor, stays
-// the sweep's single run.
-func TimedUnits(runs []Run, cases []Case, floor time.Duration) ([]Unit, error) {
+// that completed with a parse of at most TimedLimit and at least floor, and, with peakLimit above 0,
+// a peak of at most peakLimit, in the order of the sweep. A rung that ended otherwise, an
+// unexpected end included, whose parse took less than floor, or whose peak was above peakLimit,
+// stays the sweep's single run.
+func TimedUnits(runs []Run, cases []Case, floor time.Duration, peakLimit int64) ([]Unit, error) {
 	byID := map[string]Case{}
 	for _, c := range cases {
 		byID[c.ID] = c
 	}
 	var units []Unit
 	for _, r := range runs {
-		if r.Outcome != Completes || r.ParseNs > TimedLimit.Nanoseconds() || r.ParseNs < floor.Nanoseconds() || r.Arm != "" || r.CancelAfterNs != 0 {
+		if r.Outcome != Completes || r.ParseNs > TimedLimit.Nanoseconds() || r.ParseNs < floor.Nanoseconds() || r.Arm != "" || r.CancelAfterNs != 0 ||
+			peakLimit > 0 && r.PeakBytes > peakLimit {
 			continue
 		}
 		c, ok := byID[r.Case]
@@ -73,6 +75,19 @@ func TimedUnits(runs []Run, cases []Case, floor time.Duration) ([]Unit, error) {
 		units = append(units, Unit{Case: c, Entrant: e, InputBytes: r.InputBytes})
 	}
 	return units, nil
+}
+
+// WarmPeakLimit returns the peakLimit of TimedUnits for timed runs that repeat the parse warm for
+// warm: none for a single parse, which the sweep ran as it is, and half the memory cap for a warm
+// run. A warm run holds the previous parse's garbage while the next parse builds its own, and the
+// collector, at its default goal, lets the heap grow to about twice what it kept live at its last
+// cycle, so a warm run can reach twice the peak of the sweep's single parse. In the first capture a
+// rung of 2.4 GB in the sweep reached the 4 GB cap warm.
+func WarmPeakLimit(caps Caps, warm time.Duration) int64 {
+	if warm <= 0 {
+		return 0
+	}
+	return caps.MemoryBytes / 2
 }
 
 // controlled returns which units run the A/A control arm under the rule: no unit is ranked, so the

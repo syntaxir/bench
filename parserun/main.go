@@ -1,7 +1,9 @@
 // Command parserun parses one input with one entrant, once, and prints one
 // line of JSON: the time of the parse, how it ended and, for SyntaxIR, its compute units. With an
 // edit, it times the edit and the reparse instead (see config). With -warm-ns, it then repeats the
-// parse, warm, for that long and reports the mean time of the repeated parses instead. The
+// parse, warm, for that long and reports the mean time of the repeated parses instead. A single
+// run first parses the empty input, untimed, so that the timed parse leaves out what the parser
+// builds on its first use; a warm run's first parse, the first of the process, includes it. The
 // harness starts it in a fresh process per run, enforces the external caps from outside and reads
 // the peak memory from the process's resource usage; a run that the harness kills, or that ends
 // abnormally by itself, prints nothing.
@@ -41,6 +43,9 @@ type Result struct {
 	FirstNs int64 `json:"firstNs,omitempty"`
 	P50Ns   int64 `json:"p50Ns,omitempty"`
 	P99Ns   int64 `json:"p99Ns,omitempty"`
+	// PrepareNs is, for a single run, the time of the preparing parse of the empty input (run's
+	// prepare) before the timed parse; absent for a warm run.
+	PrepareNs int64 `json:"prepareNs,omitempty"`
 	// CancelNs is, for a cancellation run, the time from the cancel of the parse's context to the
 	// return of the parse; absent when the parse returned before the cancel.
 	CancelNs *int64 `json:"cancelNs,omitempty"`
@@ -57,6 +62,16 @@ const (
 // parseFunc parses an input once and reports its end. setup has run before; only the call is
 // timed.
 type parseFunc func(in []byte) Result
+
+// run is an entrant prepared for a case. parse is the timed parse. prepare, which may be nil,
+// parses the empty input with the case's options and no edit, and discards the result. A single
+// run calls it before the timed parse, so that the parse does not time what the parser builds on
+// its first use: a SyntaxIR parser prepares the program of its backend on its first parse, which
+// for the Go grammar on the VMs takes longer than parsing kilobytes.
+type run struct {
+	parse   parseFunc
+	prepare func()
+}
 
 // config is what a case asks of a run besides its input.
 type config struct {
@@ -87,7 +102,7 @@ func (e *edit) apply(in []byte) []byte {
 
 // entrant prepares a parse of a grammar's inputs: grammarPath is the SyntaxIR grammar file, which
 // standard-library entrants ignore.
-type entrant func(grammarPath string, cfg config) (parseFunc, error)
+type entrant func(grammarPath string, cfg config) (run, error)
 
 // entrants are every entrant the command runs, by id; generated.go adds the generated parsers.
 var entrants = map[string]entrant{}
@@ -132,14 +147,21 @@ func main() {
 		fmt.Fprintln(os.Stderr, "parserun: a cancellation run is a single parse; -warm-ns goes without -cancel-after-ns")
 		os.Exit(64)
 	}
-	parse, err := e(*gram, cfg)
+	ru, err := e(*gram, cfg)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "parserun:", err)
 		os.Exit(65)
 	}
-	r := parse(in)
+	// A warm run's first parse is the first parse of the process, which includes what the parser
+	// builds on its first use; a single run's parse leaves it out.
+	var prepareNs int64
+	if *warm == 0 && ru.prepare != nil {
+		prepareNs = timed(ru.prepare)
+	}
+	r := ru.parse(in)
+	r.PrepareNs = prepareNs
 	if *warm > 0 && (r.End == EndOK || r.End == EndSyntaxError) {
-		r = repeat(parse, in, r, time.Duration(*warm))
+		r = repeat(ru.parse, in, r, time.Duration(*warm))
 	}
 	out, _ := json.Marshal(r)
 	fmt.Println(string(out))

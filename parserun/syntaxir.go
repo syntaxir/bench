@@ -38,14 +38,14 @@ type target struct {
 // runtimeEntrant compiles the grammar with compile and parses with the parser, which convert may
 // replace.
 func runtimeEntrant(compile func(grammar.Source, ...compiler.Option) (sxirruntime.Parser, error), convert func(sxirruntime.Parser) sxirruntime.Parser) entrant {
-	return func(path string, cfg config) (parseFunc, error) {
+	return func(path string, cfg config) (run, error) {
 		src, err := os.ReadFile(path)
 		if err != nil {
-			return nil, err
+			return run{}, err
 		}
 		p, err := compile(grammar.FromBytes(path, src))
 		if err != nil {
-			return nil, err
+			return run{}, err
 		}
 		if convert != nil {
 			p = convert(p)
@@ -64,14 +64,14 @@ func runtimeEntrant(compile func(grammar.Source, ...compiler.Option) (sxirruntim
 // the grammar file without its extension. A parser generated with -no-limits has no compute
 // limit, so it reports no units (units false).
 func generatedEntrant(targets map[string]target, units bool) entrant {
-	return func(path string, cfg config) (parseFunc, error) {
+	return func(path string, cfg config) (run, error) {
 		name := strings.TrimSuffix(filepath.Base(path), filepath.Ext(path))
 		t, ok := targets[name]
 		if !ok {
-			return nil, fmt.Errorf("no generated parser of the grammar %q", name)
+			return run{}, fmt.Errorf("no generated parser of the grammar %q", name)
 		}
 		if cfg.cancelAfter > 0 && !units {
-			return nil, errors.New("a parser generated without limit controls takes no context")
+			return run{}, errors.New("a parser generated without limit controls takes no context")
 		}
 		return syntaxirRun(t, cfg, units)
 	}
@@ -79,47 +79,74 @@ func generatedEntrant(targets map[string]target, units bool) entrant {
 
 // syntaxirRun returns the run of a case on a SyntaxIR parser: one timed parse of the input, or,
 // for an edit, a Document opened on the input and parsed, then the edit and the reparse timed.
-// With units, the timed parse reports its compute units.
-func syntaxirRun(t target, cfg config, units bool) (parseFunc, error) {
+// With units, the timed parse reports its compute units. Every parse of the run, the preparing
+// parse and an edit's first parse included, takes the options of the timed parse, with a context
+// that nothing cancels and a report that nothing reads in place of the timed parse's: a SyntaxIR
+// parser chooses the program it runs, and prepares it on first use, by its options.
+func syntaxirRun(t target, cfg config, units bool) (run, error) {
 	var opts []sxirruntime.ParseOption
 	if cfg.missing > 0 {
 		opts = append(opts, sxirruntime.WithMissingTokens(cfg.missing))
 	}
 	if cfg.edit != nil && t.newDocument == nil {
-		return nil, errors.New("the parser has no Documents")
+		return run{}, errors.New("the parser has no Documents")
 	}
-	return func(in []byte) Result {
-		var n uint64
-		timedOpts := opts
+	// optionsWith returns opts with the report into n, with units, and the context ctx, with a
+	// cancellation.
+	optionsWith := func(n *uint64, ctx context.Context) []sxirruntime.ParseOption {
+		o := slices.Clip(opts)
 		if units {
-			timedOpts = append(slices.Clip(opts), sxirruntime.WithComputeReport(&n))
+			o = append(o, sxirruntime.WithComputeReport(n))
 		}
+		if cfg.cancelAfter > 0 {
+			o = append(slices.Clip(o), sxirruntime.WithContext(ctx))
+		}
+		return o
+	}
+	untimed := func() []sxirruntime.ParseOption { return optionsWith(new(uint64), context.Background()) }
+	prepare := func() { _ = t.parse("", untimed()...) }
+	// text is the input as a string, converted once for the parses of the same input: the repeats of
+	// a warm run would each leave a copy of the input as garbage.
+	var text string
+	var textOf []byte
+	return run{prepare: prepare, parse: func(in []byte) Result {
+		var n uint64
 		var err error
 		var ns int64
 		// canceled is when the timer canceled the context, in nanoseconds after base; 0 before.
 		var canceled atomic.Int64
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		timedOpts := optionsWith(&n, ctx)
+		// The input as a string, and an edit's Document parsed, before the timer starts.
+		var s string
+		var doc sxirruntime.Document
+		if cfg.edit == nil {
+			if len(in) != len(textOf) || len(in) > 0 && &in[0] != &textOf[0] {
+				text, textOf = string(in), in
+			}
+			s = text
+		} else {
+			var derr error
+			doc, derr = t.newDocument(string(in), opts...)
+			if derr == nil {
+				_, derr = doc.Parse(untimed()...)
+			}
+			if derr != nil && !isSyntaxError(derr) {
+				return endOf(Result{}, derr)
+			}
+		}
 		base := time.Now()
 		if cfg.cancelAfter > 0 {
-			ctx, cancel := context.WithCancel(context.Background())
-			defer cancel()
 			timer := time.AfterFunc(cfg.cancelAfter, func() {
 				canceled.Store(max(time.Since(base).Nanoseconds(), 1))
 				cancel()
 			})
 			defer timer.Stop()
-			timedOpts = append(slices.Clip(timedOpts), sxirruntime.WithContext(ctx))
 		}
 		if cfg.edit == nil {
-			s := string(in)
 			ns = timed(func() { err = t.parse(s, timedOpts...) })
 		} else {
-			doc, derr := t.newDocument(string(in), opts...)
-			if derr == nil {
-				_, derr = doc.Parse()
-			}
-			if derr != nil && !isSyntaxError(derr) {
-				return endOf(Result{}, derr)
-			}
 			ns = timed(func() {
 				if err = doc.Edit(cfg.edit.start, cfg.edit.end, cfg.edit.text); err == nil {
 					_, err = doc.Parse(timedOpts...)
@@ -137,7 +164,7 @@ func syntaxirRun(t target, cfg config, units bool) (parseFunc, error) {
 			r.CancelNs = &d
 		}
 		return endOf(r, err)
-	}, nil
+	}}, nil
 }
 
 // endOf sets the end of a run from the error of its parse. Exhausting the missing-token limit is a

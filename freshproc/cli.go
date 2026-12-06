@@ -66,7 +66,7 @@ func Main(corpus Corpus, args []string) error {
 		if err != nil {
 			return err
 		}
-		if units, err = TimedUnits(runs, corpus.Cases, corpus.SingleBelow); err != nil {
+		if units, err = TimedUnits(runs, corpus.Cases, corpus.SingleBelow, WarmPeakLimit(DefaultCaps, *warm)); err != nil {
 			return err
 		}
 	}
@@ -231,7 +231,7 @@ func ReadRuns(data []byte) ([]Run, error) {
 // 0. Each run goes to emit, and the InputLine of each input that the runs parse to input. It is how
 // a capture of the board times a corpus.
 func Capture(corpus Corpus, harness, root, work, node string, sweep []Run, warm time.Duration, emit func(Run) error, input func(string) error) error {
-	units, err := TimedUnits(sweep, corpus.Cases, corpus.SingleBelow)
+	units, err := TimedUnits(sweep, corpus.Cases, corpus.SingleBelow, WarmPeakLimit(DefaultCaps, warm))
 	if err != nil {
 		return err
 	}

@@ -24,7 +24,7 @@ func TestTimedUnits(t *testing.T) {
 		{Case: c.ID, Entrant: e.ID, InputBytes: 1024, Outcome: Completes, ParseNs: 10, Arm: ArmHead, Round: 1},
 		{Case: c.ID, Entrant: e.ID, InputBytes: 1024, Outcome: Completes, ParseNs: 10, CancelAfterNs: 1},
 	}
-	units, err := TimedUnits(runs, []Case{c}, 0)
+	units, err := TimedUnits(runs, []Case{c}, 0, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -32,18 +32,38 @@ func TestTimedUnits(t *testing.T) {
 		t.Fatalf("units %+v", units)
 	}
 	// With a floor, a rung whose sweep parse took less stays its single run.
-	units, err = TimedUnits(runs, []Case{c}, 5000*time.Nanosecond)
+	units, err = TimedUnits(runs, []Case{c}, 5000*time.Nanosecond, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(units) != 2 || units[0].InputBytes != 1024 || units[1].InputBytes != 2048 {
 		t.Fatalf("units above the floor %+v", units)
 	}
-	if _, err := TimedUnits([]Run{{Case: "nope", Entrant: e.ID, Outcome: Completes}}, []Case{c}, 0); err == nil {
+	// With a peak limit, a rung whose sweep peak was above it stays its single run.
+	peaks := []Run{
+		{Case: c.ID, Entrant: e.ID, InputBytes: 1024, Outcome: Completes, ParseNs: 10, PeakBytes: 2 << 30},
+		{Case: c.ID, Entrant: e.ID, InputBytes: 2048, Outcome: Completes, ParseNs: 10, PeakBytes: 2<<30 + 1},
+	}
+	if units, err = TimedUnits(peaks, []Case{c}, 0, 2<<30); err != nil || len(units) != 1 || units[0].InputBytes != 1024 {
+		t.Fatalf("units within the peak limit %+v, %v", units, err)
+	}
+	if units, err = TimedUnits(peaks, []Case{c}, 0, 0); err != nil || len(units) != 2 {
+		t.Fatalf("units without a peak limit %+v, %v", units, err)
+	}
+	if _, err := TimedUnits([]Run{{Case: "nope", Entrant: e.ID, Outcome: Completes}}, []Case{c}, 0, 0); err == nil {
 		t.Error("an unknown case was accepted")
 	}
-	if _, err := TimedUnits([]Run{{Case: c.ID, Entrant: "nope", Outcome: Completes}}, []Case{c}, 0); err == nil {
+	if _, err := TimedUnits([]Run{{Case: c.ID, Entrant: "nope", Outcome: Completes}}, []Case{c}, 0, 0); err == nil {
 		t.Error("an unknown entrant was accepted")
+	}
+}
+
+func TestWarmPeakLimit(t *testing.T) {
+	if got := WarmPeakLimit(DefaultCaps, 0); got != 0 {
+		t.Errorf("single runs: %d, want no limit", got)
+	}
+	if got := WarmPeakLimit(DefaultCaps, time.Second); got != DefaultCaps.MemoryBytes/2 {
+		t.Errorf("warm runs: %d, want half the memory cap", got)
 	}
 }
 

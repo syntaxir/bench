@@ -59,13 +59,14 @@ var stdLimitMessages = []string{
 
 // stdEntrant times parse on the input, or on the edited input of an edit: the standard library
 // has no incremental reparsing, so an edit costs it a parse from scratch. It inserts no missing
-// tokens, and its parsers take no context, so it refuses a cancellation run.
+// tokens, and its parsers take no context, so it refuses a cancellation run. Its preparing parse
+// parses the empty input.
 func stdEntrant(parse func([]byte) error) entrant {
-	return func(_ string, cfg config) (parseFunc, error) {
+	return func(_ string, cfg config) (run, error) {
 		if cfg.cancelAfter > 0 {
-			return nil, errors.New("the parser takes no context")
+			return run{}, errors.New("the parser takes no context")
 		}
-		return func(in []byte) Result {
+		return run{prepare: func() { _ = parse(nil) }, parse: func(in []byte) Result {
 			if cfg.edit != nil {
 				in = cfg.edit.apply(in)
 			}
@@ -81,6 +82,6 @@ func stdEntrant(parse func([]byte) error) entrant {
 				}
 			}
 			return r
-		}, nil
+		}}, nil
 	}
 }

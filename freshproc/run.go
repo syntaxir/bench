@@ -55,9 +55,12 @@ type Run struct {
 	// End is the runner's end of a run that returned: ok, syntax-error, limit or canceled.
 	End string `json:"end,omitempty"`
 	// ParseNs is the time of the parse call that the runner measured; WallNs the time of the whole
-	// process, which is all that is known of a run that did not return.
-	ParseNs int64 `json:"parseNs,omitempty"`
-	WallNs  int64 `json:"wallNs"`
+	// process, which is all that is known of a run that did not return. PrepareNs is, for a run of
+	// one parse, the time of the runner's untimed parse of the empty input before it, which builds
+	// what a parser builds on its first use.
+	ParseNs   int64 `json:"parseNs,omitempty"`
+	PrepareNs int64 `json:"prepareNs,omitempty"`
+	WallNs    int64 `json:"wallNs"`
 	// PeakBytes is the peak resident memory of the process.
 	PeakBytes int64   `json:"peakBytes"`
 	Units     *uint64 `json:"units,omitempty"`
@@ -88,6 +91,7 @@ type runnerResult struct {
 	Units      *uint64 `json:"units"`
 	Message    string  `json:"message"`
 	CancelNs   *int64  `json:"cancelNs"`
+	PrepareNs  int64   `json:"prepareNs"`
 	Iterations int     `json:"iterations"`
 	FirstNs    int64   `json:"firstNs"`
 	P50Ns      int64   `json:"p50Ns"`
@@ -211,7 +215,7 @@ func runOnce(rn Runner, caps Caps, c Case, e Entrant, grammarPath, inputPath str
 		return r, nil
 	}
 	r.End, r.ParseNs, r.Units, r.Message, r.CancelNs, r.Iterations = res.End, res.Ns, res.Units, res.Message, res.CancelNs, res.Iterations
-	r.FirstNs, r.P50Ns, r.P99Ns = res.FirstNs, res.P50Ns, res.P99Ns
+	r.FirstNs, r.P50Ns, r.P99Ns, r.PrepareNs = res.FirstNs, res.P50Ns, res.P99Ns, res.PrepareNs
 	switch res.End {
 	case "limit", "canceled":
 		r.Outcome = ControlledStop

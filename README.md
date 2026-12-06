@@ -86,12 +86,14 @@ completes when it returns the end that its input calls for, a result on a valid 
 error on an invalid one; one that rejects a valid input or accepts an invalid one ends
 unexpectedly, which is a result of its own: the sweep ends the entrant's ladder there, and the hostile
 cell and the scaling ladder show it as a labelled single run, the last, never timed or ranked; a
-scaling fit uses only the completed points before it. The timed part then measures the rungs that the sweep completed within 1 s, and for the hostile
-corpus in no less than 10 ms, in rounds of the
-measured runners and a byte-identical control, under the board's continuation rule, and fails if a
-timed run ends otherwise than its sweep run; a longer or, on the hostile corpus, shorter rung is
-shown as its single run, and each
-timed rung carries the sweep time that admitted it. The hostile part first measures the latency of
+scaling fit uses only the completed points before it. The timed part then measures the rungs that
+the sweep completed within 1 s, for the hostile corpus in no less than 10 ms, and for the scaling
+ladders, whose runs repeat the parse warm, with a peak of at most half the memory cap: a warm run
+holds the previous parse's garbage while the next parse builds its own, and can reach twice the
+peak of the sweep's single parse. It measures them in rounds of the measured runners and a
+byte-identical control, under the board's continuation rule, and fails if a timed run ends
+otherwise than its sweep run; any other rung is shown as its single run, and each timed rung
+carries the sweep time that admitted it. The hostile part first measures the latency of
 a canceled parse; it runs under the exclusive lock like every timed part. Every input that a sweep
 or a timed part writes is a header line of its file, `input: CASE BYTES sha256:HEX`, so that a
 reader can regenerate a rung and check that it is the same bytes.
@@ -109,8 +111,12 @@ go run ./cmd/timed -main ../syntaxir -dir capture -continuation -parts hostile,s
 ```
 
 A sweep's header names its corpus and the commits it ran, and the timed part refuses a sweep of
-other commits. A scaling run parses once and then repeats the parse for `-warm`, and its time is
-the mean of the repeats; its peak memory is that of the whole process.
+other commits. A run of one parse first parses the empty input with the case's options, untimed,
+and records that time as `prepareNs`: a SyntaxIR parser builds the program of its backend on its
+first parse, which for the Go grammar on the VMs takes about 90 ms, so a parse timed without it
+would time the build. A scaling run parses once and then repeats the parse for `-warm`, and its
+time is the mean of the repeats; its first parse, the first of the process, includes the build;
+its peak memory is that of the whole process.
 
 ## Publishing the board
 
