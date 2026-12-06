@@ -1,0 +1,118 @@
+package main
+
+import (
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+)
+
+// allocProbe builds a test binary whose benchmark allocates one 1 MiB slice per operation, and
+// returns its path and directory.
+func allocProbe(t *testing.T) (bin, dir string) {
+	t.Helper()
+	dir = t.TempDir()
+	files := map[string]string{
+		"go.mod": "module allocprobe\n\ngo 1.27.1\n",
+		"probe_test.go": `package allocprobe
+
+import "testing"
+
+var sink []byte
+
+func BenchmarkProbe(b *testing.B) {
+	b.Run("mib", func(b *testing.B) {
+		for i := 0; i < b.N; i++ {
+			sink = make([]byte, 1<<20)
+		}
+	})
+}
+`,
+	}
+	for name, src := range files {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(src), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	bin = filepath.Join(dir, "probe.test")
+	cmd := exec.Command("go", "test", "-c", "-o", bin, ".")
+	cmd.Dir, cmd.Env = dir, append(os.Environ(), "GOWORK=off", "GOFLAGS=")
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("building the probe: %v\n%s", err, out)
+	}
+	return bin, dir
+}
+
+// TestAllocRunCountsWithTheCollectorOff checks that an allocation run counts a row exactly with the
+// collector off, and fails when the collector is on and collects during the operations.
+func TestAllocRunCountsWithTheCollectorOff(t *testing.T) {
+	bin, dir := allocProbe(t)
+	const row = "BenchmarkProbe/mib"
+	got, err := allocRun(bin, dir, row, "off", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got != (allocCount{bytes: 1 << 20, allocs: 1}) {
+		t.Errorf("counts %+v, want 1 MiB in 1 allocation", got)
+	}
+	// With the collector on, 20 MiB of garbage starts collections at any goal of a few MiB.
+	if _, err := allocRun(bin, dir, row, "10", nil); err == nil || !strings.Contains(err.Error(), "the collector ran during an allocation run") {
+		t.Errorf("a run with the collector on: %v", err)
+	}
+	// The environment overrides the collector's settings that the caller's carries.
+	t.Setenv("GOGC", "50")
+	t.Setenv("GOMEMLIMIT", "1MiB")
+	if got2, err := allocRun(bin, dir, row, "off", nil); err != nil || got2 != got {
+		t.Errorf("under GOGC=50 GOMEMLIMIT=1MiB in the caller's environment: %+v, %v", got2, err)
+	}
+	env := allocEnv("off", []string{"X=1"})
+	for _, kv := range []string{"GOGC=off", "GOMEMLIMIT=" + allocMemLimit, "GODEBUG=gctrace=1", "X=1"} {
+		if !slices.Contains(env, kv) {
+			t.Errorf("the environment lacks %s", kv)
+		}
+	}
+	for _, kv := range env {
+		if kv == "GOGC=50" || kv == "GOMEMLIMIT=1MiB" {
+			t.Errorf("the environment keeps the caller's %s", kv)
+		}
+	}
+}
+
+// TestMeasureAllocs checks that two runs of a row must count alike, and the file's lines.
+func TestMeasureAllocs(t *testing.T) {
+	runs := map[string][]allocCount{
+		"BenchmarkParse/JSON/closure/codepoints": {{2048, 12}, {2048, 12}},
+		"BenchmarkParse/JSON/bytecode/bytes":     {{100, 1}, {100, 1}},
+	}
+	run := func(row string) (allocCount, error) {
+		c := runs[row][0]
+		runs[row] = runs[row][1:]
+		return c, nil
+	}
+	out, err := measureAllocs([]string{"BenchmarkParse/JSON/closure/codepoints", "BenchmarkParse/JSON/bytecode/bytes"}, run)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "BenchmarkParse/JSON/closure/codepoints 20 2048 B/op 12 allocs/op\nBenchmarkParse/JSON/bytecode/bytes 20 100 B/op 1 allocs/op\n"; string(out) != want {
+		t.Errorf("measureAllocs =\n%s", out)
+	}
+	runs["BenchmarkX"] = []allocCount{{2048, 12}, {2056, 12}}
+	if _, err := measureAllocs([]string{"BenchmarkX"}, run); err == nil || !strings.Contains(err.Error(), "not deterministic") {
+		t.Errorf("differing runs: %v", err)
+	}
+}
+
+// TestAllocRowsArePlacedRows keeps only the rows that the board places.
+func TestAllocRowsArePlacedRows(t *testing.T) {
+	rows, err := allocRows("go", []goUnit{{name: "BenchmarkParse"}, {name: "BenchmarkDocumentEdit"}}, func(u goUnit) ([]string, error) {
+		if u.name == "BenchmarkParse" {
+			return []string{"BenchmarkParse/JSON/closure/codepoints", "BenchmarkParse/Unknown/closure/codepoints"}, nil
+		}
+		return []string{"BenchmarkDocumentEdit/CSV/same-length/generated-typed"}, nil
+	})
+	if err != nil || !slices.Equal(rows, []string{"BenchmarkParse/JSON/closure/codepoints"}) {
+		t.Errorf("allocRows = %q, %v", rows, err)
+	}
+}

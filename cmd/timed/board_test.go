@@ -127,6 +127,7 @@ func TestPublishedFilesWithhold(t *testing.T) {
 		files[f.key] = []byte("{}\n")
 	}
 	files["go"], files["ts"], files["size"], files["wedge"] = goResults(), []byte(syntheticTS(3)), []byte(syntheticSizes()), []byte(wedge)
+	files["alloc"] = []byte("part: wedge\nBenchmarkWedge/json/long/sxir 20 512 B/op 4 allocs/op\nBenchmarkWedge/json/long/pigeon 20 31415 B/op 2 allocs/op\n")
 	files["sweep-hostile"] = []byte(`{"entrant":"syntaxir/go/generated","ns":5}` + "\n" + `{"entrant":"pigeon/go","ns":31415}` + "\n")
 
 	figures := []byte(`{"figures": {"run-commit": "aaaaaaaa"}}` + "\n")
@@ -146,6 +147,9 @@ func TestPublishedFilesWithhold(t *testing.T) {
 	}
 	if w := string(out["results/results-wedge.txt"]); !strings.HasPrefix(w, "# withheld: 73 lines") || !strings.Contains(w, "BenchmarkWedge/json/long/sxir-16") {
 		t.Errorf("the published wedge results:\n%.300s", w)
+	}
+	if a := string(out["results/results-alloc.txt"]); !strings.Contains(a, "BenchmarkWedge/json/long/sxir 20 512") {
+		t.Errorf("the published alloc results lost SyntaxIR's row:\n%s", a)
 	}
 	if string(out["figures.json"]) != string(figures) {
 		t.Errorf("figures.json %s", out["figures.json"])

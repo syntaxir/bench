@@ -79,9 +79,16 @@ const Runs = "A fresh-process run of one parse (a sweep run, a hostile run, a si
 	"for a scaling rung with a sweep peak of at most half the memory cap: a warm run holds the previous parse's garbage " +
 	"while the next parse builds its own, and can reach twice the sweep's peak. Any other rung is its sweep's single " +
 	"run, and says why: it ended without completing, its parse was too slow or too fast, or its peak too large for a " +
-	"warm run. A leaderboard row's allocated bytes and allocations are those of one operation of its benchmark (B/op " +
-	"and allocs/op, with the collector on), the median over its head rounds, for a benchmark that reports them; they " +
-	"vary by a fraction of a percent from round to round, and do not depend on the machine's speed."
+	"warm run. Allocated bytes and allocations are counted with the collector off (GOGC=off), untimed. A leaderboard " +
+	"row's come from the alloc part: each Go row runs in a process of its own for 20 operations after the first, and " +
+	"its counts are go test's B/op and allocs/op over them (the deltas of the runtime's TotalAlloc and Mallocs, divided " +
+	"by the operations and rounded down); every row runs twice, and the part refuses counts that differ, or a " +
+	"collection that the heap triggered. A rung's come from a count run: when a Go entrant's sweep run of a rung " +
+	"completes, a second fresh process parses the same input with GOMEMLIMIT at the memory cap and counts the deltas " +
+	"over the parse call; a tenth of the rungs, chosen by a hash, count twice, and the sweep refuses counts that differ. " +
+	"A count is exact when no collection ran during the parse; a scaling series' allocated bytes end before its first " +
+	"rung without an exact count. The counts of the hostile rungs are recorded in the sweep's raw results but not " +
+	"shown. Exact counts depend only on the build and the input, not on the machine."
 
 // PromiseHolds is the board's definition of a control that holds its predicted class, the text of
 // Method.PromiseHolds.

@@ -1,7 +1,9 @@
 // Command parserun parses one input with one entrant, once, and prints one
 // line of JSON: the time of the parse, how it ended and, for SyntaxIR, its compute units. With an
 // edit, it times the edit and the reparse instead (see config). With -warm-ns, it then repeats the
-// parse, warm, for that long and reports the mean time of the repeated parses instead. A single
+// parse, warm, for that long and reports the mean time of the repeated parses instead. With
+// -count-allocs, it counts the allocations of the parse instead of timing it for the board (see
+// Result.AllocBytes); the harness runs it so with the collector off. A single
 // run first parses the empty input, untimed, so that the timed parse leaves out what the parser
 // builds on its first use; a warm run's first parse, the first of the process, includes it. The
 // harness starts it in a fresh process per run, enforces the external caps from outside and reads
@@ -20,6 +22,7 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"runtime"
 	"slices"
 	"time"
 )
@@ -49,6 +52,14 @@ type Result struct {
 	// CancelNs is, for a cancellation run, the time from the cancel of the parse's context to the
 	// return of the parse; absent when the parse returned before the cancel.
 	CancelNs *int64 `json:"cancelNs,omitempty"`
+	// AllocBytes and Allocs are, for a count run, the bytes and the objects that the process
+	// allocated on the heap during the parse call (the deltas of runtime.MemStats' TotalAlloc and
+	// Mallocs over it), and Collections the collections that ran during it (the delta of NumGC).
+	// With the collector off and no collection, they depend only on the build and the input; absent
+	// for other runs.
+	AllocBytes  *uint64 `json:"allocBytes,omitempty"`
+	Allocs      *uint64 `json:"allocs,omitempty"`
+	Collections *uint32 `json:"collections,omitempty"`
 }
 
 // Ends of a run that returned.
@@ -118,6 +129,7 @@ func main() {
 	editText := flag.String("edit-text", "", "the text of the edit")
 	cancelAfter := flag.Int64("cancel-after-ns", 0, "cancel the parse's context this many nanoseconds after it starts (0: no cancel)")
 	warm := flag.Int64("warm-ns", 0, "after the first parse, repeat it for this many nanoseconds and report the mean of the repeats (0: one parse)")
+	countAllocs := flag.Bool("count-allocs", false, "count the heap allocations of the single parse (run it with GOGC=off)")
 	flag.Parse()
 	if *list {
 		for _, k := range sortedKeys(entrants) {
@@ -147,12 +159,22 @@ func main() {
 		fmt.Fprintln(os.Stderr, "parserun: a cancellation run is a single parse; -warm-ns goes without -cancel-after-ns")
 		os.Exit(64)
 	}
+	if *countAllocs && (*warm > 0 || cfg.cancelAfter > 0) {
+		fmt.Fprintln(os.Stderr, "parserun: a count run is a single parse without a cancel; -count-allocs goes without -warm-ns and -cancel-after-ns")
+		os.Exit(64)
+	}
 	ru, err := e(*gram, cfg)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "parserun:", err)
 		os.Exit(65)
 	}
-	out, _ := json.Marshal(measure(ru, in, time.Duration(*warm)))
+	var res Result
+	if *countAllocs {
+		res = count(ru, in)
+	} else {
+		res = measure(ru, in, time.Duration(*warm))
+	}
+	out, _ := json.Marshal(res)
 	fmt.Println(string(out))
 }
 
@@ -170,6 +192,22 @@ func measure(ru run, in []byte, warm time.Duration) Result {
 	if warm > 0 && (r.End == EndOK || r.End == EndSyntaxError) {
 		r = repeat(ru.parse, in, r, warm)
 	}
+	return r
+}
+
+// count runs a prepared entrant once on an input, after its preparing parse, like a single run, and
+// counts the heap allocations of the parse call: the deltas of runtime.MemStats over it. Reading
+// the statistics stops the world but allocates nothing that the deltas count.
+func count(ru run, in []byte) Result {
+	if ru.prepare != nil {
+		ru.prepare()
+	}
+	var before, after runtime.MemStats
+	runtime.ReadMemStats(&before)
+	r := ru.parse(in)
+	runtime.ReadMemStats(&after)
+	bytes, allocs, gcs := after.TotalAlloc-before.TotalAlloc, after.Mallocs-before.Mallocs, after.NumGC-before.NumGC
+	r.AllocBytes, r.Allocs, r.Collections = &bytes, &allocs, &gcs
 	return r
 }
 

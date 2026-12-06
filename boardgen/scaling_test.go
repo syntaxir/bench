@@ -84,8 +84,18 @@ func TestFitNoise(t *testing.T) {
 
 func units(u uint64) *uint64 { return &u }
 
+// counted returns the allocation count of a completed run: bytes in allocs objects, exact or not.
+func counted(bytes uint64, exact bool) *freshproc.Count {
+	c := &freshproc.Count{Outcome: freshproc.Completes, Bytes: bytes, Allocs: bytes / 64}
+	if !exact {
+		c.Collections = 1
+	}
+	return c
+}
+
 // TestScalingCards checks the cards of a small ladder: the timed rungs, the single rungs, the
-// stop of a series at a runaway, the units, and the markers of entrants without runs.
+// stop of a series at a runaway, the allocated bytes up to the last exact count, the units, and
+// the markers of entrants without runs.
 func TestScalingCards(t *testing.T) {
 	c := freshproc.Case{ID: "json-records", Grammar: "json", Valid: true}
 	x := freshproc.Case{ID: "xml-catalog", Grammar: "xml", Valid: true}
@@ -96,7 +106,8 @@ func TestScalingCards(t *testing.T) {
 	for i, rung := range []int{1024, 2048, 4096, 8192} {
 		ns := int64(1000 + 100*rung)
 		sweep = append(sweep, freshproc.Run{Case: c.ID, Entrant: sxir.ID, InputBytes: rung, Outcome: freshproc.Completes,
-			End: "ok", ParseNs: ns, WallNs: ns * 10, PeakBytes: int64(8<<20 + 40*rung), Units: units(uint64(7 * rung))})
+			End: "ok", ParseNs: ns, WallNs: ns * 10, PeakBytes: int64(8<<20 + 40*rung), Units: units(uint64(7 * rung)),
+			Count: counted(uint64(5000+30*rung), rung < 8192)})
 		if i < 3 {
 			for round := 1; round <= 6; round++ {
 				for _, arm := range []string{"head", "control"} {
@@ -110,8 +121,12 @@ func TestScalingCards(t *testing.T) {
 			out, wall = freshproc.Runaway, 10e9
 		}
 		if rung <= 4096 {
-			sweep = append(sweep, freshproc.Run{Case: c.ID, Entrant: std.ID, InputBytes: rung, Outcome: out,
-				End: "ok", ParseNs: ns, WallNs: wall, PeakBytes: int64(9 << 20)})
+			r := freshproc.Run{Case: c.ID, Entrant: std.ID, InputBytes: rung, Outcome: out,
+				End: "ok", ParseNs: ns, WallNs: wall, PeakBytes: int64(9 << 20)}
+			if out == freshproc.Completes {
+				r.Count = counted(uint64(100*rung), true)
+			}
+			sweep = append(sweep, r)
 		}
 	}
 	// The warm peak limit lies between SyntaxIR's peaks at 4096 and 8192 and under the stdlib's,
@@ -129,7 +144,8 @@ func TestScalingCards(t *testing.T) {
 	if len(ss) != 3 || ss[2].Marker != board.MarkerNoEquivalent || cards[1].Series[0].Marker != board.MarkerNotYetMeasured {
 		t.Fatalf("series markers: %+v / %+v", ss, cards[1].Series)
 	}
-	if len(ss[0].Fits) != 3 || ss[0].Fits[0].Measure != board.MeasureThroughput || ss[0].Fits[1].Measure != board.MeasurePeakMemory || ss[0].Fits[2].Measure != board.MeasureUnits {
+	if len(ss[0].Fits) != 4 || ss[0].Fits[0].Measure != board.MeasureThroughput || ss[0].Fits[1].Measure != board.MeasurePeakMemory ||
+		ss[0].Fits[2].Measure != board.MeasureAllocBytes || ss[0].Fits[3].Measure != board.MeasureUnits {
 		t.Fatalf("SyntaxIR fits: %+v", ss[0].Fits)
 	}
 	thr := ss[0].Fits[0]
@@ -143,13 +159,18 @@ func TestScalingCards(t *testing.T) {
 	if thr.Slope == nil || thr.Verdict != "proportional" {
 		t.Errorf("throughput fit: %+v", thr)
 	}
-	if u := ss[0].Fits[2]; u.Points[1].Value.Kind != board.KindExact || *u.Points[1].Value.Value != 7*2048 {
+	if u := ss[0].Fits[3]; u.Points[1].Value.Kind != board.KindExact || *u.Points[1].Value.Value != 7*2048 {
 		t.Errorf("units: %+v", u.Points)
 	}
+	// The allocated bytes end before the rung whose count is not exact.
+	if a := ss[0].Fits[2]; len(a.Points) != 3 || a.Points[1].Value.Kind != board.KindExact || *a.Points[1].Value.Value != 5000+30*2048 ||
+		a.Points[2].InputBytes != 4086 || a.Bound != 1.05 || a.Slope == nil || a.Verdict != "proportional" {
+		t.Errorf("allocated bytes: %+v", a)
+	}
 	// The stdlib's series ends at its runaway, whose throughput is its input over its wall time, and
-	// has no units.
+	// has no units; its allocated bytes are those of the two completed rungs.
 	st := ss[1].Fits
-	if len(st) != 2 || len(st[0].Points) != 3 {
+	if len(st) != 3 || len(st[0].Points) != 3 || st[2].Measure != board.MeasureAllocBytes || len(st[2].Points) != 2 {
 		t.Fatalf("stdlib fits: %+v", st)
 	}
 	if p := st[0].Points[2]; p.Outcome != board.OutcomeRunaway || p.Value.Kind != board.KindSingle || math.Abs(*p.Value.Value-408.6) > 1e-9 || p.Single != board.SingleEnded {
@@ -160,6 +181,14 @@ func TestScalingCards(t *testing.T) {
 	data, err := json.Marshal(cards)
 	if err != nil || !strings.Contains(string(data), `"verdict"`) {
 		t.Errorf("marshal: %v", err)
+	}
+
+	// A completed rung of a Go entrant without an allocation count is refused.
+	uncounted := append([]freshproc.Run{}, sweep...)
+	uncounted[0].Count = nil
+	if _, err := ScalingCards(Ladder{Cases: []freshproc.Case{c}, Entrants: []freshproc.Entrant{sxir}, Sweep: uncounted, Timed: timed, PeakLimit: limit,
+		Size: func(_ freshproc.Case, rung int) int64 { return int64(rung) }}); err == nil || !strings.Contains(err.Error(), "no allocation count") {
+		t.Errorf("a completed rung without a count: %v", err)
 	}
 
 	// A rung in the timed runs that the sweep does not have, and a timed run that did not complete,
@@ -189,7 +218,7 @@ func TestScalingCards(t *testing.T) {
 	}
 	for _, f := range cards[0].Series[0].Fits {
 		p := f.Points[len(f.Points)-1]
-		if f.Measure == board.MeasureUnits {
+		if f.Measure == board.MeasureUnits || f.Measure == board.MeasureAllocBytes {
 			if len(f.Points) != 3 || p.Outcome != "" {
 				t.Errorf("units: %+v, want the three completed points", f.Points)
 			}

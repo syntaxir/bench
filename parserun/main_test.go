@@ -1,6 +1,7 @@
 package main
 
 import (
+	"runtime/debug"
 	"testing"
 	"time"
 )
@@ -35,5 +36,32 @@ func TestMeasurePreparesOnlySingleRuns(t *testing.T) {
 	events = nil
 	if r := measure(run{parse: ru.parse}, nil, 0); len(events) != 1 || r.PrepareNs != 0 {
 		t.Errorf("no prepare: events %v, prepareNs %d", events, r.PrepareNs)
+	}
+}
+
+// TestCountCountsTheParse checks that a count run prepares the parser first, outside the counts,
+// and counts the heap allocations of the parse call alone, with the collections during it.
+func TestCountCountsTheParse(t *testing.T) {
+	defer debug.SetGCPercent(debug.SetGCPercent(-1))
+	var sink [][]byte
+	ru := run{
+		parse: func([]byte) Result { sink = append(sink, make([]byte, 1<<20)); return Result{Ns: 1, End: EndOK} },
+		prepare: func() {
+			for range 64 {
+				sink = append(sink, make([]byte, 1<<20))
+			}
+		},
+	}
+	r := count(ru, nil)
+	if r.AllocBytes == nil || r.Allocs == nil || r.Collections == nil {
+		t.Fatalf("no counts: %+v", r)
+	}
+	// The parse allocates 1 MiB in one object and appends to the slice of the preparation, which
+	// may grow it once; the 64 MiB of the preparation are not counted.
+	if *r.AllocBytes < 1<<20 || *r.AllocBytes > 1<<20+64<<10 || *r.Allocs < 1 || *r.Allocs > 2 || *r.Collections != 0 {
+		t.Errorf("counted %d B in %d allocations, %d collections; want 1 MiB in one or two, none", *r.AllocBytes, *r.Allocs, *r.Collections)
+	}
+	if len(sink) != 65 {
+		t.Errorf("%d parses and preparations, want 64 then one parse", len(sink))
 	}
 }

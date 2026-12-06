@@ -9,23 +9,28 @@ import (
 )
 
 // benchfmt writes 6 rounds of rows in the head and control arms; times gives a row's head and
-// control ns/op of a round. The head allocates 10, 11 or 12 bytes in 1 allocation, by round; the
-// control 99 bytes in 7, which no value may take.
+// control ns/op of a round. Its B/op and allocs/op, 10 and 1, are go test's with the collector on,
+// which the leaderboard does not read: its counts come from the alloc part.
 func benchfmt(rows []string, times func(row, arm string, round int) float64) []byte {
 	var b strings.Builder
 	for round := 1; round <= 6; round++ {
 		for _, arm := range []string{"head", "control"} {
 			fmt.Fprintf(&b, "arm: %s\nround: %d\n", arm, round)
-			bytes, allocs := 10+round%3, 1
-			if arm == "control" {
-				bytes, allocs = 99, 7
-			}
 			for _, r := range rows {
-				fmt.Fprintf(&b, "%s-8 \t 100\t %.1f ns/op\t 7.00 MB/s\t %d B/op\t %d allocs/op\n", r, times(r, arm, round), bytes, allocs)
+				fmt.Fprintf(&b, "%s-8 \t 100\t %.1f ns/op\t 7.00 MB/s\t 10 B/op\t 1 allocs/op\n", r, times(r, arm, round))
 			}
 		}
 	}
 	return []byte(b.String())
+}
+
+// allocsOf gives every row the alloc part's counts of 11 B in 2 allocations.
+func allocsOf(rows ...string) map[string]Alloc {
+	out := map[string]Alloc{}
+	for _, r := range rows {
+		out[r] = Alloc{Bytes: 11, Allocs: 2}
+	}
+	return out
 }
 
 func TestLeaderboard(t *testing.T) {
@@ -50,7 +55,8 @@ func TestLeaderboard(t *testing.T) {
 		return v
 	})
 	var asked board.ContestKey
-	contests, err := Leaderboard([]Part{{Name: "go", Rows: ReadBenchfmt(data)}}, func(k board.ContestKey) (int64, error) {
+	allocs := allocsOf(closure, bytesV, gen, std, vm, iter, other)
+	contests, err := Leaderboard([]Part{{Name: "go", Rows: ReadBenchfmt(data), Allocs: allocs}}, func(k board.ContestKey) (int64, error) {
 		asked = k
 		return 262144, nil
 	}, nil)
@@ -94,8 +100,8 @@ func TestLeaderboard(t *testing.T) {
 		if bps := *r.BytesPerSecond.Value; bps != 262144/(*r.TimeNs.Value)*1e9 || *r.BytesPerSecond.Lo > bps || *r.BytesPerSecond.Hi < bps {
 			t.Errorf("%s: throughput %+v", r.Entrant, r.BytesPerSecond)
 		}
-		// The medians of the head's B/op and allocs/op, exact.
-		if r.AllocBytes.Kind != board.KindExact || *r.AllocBytes.Value != 11 || r.Allocs.Kind != board.KindExact || *r.Allocs.Value != 1 {
+		// The alloc part's counts, exact.
+		if r.AllocBytes.Kind != board.KindExact || *r.AllocBytes.Value != 11 || r.Allocs.Kind != board.KindExact || *r.Allocs.Value != 2 {
 			t.Errorf("%s: allocations %+v %+v", r.Entrant, r.AllocBytes, r.Allocs)
 		}
 	}
@@ -105,7 +111,7 @@ func TestLeaderboard(t *testing.T) {
 
 	// An entrant that a conformance check finds deciding cases otherwise is a reference row, and
 	// the rows after it move up a rank.
-	contests, err = Leaderboard([]Part{{Name: "go", Rows: ReadBenchfmt(data)}}, func(board.ContestKey) (int64, error) { return 262144, nil },
+	contests, err = Leaderboard([]Part{{Name: "go", Rows: ReadBenchfmt(data), Allocs: allocs}}, func(board.ContestKey) (int64, error) { return 262144, nil },
 		map[[2]string]string{{"json", "go-stdlib/encoding-json"}: "decides 1 of the 3 cases of a corpus otherwise than SyntaxIR"})
 	if err != nil {
 		t.Fatal(err)
@@ -122,25 +128,23 @@ func TestLeaderboard(t *testing.T) {
 	}
 }
 
-// TestLeaderboardRows checks a row's allocations when the part has none, as the TS part's rows,
-// and refuses a ranked row without control runs.
+// TestLeaderboardRows checks a row's allocations when the part has no counts, as the TS part, and
+// refuses a row that its part's counts lack and a ranked row without control runs.
 func TestLeaderboardRows(t *testing.T) {
 	rows := []string{"BenchmarkParse/JSON/generated_ast", "BenchmarkParse/JSON/encoding_json"}
 	data := benchfmt(rows, func(string, string, int) float64 { return 100 })
-	parsed := ReadBenchfmt(data)
-	for _, arms := range parsed {
-		for _, s := range arms {
-			s.Bytes, s.Allocs = nil, nil
-		}
-	}
-	contests, err := Leaderboard([]Part{{Name: "go", Rows: parsed}}, func(board.ContestKey) (int64, error) { return 1, nil }, nil)
+	contests, err := Leaderboard([]Part{{Name: "go", Rows: ReadBenchfmt(data)}}, func(board.ContestKey) (int64, error) { return 1, nil }, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, r := range contests[0].Rows {
 		if r.AllocBytes.Marker != board.MarkerNotYetMeasured || r.Allocs.Marker != board.MarkerNotYetMeasured {
-			t.Errorf("%s without B/op: %+v %+v", r.Entrant, r.AllocBytes, r.Allocs)
+			t.Errorf("%s without counts: %+v %+v", r.Entrant, r.AllocBytes, r.Allocs)
 		}
+	}
+	if _, err := Leaderboard([]Part{{Name: "go", Rows: ReadBenchfmt(data), Allocs: allocsOf(rows[0])}}, func(board.ContestKey) (int64, error) { return 1, nil }, nil); err == nil ||
+		!strings.Contains(err.Error(), "BenchmarkParse/JSON/encoding_json: no allocation counts") {
+		t.Errorf("a row without counts: %v", err)
 	}
 
 	var head strings.Builder
@@ -150,9 +154,32 @@ func TestLeaderboardRows(t *testing.T) {
 		}
 		head.WriteString(line)
 	}
-	if _, err := Leaderboard([]Part{{Name: "go", Rows: ReadBenchfmt([]byte(head.String()))}}, func(board.ContestKey) (int64, error) { return 1, nil }, nil); err == nil ||
+	if _, err := Leaderboard([]Part{{Name: "go", Rows: ReadBenchfmt([]byte(head.String())), Allocs: allocsOf(rows...)}}, func(board.ContestKey) (int64, error) { return 1, nil }, nil); err == nil ||
 		!strings.Contains(err.Error(), "without A/A control runs") {
 		t.Errorf("ranked rows without control runs: %v", err)
+	}
+}
+
+// TestReadAllocs reads the alloc part's file and refuses malformed lines.
+func TestReadAllocs(t *testing.T) {
+	data := "# commit-sha: abc\npart: go\nBenchmarkParse/JSON/closure/codepoints 20 2048 B/op 12 allocs/op\npart: wedge\nBenchmarkWedge/json/short/sxir 20 0 B/op 0 allocs/op\n"
+	got, err := ReadAllocs([]byte(data))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got["go"]["BenchmarkParse/JSON/closure/codepoints"] != (Alloc{2048, 12}) || got["wedge"]["BenchmarkWedge/json/short/sxir"] != (Alloc{0, 0}) {
+		t.Errorf("ReadAllocs = %+v", got)
+	}
+	for _, bad := range []string{
+		"BenchmarkX 20 1 B/op 1 allocs/op\n",                                  // before a part line
+		"part: go\nBenchmarkX 20 1 B/op\n",                                   // no allocations
+		"part: go\nBenchmarkX 20 -1 B/op 1 allocs/op\n",                      // negative
+		"part: go\nBenchmarkX 20 1 B/op 1 allocs/op\nBenchmarkX 20 1 B/op 1 allocs/op\n", // twice
+		"part: go\npart: go\n",
+	} {
+		if _, err := ReadAllocs([]byte(bad)); err == nil {
+			t.Errorf("ReadAllocs(%q) accepted", bad)
+		}
 	}
 }
 

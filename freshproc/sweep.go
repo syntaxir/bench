@@ -2,6 +2,7 @@ package freshproc
 
 import (
 	"crypto/sha256"
+	"encoding/binary"
 	"encoding/hex"
 	"fmt"
 	"os"
@@ -78,6 +79,11 @@ func (s Sweep) Run(cases []Case, entrants []Entrant) error {
 				if err != nil {
 					return err
 				}
+				if r.Outcome == Completes && !e.TS {
+					if r.Count, err = s.count(c, e, grammarPath, path, in, r.End); err != nil {
+						return err
+					}
+				}
 				if r.Outcome == Runaway || r.Outcome == Crash || r.Outcome == UnexpectedEnd {
 					stopped[e.ID] = true
 				}
@@ -88,6 +94,46 @@ func (s Sweep) Run(cases []Case, entrants []Entrant) error {
 		}
 	}
 	return nil
+}
+
+// count counts the allocations of a completed run of a Go entrant (RunCount), which must end as
+// the sweep's run did (end). A deterministic tenth of the rungs (Sampled) count twice, and counts
+// that differ between the two refuse the sweep: the exact counts of a rung depend only on the
+// build and the input.
+func (s Sweep) count(c Case, e Entrant, grammarPath, path string, in []byte, end string) (*Count, error) {
+	r, err := s.countOnce(c, e, grammarPath, path, in, end)
+	if err != nil || !Sampled(c.ID, e.ID, len(in)) {
+		return r, err
+	}
+	again, err := s.countOnce(c, e, grammarPath, path, in, end)
+	if err != nil {
+		return nil, err
+	}
+	if r.Exact() && again.Exact() && (r.Bytes != again.Bytes || r.Allocs != again.Allocs) {
+		return nil, fmt.Errorf("%s %s %d: allocation counts not deterministic: %d B in %d allocations, then %d B in %d",
+			c.ID, e.ID, len(in), r.Bytes, r.Allocs, again.Bytes, again.Allocs)
+	}
+	r.Repeated = r.Exact() && again.Exact()
+	r.WallNs += again.WallNs
+	return r, nil
+}
+
+func (s Sweep) countOnce(c Case, e Entrant, grammarPath, path string, in []byte, end string) (*Count, error) {
+	r, err := RunCount(s.Runner, s.Caps, c, e, grammarPath, path, in)
+	if err != nil {
+		return nil, err
+	}
+	if r.Outcome != Runaway && r.Outcome != Crash && r.End != end {
+		return nil, fmt.Errorf("%s %s %d: the count run ended %s, the sweep's run %s", c.ID, e.ID, len(in), r.End, end)
+	}
+	return r.Count, nil
+}
+
+// Sampled reports whether the sweep counts the allocations of a rung twice: for a deterministic
+// tenth of the rungs, by a hash of the case, the entrant and the input's length.
+func Sampled(caseID, entrant string, inputBytes int) bool {
+	sum := sha256.Sum256(fmt.Appendf(nil, "%s\x00%s\x00%d", caseID, entrant, inputBytes))
+	return binary.BigEndian.Uint32(sum[:4])%10 == 0
 }
 
 // Cancellation is a set of cancellation runs: runs of their own on one long parse, each canceled a

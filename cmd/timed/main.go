@@ -38,6 +38,8 @@
 //	                     generators' on the same grammars (wedge)
 //	results-size.txt     the sizes of the generated Go and TypeScript parsers, as the checkout's
 //	                     go run ./bench/metrics collect -parts sizes reports them (size)
+//	results-alloc.txt    the allocated bytes and allocations of every Go row of the board, untimed,
+//	                     with the collector off, after a "part: go" or "part: wedge" line (alloc.go)
 //	results-hostile.jsonl  the board's hostile part: the cancellation runs and the timed runs of the
 //	                     rungs that a hostile sweep completed (-hostile-sweep), one JSON line each,
 //	                     with an input line (CASE BYTES sha256:HEX) per input in the header (hostile)
@@ -95,8 +97,8 @@ import (
 // which runs in the windows of a milestone review or of a proposed state change of a flag, and the
 // board's fresh-process parts hostile and scaling, which time the rungs of a sweep.
 var (
-	parts        = []string{"go", "gen", "ts", "matrix", "wedge", "size", "settings", "hostile", "scaling"}
-	defaultParts = parts[:6]
+	parts        = []string{"go", "gen", "ts", "matrix", "wedge", "size", "alloc", "settings", "hostile", "scaling"}
+	defaultParts = parts[:7]
 	timedParts   = map[string]bool{"go": true, "gen": true, "ts": true, "matrix": true, "wedge": true, "settings": true, "hostile": true, "scaling": true}
 )
 
@@ -527,6 +529,32 @@ func capture(harness, dir string, o options) error {
 			}
 		}
 		if err := pruneSettingsRuns(dir); err != nil {
+			return err
+		}
+	}
+	if selected["alloc"] {
+		// The board's Go rows of the go and wedge parts, untimed, with the collector off.
+		if !selected["wedge"] {
+			if err := prepareWedge(c, armHead); err != nil {
+				return err
+			}
+		}
+		prov := newProv()
+		prov.arms, prov.baseRev, prov.rounds = []string{armHead}, "", 0
+		var body []byte
+		for _, p := range []struct {
+			part   string
+			suites []goSuite
+		}{{"go", goSuites}, {"wedge", wedgeSuites}} {
+			data, err := captureAllocs(c, p.part, p.suites)
+			if err != nil {
+				return err
+			}
+			body = append(append(body, "part: "+p.part+"\n"...), data...)
+		}
+		prov.measured()
+		prov.extra = append(prov.extra, allocMethod)
+		if err := save("results-alloc.txt", prov, body, nil); err != nil {
 			return err
 		}
 	}

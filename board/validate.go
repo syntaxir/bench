@@ -424,6 +424,11 @@ func (v *validator) board(b *Board) {
 					if o != OutcomeCompletes && i != len(f.Points)-1 {
 						v.fail("%s: points after the first that did not complete", pw)
 					}
+					// Allocated bytes and compute units are exact counts of completed parses.
+					if (f.Measure == MeasureAllocBytes || f.Measure == MeasureUnits) && (p.Value.Kind != KindExact || o != OutcomeCompletes) {
+						v.fail("%s: kind %s, outcome %s; want an exact count of a completed parse", pw, p.Value.Kind, o)
+						continue
+					}
 					v.rung(pw, false, p.InputBytes, o, p.SweepNs, p.Single, measured{f.Measure, p.Value})
 					// A point that ended unexpectedly is shown, labelled, but no slope uses it.
 					if o == OutcomeUnexpectedEnd {

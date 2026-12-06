@@ -23,9 +23,9 @@ import (
 //	go run ./cmd/timed board build -main ../syntaxir -dir CAPTURE -out BOARD
 //	go run ./cmd/timed board publish -dir BOARD                     # a signed commit on board
 //
-// CAPTURE holds the files of a capture of the parts go, ts, wedge, size, hostile and scaling
-// (results.txt, results-ts.txt, results-wedge.txt, results-size.txt, results-hostile.jsonl,
-// results-scaling.jsonl) and the sweeps that the hostile and scaling parts timed
+// CAPTURE holds the files of a capture of the parts go, ts, wedge, size, alloc, hostile and scaling
+// (results.txt, results-ts.txt, results-wedge.txt, results-size.txt, results-alloc.txt,
+// results-hostile.jsonl, results-scaling.jsonl) and the sweeps that the hostile and scaling parts timed
 // (sweep-hostile.jsonl, sweep-scaling.jsonl). exact adds the deterministic files, which any machine
 // computes alike: the classifier's classes of the corpus grammars, the promise export and the
 // standard library's differential checks against SyntaxIR. build
@@ -34,7 +34,7 @@ import (
 
 // captureFiles are the raw files of a capture by their part or role, as build reads them.
 var captureFiles = []struct{ key, name string }{
-	{"go", "results.txt"}, {"ts", "results-ts.txt"}, {"wedge", "results-wedge.txt"}, {"size", "results-size.txt"},
+	{"go", "results.txt"}, {"ts", "results-ts.txt"}, {"wedge", "results-wedge.txt"}, {"size", "results-size.txt"}, {"alloc", "results-alloc.txt"},
 	{"hostile", "results-hostile.jsonl"}, {"scaling", "results-scaling.jsonl"},
 	{"sweep-hostile", "sweep-hostile.jsonl"}, {"sweep-scaling", "sweep-scaling.jsonl"},
 	{"classes", "classes.json"}, {"promise", "promise.json"}, {"conformance", "conformance.json"},
@@ -245,10 +245,10 @@ func boardBuild(args []string) error {
 	c := boardgen.Capture{
 		Timed:        map[string][]byte{},
 		HostileSweep: files["sweep-hostile"], ScalingSweep: files["sweep-scaling"],
-		Size: files["size"], Promise: files["promise"], Classes: files["classes"], Conformance: files["conformance"],
+		Size: files["size"], Alloc: files["alloc"], Promise: files["promise"], Classes: files["classes"], Conformance: files["conformance"],
 		Parsing: parsing, Proof: proof, WedgeGoMod: gomod,
 		Repos: boardgen.Repositories{SyntaxIR: syntaxirRepository, Harness: board.PinRepository},
-		Rerun: "go run ./cmd/timed -main SYNTAXIR -continuation -parts go,ts,wedge,size,hostile,scaling " +
+		Rerun: "go run ./cmd/timed -main SYNTAXIR -continuation -parts go,ts,wedge,size,alloc,hostile,scaling " +
 			"-hostile-sweep sweep-hostile.jsonl -scaling-sweep sweep-scaling.jsonl -warm " + warmOf(files["scaling"]),
 	}
 	for _, p := range []string{"go", "ts", "wedge", "hostile", "scaling"} {

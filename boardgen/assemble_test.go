@@ -3,6 +3,7 @@ package boardgen
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -28,8 +29,8 @@ func rawHeader(commit string, extra ...string) string {
 }
 
 // rounds writes six rounds of head and control rows: each row's ns/op with the round added, and,
-// with allocs, 2 B/op per ns/op of the row in 3 allocs/op. The rows of headOnly have no control
-// runs, as the values outside the A/A sample.
+// with allocs, 1 B/op in 1 allocs/op, go test's counts with the collector on, which the board does
+// not read. The rows of headOnly have no control runs, as the values outside the A/A sample.
 func rounds(rows map[string]int, allocs bool, headOnly ...string) string {
 	var b strings.Builder
 	for round := 1; round <= 6; round++ {
@@ -41,13 +42,30 @@ func rounds(rows map[string]int, allocs bool, headOnly ...string) string {
 				}
 				fmt.Fprintf(&b, "%s-18 100 %d ns/op %d p50-ns/op %d p99-ns/op", name, ns+round, ns/2+round, ns*2+round)
 				if allocs {
-					fmt.Fprintf(&b, " %d B/op 3 allocs/op", 2*ns)
+					b.WriteString(" 1 B/op 1 allocs/op")
 				}
 				b.WriteString("\n")
 			}
 		}
 	}
 	return b.String()
+}
+
+// allocFile writes the alloc part's file for the rows of each part: 2 B per ns/op of the row in 3
+// allocations.
+func allocFile(header string, parts ...struct {
+	name string
+	rows map[string]int
+}) []byte {
+	var b strings.Builder
+	b.WriteString(header)
+	for _, p := range parts {
+		fmt.Fprintf(&b, "part: %s\n", p.name)
+		for _, name := range slices.Sorted(maps.Keys(p.rows)) {
+			fmt.Fprintf(&b, "%s 20 %d B/op 3 allocs/op\n", name, 2*p.rows[name])
+		}
+	}
+	return []byte(b.String())
 }
 
 // goRows are the rows of the Go part that the figures read, every row of the eight workloads,
@@ -103,8 +121,13 @@ func TestBuild(t *testing.T) {
 		}
 	}
 	tsPart := rawHeader(commit, inputs...) + rounds(tsRows, false)
-	wedgePart := rawHeader(commit, "# input: wedge/json/short 999 sha256:dd") + rounds(map[string]int{
-		"BenchmarkWedge/json/short/sxir": 5000, "BenchmarkWedge/json/short/pigeon": 50000, "BenchmarkWedge/json/short/sxir_nolimits": 4800}, true)
+	wedgeBench := map[string]int{"BenchmarkWedge/json/short/sxir": 5000, "BenchmarkWedge/json/short/pigeon": 50000, "BenchmarkWedge/json/short/sxir_nolimits": 4800}
+	wedgePart := rawHeader(commit, "# input: wedge/json/short 999 sha256:dd") + rounds(wedgeBench, true)
+	type allocPart = struct {
+		name string
+		rows map[string]int
+	}
+	alloc := allocFile(rawHeader(commit), allocPart{"go", goBench}, allocPart{"wedge", wedgeBench})
 
 	// The hostile part: one case swept up three rungs by SyntaxIR's closure and encoding/json, the
 	// closure's smallest timed, its next slow and its last stopped, encoding/json's under the floor;
@@ -136,7 +159,8 @@ func TestBuild(t *testing.T) {
 	for _, rung := range []int{1 << 14, 1 << 15} {
 		n := int64(len(records.Make(rung)))
 		u := uint64(n * 4)
-		ssweep = append(ssweep, freshproc.Run{Case: records.ID, Entrant: "syntaxir/go/closure", InputBytes: rung, Outcome: freshproc.Completes, ParseNs: n * 10, WallNs: 1e7, PeakBytes: n * 50, Units: &u})
+		ssweep = append(ssweep, freshproc.Run{Case: records.ID, Entrant: "syntaxir/go/closure", InputBytes: rung, Outcome: freshproc.Completes, ParseNs: n * 10, WallNs: 1e7, PeakBytes: n * 50, Units: &u,
+			Count: &freshproc.Count{Outcome: freshproc.Completes, Bytes: uint64(n * 40), Allocs: uint64(n)}})
 		for round := 1; round <= 6; round++ {
 			for _, arm := range []string{freshproc.ArmHead, freshproc.ArmControl} {
 				stimed = append(stimed, freshproc.Run{Case: records.ID, Entrant: "syntaxir/go/closure", InputBytes: rung, Arm: arm, Round: round,
@@ -159,7 +183,7 @@ func TestBuild(t *testing.T) {
 		Timed: map[string][]byte{"go": []byte(goPart), "ts": []byte(tsPart), "wedge": []byte(wedgePart),
 			"hostile": freshFile(rawHeader(commit), htimed), "scaling": freshFile(rawHeader(commit), stimed)},
 		HostileSweep: freshFile("# corpus: hostile\n", hsweep), ScalingSweep: freshFile("# corpus: scaling\n", ssweep),
-		Size: size, Promise: promise, Classes: classes, Conformance: conf, Parsing: []byte(parsingSpec), Proof: []byte(proofSpec),
+		Size: size, Alloc: alloc, Promise: promise, Classes: classes, Conformance: conf, Parsing: []byte(parsingSpec), Proof: []byte(proofSpec),
 		WedgeGoMod: []byte("require (\n\tgithub.com/alecthomas/participle/v2 v2.1.4\n\tgithub.com/mna/pigeon v1.3.0\n)\n"),
 		Repos:      Repositories{SyntaxIR: "https://github.com/syntaxir/syntaxir", Harness: "https://github.com/syntaxir/bench"},
 		Rerun:      "go run ./cmd/timed -main SYNTAXIR -continuation -parts go,ts,wedge,hostile,scaling",
@@ -187,8 +211,8 @@ func TestBuild(t *testing.T) {
 		t.Errorf("hostile reasons: %q %q %q", cell.Runs[0].Single, cell.Runs[1].Single, cell.Runs[2].Single)
 	}
 
-	// The leaderboard carries the head's B/op and allocs/op, which the TS part does not report; a
-	// row outside the A/A sample has no A/A ratio and validates.
+	// The leaderboard carries the alloc part's counts, which the TS part does not have; a row
+	// outside the A/A sample has no A/A ratio and validates.
 	byEntrant := map[string]board.Row{}
 	for _, ct := range b.Leaderboard {
 		if ct.Grammar == "json" && ct.OutputClass == board.ClassTypedValues && ct.InputName == "JSON document, 256 KB" {
@@ -292,6 +316,17 @@ func TestBuild(t *testing.T) {
 		}
 	}
 
+	// The alloc part of another commit, and one without the wedge part's counts.
+	other := c
+	other.Alloc = allocFile(rawHeader(strings.Repeat("e", 40)), allocPart{"go", goBench}, allocPart{"wedge", wedgeBench})
+	if _, err := Build(other); err == nil || !strings.Contains(err.Error(), "the alloc part measured") {
+		t.Errorf("an alloc part of another commit: %v", err)
+	}
+	other.Alloc = allocFile(rawHeader(commit), allocPart{"go", goBench})
+	if _, err := Build(other); err == nil || !strings.Contains(err.Error(), "no counts of the wedge part") {
+		t.Errorf("an alloc part without the wedge part: %v", err)
+	}
+
 	bad := c
 	bad.Timed = map[string][]byte{"go": c.Timed["go"]}
 	if _, err := Build(bad); err == nil {
@@ -318,7 +353,8 @@ func TestMethodPinsTheRule(t *testing.T) {
 	}
 	for _, s := range []string{"empty input with the case's options, untimed", "the process's second parse", "prepareNs",
 		"first-parse latency", "at most 1 s", "at least 10 ms", "at most half the memory cap", "ended without completing",
-		"too slow or too fast", "too large for a warm run", "B/op", "allocs/op", "median over its head rounds"} {
+		"too slow or too fast", "too large for a warm run", "collector off (GOGC=off)", "B/op and allocs/op", "runs twice",
+		"GOMEMLIMIT at the memory cap", "a tenth of the rungs", "first rung without an exact count", "recorded in the sweep's raw results but not shown"} {
 		if !strings.Contains(m.Runs, s) {
 			t.Errorf("the runs text does not state %q: %s", s, m.Runs)
 		}

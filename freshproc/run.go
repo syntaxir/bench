@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
@@ -82,7 +83,38 @@ type Run struct {
 	FirstNs int64 `json:"firstNs,omitempty"`
 	P50Ns   int64 `json:"p50Ns,omitempty"`
 	P99Ns   int64 `json:"p99Ns,omitempty"`
+	// Count is, for a sweep run of a Go entrant that completed, the allocations of the parse,
+	// counted by a run of its own (RunCount); absent otherwise.
+	Count *Count `json:"count,omitempty"`
 }
+
+// Count is the heap allocations of one parse, counted by a count run: a fresh process like the
+// sweep's run of the rung, untimed, with the collector off (GOGC=off) and GOMEMLIMIT at the memory
+// cap, so that the collector runs only when the heap reaches the cap. The runner reads the deltas
+// of runtime.MemStats over the parse call: TotalAlloc, Mallocs and NumGC. With no collection
+// during the parse, the counts depend only on the build and the input, and are exact.
+type Count struct {
+	// Outcome is the count run's outcome: completes, or runaway or crash when it did not return
+	// (with the collector off, the heap holds every byte the parse allocates, and the memory cap
+	// can stop a run that the sweep's run, with the collector on, completed).
+	Outcome string `json:"outcome"`
+	// Bytes and Allocs are the bytes and the objects that the parse allocated; Collections the
+	// collections that ran during it. Set when the count run completed.
+	Bytes       uint64 `json:"bytes"`
+	Allocs      uint64 `json:"allocs"`
+	Collections uint32 `json:"collections"`
+	// Message is the runner's error message, or how the process ended.
+	Message string `json:"message,omitempty"`
+	// Repeated marks a count that the sweep's sample ran twice, with equal counts.
+	Repeated bool `json:"repeated,omitempty"`
+	// WallNs is the wall time of the count's runs, both of a repeated count: what counting adds
+	// to the sweep.
+	WallNs int64 `json:"wallNs"`
+}
+
+// Exact reports whether the count is exact: its run completed and no collection ran during the
+// parse.
+func (c *Count) Exact() bool { return c != nil && c.Outcome == Completes && c.Collections == 0 }
 
 // runnerResult is the line that parserun prints.
 type runnerResult struct {
@@ -96,12 +128,17 @@ type runnerResult struct {
 	FirstNs    int64   `json:"firstNs"`
 	P50Ns      int64   `json:"p50Ns"`
 	P99Ns      int64   `json:"p99Ns"`
+	// AllocBytes, Allocs and Collections are the counts of a count run.
+	AllocBytes  *uint64 `json:"allocBytes"`
+	Allocs      *uint64 `json:"allocs"`
+	Collections *uint32 `json:"collections"`
 }
 
-// mode is how a run parses besides its case: once, canceled after cancelAfter, or warm, repeated
-// for warm after the first parse.
+// mode is how a run parses besides its case: once, canceled after cancelAfter, warm, repeated
+// for warm after the first parse, or once counting its allocations with the collector off.
 type mode struct {
 	cancelAfter, warm time.Duration
+	count             bool
 }
 
 // ErrSetup is returned by RunOnce when the runner could not prepare the parse: a fault of the
@@ -147,6 +184,9 @@ func (rn Runner) command(c Case, e Entrant, grammarPath, inputPath string, input
 	if m.warm > 0 {
 		args = append(args, dash+"warm-ns", strconv.FormatInt(m.warm.Nanoseconds(), 10))
 	}
+	if m.count {
+		args = append(args, dash+"count-allocs")
+	}
 	if e.TS {
 		return exec.Command(rn.Node, args...)
 	}
@@ -179,9 +219,46 @@ func RunCancel(rn Runner, caps Caps, c Case, e Entrant, grammarPath, inputPath s
 	return r, err
 }
 
+// RunCount counts the allocations of the entrant's parse of one input: a run like RunOnce, in a
+// fresh process with the collector off and GOMEMLIMIT at the memory cap (countEnv). It returns
+// the run, whose Count holds the counts. Only a Go entrant counts; a count run that completed
+// without counts is a fault of the runner.
+func RunCount(rn Runner, caps Caps, c Case, e Entrant, grammarPath, inputPath string, input []byte) (Run, error) {
+	if e.TS {
+		return Run{}, fmt.Errorf("%s does not count its allocations", e.ID)
+	}
+	r, err := runOnce(rn, caps, c, e, grammarPath, inputPath, input, mode{count: true})
+	if err != nil {
+		return r, err
+	}
+	if r.Count == nil {
+		if r.Outcome != Runaway && r.Outcome != Crash {
+			return r, fmt.Errorf("%s on %s: a count run that returned without counts", e.ID, c.ID)
+		}
+		r.Count = &Count{}
+	}
+	r.Count.Outcome, r.Count.Message, r.Count.WallNs = r.Outcome, r.Message, r.WallNs
+	return r, nil
+}
+
+// countEnv returns the environment of a count run: the harness's, with the collector off and
+// GOMEMLIMIT at the memory cap, in place of any setting of either.
+func countEnv(caps Caps) []string {
+	var env []string
+	for _, kv := range os.Environ() {
+		if k, _, _ := strings.Cut(kv, "="); k != "GOGC" && k != "GOMEMLIMIT" {
+			env = append(env, kv)
+		}
+	}
+	return append(env, "GOGC=off", "GOMEMLIMIT="+strconv.FormatInt(caps.MemoryBytes, 10))
+}
+
 func runOnce(rn Runner, caps Caps, c Case, e Entrant, grammarPath, inputPath string, input []byte, m mode) (Run, error) {
 	r := Run{Case: c.ID, Entrant: e.ID, InputBytes: len(input)}
 	cmd := rn.command(c, e, grammarPath, inputPath, input, m)
+	if m.count {
+		cmd.Env = countEnv(caps)
+	}
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	start := time.Now()
@@ -216,6 +293,12 @@ func runOnce(rn Runner, caps Caps, c Case, e Entrant, grammarPath, inputPath str
 	}
 	r.End, r.ParseNs, r.Units, r.Message, r.CancelNs, r.Iterations = res.End, res.Ns, res.Units, res.Message, res.CancelNs, res.Iterations
 	r.FirstNs, r.P50Ns, r.P99Ns, r.PrepareNs = res.FirstNs, res.P50Ns, res.P99Ns, res.PrepareNs
+	if m.count {
+		if res.AllocBytes == nil || res.Allocs == nil || res.Collections == nil {
+			return r, fmt.Errorf("%s on %s: a count run without counts", e.ID, c.ID)
+		}
+		r.Count = &Count{Bytes: *res.AllocBytes, Allocs: *res.Allocs, Collections: *res.Collections}
+	}
 	switch res.End {
 	case "limit", "canceled":
 		r.Outcome = ControlledStop

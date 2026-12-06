@@ -96,6 +96,8 @@ type rung struct {
 	time    board.Value
 	peak    board.Value
 	units   *uint64
+	// count is the allocation count of a completed run of a Go entrant (freshproc.Count).
+	count   *freshproc.Count
 	message string
 	// sweepNs is the parse time of the sweep's run of a timed rung, which admitted it; 0 otherwise.
 	sweepNs int64
@@ -115,7 +117,7 @@ func ladderRungs(c freshproc.Case, e freshproc.Entrant, rungs []int, sweep map[l
 		}
 		k := ladderKey{c.ID, e.ID, r}
 		run := sweep[k]
-		g := rung{n: l.Size(c, r), outcome: board.Outcome(run.Outcome), units: run.Units, message: run.Message}
+		g := rung{n: l.Size(c, r), outcome: board.Outcome(run.Outcome), units: run.Units, count: run.Count, message: run.Message}
 		if run.Outcome == freshproc.UnexpectedEnd {
 			g.message = unexpectedMessage(run)
 		}

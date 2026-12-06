@@ -6,15 +6,19 @@ import (
 	"maps"
 	"math"
 	"slices"
+	"strconv"
+	"strings"
 
 	"github.com/syntaxir/bench/board"
 	"github.com/syntaxir/bench/stats"
 )
 
-// Part is the results of one timed part of the capture, by its name for board.PlaceRow.
+// Part is the results of one timed part of the capture, by its name for board.PlaceRow, with the
+// allocation counts of its rows from the alloc part; Allocs is nil for a part whose rows have none.
 type Part struct {
-	Name string
-	Rows map[string]map[string]*Series
+	Name   string
+	Rows   map[string]map[string]*Series
+	Allocs map[string]Alloc
 }
 
 // Timed returns the timed value of a row's head series against its control: the median with its
@@ -51,22 +55,64 @@ func throughput(t board.Value, inputBytes int64) board.Value {
 	return board.Value{Value: per(t.Value), Kind: t.Kind, Lo: per(t.Hi), Hi: per(t.Lo), AA: t.AA, Noisy: t.Noisy, Rounds: t.Rounds}
 }
 
-// perOp is the exact value of a measure per operation that a benchmark reports with every round
-// (B/op, allocs/op): the median over the head's rounds, which vary by a fraction of a percent. A
-// benchmark that does not report it, such as the TypeScript one, carries the marker
-// not-yet-measured.
-func perOp(xs []float64) board.Value {
-	if len(xs) == 0 {
-		return board.Value{Marker: board.MarkerNotYetMeasured}
+// Alloc is the allocated bytes and allocations of one operation of a row, as the alloc part counts
+// them with the collector off: exact for a build and an input.
+type Alloc struct{ Bytes, Allocs int64 }
+
+// ReadAllocs reads the alloc part's results (results-alloc.txt): after each "part: NAME" line, a line
+// per row in benchfmt with its B/op and allocs/op. It returns the counts by part and row.
+func ReadAllocs(data []byte) (map[string]map[string]Alloc, error) {
+	out := map[string]map[string]Alloc{}
+	part := ""
+	for _, line := range strings.Split(string(data), "\n") {
+		if strings.HasPrefix(line, "#") || strings.TrimSpace(line) == "" {
+			continue
+		}
+		if v, ok := strings.CutPrefix(line, "part: "); ok {
+			part = strings.TrimSpace(v)
+			if out[part] != nil {
+				return nil, fmt.Errorf("alloc: part %s twice", part)
+			}
+			out[part] = map[string]Alloc{}
+			continue
+		}
+		f := strings.Fields(line)
+		if part == "" || len(f) != 6 || f[3] != "B/op" || f[5] != "allocs/op" {
+			return nil, fmt.Errorf("alloc: line %q: want NAME N BYTES B/op ALLOCS allocs/op after a part line", line)
+		}
+		bytes, err1 := strconv.ParseInt(f[2], 10, 64)
+		allocs, err2 := strconv.ParseInt(f[4], 10, 64)
+		if err1 != nil || err2 != nil || bytes < 0 || allocs < 0 {
+			return nil, fmt.Errorf("alloc: line %q: counts", line)
+		}
+		name := procs.ReplaceAllString(f[0], "")
+		if _, dup := out[part][name]; dup {
+			return nil, fmt.Errorf("alloc: %s %s twice", part, name)
+		}
+		out[part][name] = Alloc{bytes, allocs}
 	}
-	m := stats.Median(xs)
-	return board.Value{Value: &m, Kind: board.KindExact}
+	return out, nil
+}
+
+// allocValues returns a row's allocated bytes and allocations from its part's counts: exact values,
+// or the marker not-yet-measured for a part that has no counts (the TypeScript part).
+func allocValues(part Part, name string) (bytes, allocs board.Value, err error) {
+	if part.Allocs == nil {
+		m := board.Value{Marker: board.MarkerNotYetMeasured}
+		return m, m, nil
+	}
+	a, ok := part.Allocs[name]
+	if !ok {
+		return board.Value{}, board.Value{}, fmt.Errorf("%s %s: no allocation counts", part.Name, name)
+	}
+	b, n := float64(a.Bytes), float64(a.Allocs)
+	return board.Value{Value: &b, Kind: board.KindExact}, board.Value{Value: &n, Kind: board.KindExact}, nil
 }
 
 // Leaderboard builds the contests from the timed parts: every row that board.PlaceRow places, in
 // its contest, with its time, throughput, rank, tie and comparison with the fastest. inputBytes
-// gives the size of a contest's input. Allocated bytes and allocations are the head's B/op and
-// allocs/op (perOp). A row whose entrant references gives on its grammar
+// gives the size of a contest's input. Allocated bytes and allocations are the part's counts
+// (allocValues). A row whose entrant references gives on its grammar
 // (see References) is a reference row, never ranked.
 func Leaderboard(parts []Part, inputBytes func(board.ContestKey) (int64, error), references map[[2]string]string) ([]board.Contest, error) {
 	type row struct {
@@ -111,7 +157,11 @@ func Leaderboard(parts []Part, inputBytes func(board.ContestKey) (int64, error),
 					return nil, fmt.Errorf("%s: two rows of %s in %+v", name, p.Entrant, p.Contest)
 				}
 			}
-			byContest[p.Contest] = append(byContest[p.Contest], row{p, Timed(head.Ns, cs), perOp(head.Bytes), perOp(head.Allocs)})
+			bytes, allocs, err := allocValues(part, name)
+			if err != nil {
+				return nil, err
+			}
+			byContest[p.Contest] = append(byContest[p.Contest], row{p, Timed(head.Ns, cs), bytes, allocs})
 		}
 	}
 	var out []board.Contest

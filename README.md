@@ -51,8 +51,8 @@ quarter of each stratum (the rows of one top-level benchmark, or the rungs of on
 spread evenly over the stratum's order, and a value without the control has no A/A ratio. A Go
 process runs, in each round, only its rows that still take one, and head runs the rows with the
 control in processes apart from the rows without it, the same processes as control runs, so that
-both arms measure a row beside the same rows. A leaderboard row's allocated bytes and allocations are
-the median of head's `B/op` and `allocs/op` over its rounds; the TypeScript part reports none. The header of each part records the
+both arms measure a row beside the same rows. A leaderboard row's allocated bytes and allocations come
+from the `alloc` part; the TypeScript part has none. The header of each part records the
 rule and, per value, the rounds it took, why it stopped and its arms, and the board's method section
 states it (`stats.BoardContinuation`).
 
@@ -71,10 +71,15 @@ go run ./cmd/timed render                                               # rewrit
 `-main` names a local checkout or a Git URL; a URL is cloned into the user's cache directory.
 Without `-head` a local checkout is measured as it is; any other revision is checked out into a
 temporary worktree, which is removed when the run ends, fails or is interrupted. `-parts` selects
-`go`, `gen`, `ts`, `matrix`, `wedge` and `size` (by default), `settings`, and the board's
+`go`, `gen`, `ts`, `matrix`, `wedge`, `size` and `alloc` (by default), `settings`, and the board's
 `hostile` and `scaling` parts; `-bench` and `-grammars` rerun some rows into `-rerun` files. The `go`
 part runs the benchmarks whose rows the board shows: `BenchmarkParse`, `BenchmarkRecognize` and
-`BenchmarkDocumentEdit` of SyntaxIR's `bench` package. `go doc ./cmd/timed` describes every file of a
+`BenchmarkDocumentEdit` of SyntaxIR's `bench` package. The `alloc` part counts the allocated bytes and
+allocations of every Go row of the board's leaderboard (the `go` and `wedge` parts), untimed: each row
+in a process of its own with the collector off (`GOGC=off`), over 20 operations after the first, as
+`go test -benchmem` reports them per operation, rounded down. Without a collection the counts depend
+only on the build and the input; each row runs twice, and the part fails when the two counts differ
+or when the runtime's trace shows a collection that go test did not force. `go doc ./cmd/timed` describes every file of a
 capture.
 
 ## Fresh-process parts of the board
@@ -84,7 +89,13 @@ The performance board measures two corpora one fresh process per run, under exte
 built to make parsers blow up, and the scaling ladders (`scaling/`), one ordinary input shape per
 grammar from 1 KB upward in doublings. Each runs in two steps. The sweep runs every rung once per
 entrant and records how it ended (completes, unexpected end, controlled stop, runaway or crash),
-its time, peak memory and compute units; it times nothing, so it runs beside other work. A run
+its time, peak memory and compute units; it times nothing, so it runs beside other work. When a Go
+entrant's run of a rung completes, a count run parses the same input again in a fresh process with
+the collector off (`GOGC=off`, `GOMEMLIMIT` at the memory cap) and records the allocated bytes,
+allocations and collections of the parse call; a tenth of the rungs, chosen by a hash, count twice,
+and the sweep fails if the counts differ. A count is exact when no collection ran during the parse;
+a scaling ladder's allocated bytes end before its first rung without one, and the hostile corpus
+records its counts without showing them. A run
 completes when it returns the end that its input calls for, a result on a valid input or a syntax
 error on an invalid one; one that rejects a valid input or accepts an invalid one ends
 unexpectedly, which is a result of its own: the sweep ends the entrant's ladder there, and the hostile
@@ -128,7 +139,7 @@ A board version is one signed commit of the `board` branch, which shares no hist
 and holds one capture: `board.json`, `figures.json`, the capture's raw files under
 `results/`, and `manifest.json` with the SHA-256 of every other file. SyntaxIR's
 `site/benchmarks.json` pins the commit and the manifest's digest. A capture directory holds the
-timed parts `go`, `ts`, `wedge`, `size`, `hostile` and `scaling` of one SyntaxIR commit, and the
+parts `go`, `ts`, `wedge`, `size`, `alloc`, `hostile` and `scaling` of one SyntaxIR commit, and the
 two sweeps as `sweep-hostile.jsonl` and `sweep-scaling.jsonl`; then:
 
 ```bash

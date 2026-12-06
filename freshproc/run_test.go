@@ -20,7 +20,19 @@ func fakeRunner(t *testing.T) string {
 	t.Helper()
 	bin := filepath.Join(t.TempDir(), "runner")
 	script := `#!/bin/sh
+case "$*" in *-count-allocs*)
+	case "$2" in
+	ok) echo "{\"ns\":1,\"end\":\"ok\",\"allocBytes\":4096,\"allocs\":7,\"collections\":0,\"message\":\"GOGC=$GOGC GOMEMLIMIT=$GOMEMLIMIT\"}" ;;
+	drift) echo "{\"ns\":1,\"end\":\"ok\",\"allocBytes\":$(( $$ % 997 + 4096 )),\"allocs\":7,\"collections\":0}" ;;
+	gc) echo '{"ns":1,"end":"ok","allocBytes":9000,"allocs":9,"collections":3}' ;;
+	flip) echo '{"ns":1,"end":"syntax-error","allocBytes":1,"allocs":1,"collections":0}' ;;
+	bare) echo '{"ns":1,"end":"ok"}' ;;
+	hangcount) exec sleep 30 ;;
+	esac
+	exit 0 ;;
+esac
 case "$2" in
+drift|gc|flip|bare|hangcount) echo '{"ns":1500,"end":"ok"}' ;;
 ok) echo '{"ns":1500,"end":"ok","units":42,"prepareNs":90000}' ;;
 warm) echo "{\"ns\":800,\"end\":\"ok\",\"iterations\":1234,\"firstNs\":5000,\"p50Ns\":790,\"p99Ns\":1500,\"message\":\"$*\"}" ;;
 jitter) echo "{\"ns\":$(( $$ % 997 + 1000 )),\"end\":\"ok\"}" ;;
@@ -251,6 +263,113 @@ func TestSweepRecordsInputs(t *testing.T) {
 	}
 	if len(log) == 0 || log[0] != digest(1024) || slices.Index(log[1:], digest(1024)) >= 0 {
 		t.Errorf("timed log %q: want the input's line once, first", log)
+	}
+}
+
+// TestRunCount checks that a count run runs with the collector off and GOMEMLIMIT at the memory cap,
+// whatever the harness's environment sets, and reads the counts: exact when no collection ran.
+func TestRunCount(t *testing.T) {
+	bin := fakeRunner(t)
+	t.Setenv("GOGC", "100")
+	t.Setenv("GOMEMLIMIT", "1MiB")
+	caps := Caps{Wall: 2 * time.Second, MemoryBytes: 3 << 30, InputBytes: 1 << 20}
+	c := Case{ID: "c", Valid: true}
+	count := func(entrant string, caps Caps) (Run, error) {
+		return RunCount(Runner{Bin: bin}, caps, c, Entrant{ID: entrant}, "g", "in", make([]byte, 10))
+	}
+	r, err := count("ok", caps)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := Count{Outcome: Completes, Bytes: 4096, Allocs: 7, Message: fmt.Sprintf("GOGC=off GOMEMLIMIT=%d", 3<<30)}
+	if r.Count != nil {
+		if r.Count.WallNs <= 0 || r.Count.WallNs != r.WallNs {
+			t.Errorf("count wall %d, run wall %d", r.Count.WallNs, r.WallNs)
+		}
+		r.Count.WallNs = 0
+	}
+	if r.Count == nil || *r.Count != want || !r.Count.Exact() {
+		t.Errorf("count %+v, want %+v, exact", r.Count, want)
+	}
+	if r, err := count("gc", caps); err != nil || r.Count.Exact() || r.Count.Collections != 3 {
+		t.Errorf("a parse with collections: %+v, %v; want a count that is not exact", r.Count, err)
+	}
+	if r, err := count("hangcount", Caps{Wall: 300 * time.Millisecond, MemoryBytes: 4 << 30}); err != nil || r.Count == nil || r.Count.Outcome != Runaway || r.Count.Exact() {
+		t.Errorf("a count run at the wall cap: %+v, %v; want a runaway count, not exact", r.Count, err)
+	}
+	if _, err := count("bare", caps); err == nil {
+		t.Error("a count run that returned without counts was accepted")
+	}
+	if _, err := RunCount(Runner{Bin: bin}, caps, c, Entrant{ID: "ok", TS: true}, "g", "in", nil); err == nil {
+		t.Error("a TypeScript entrant counted its allocations")
+	}
+}
+
+// TestSweepCounts checks that the sweep counts the allocations of every completed run of a Go
+// entrant, and only those, twice on its sample, and that it refuses counts that differ between
+// the two runs of a sampled rung and a count run that ends otherwise than the sweep's run.
+func TestSweepCounts(t *testing.T) {
+	bin := fakeRunner(t)
+	root := t.TempDir()
+	caps := Caps{Wall: 5 * time.Second, MemoryBytes: 4 << 30, InputBytes: 8 << 10}
+	// The TypeScript entrant's runner, which node runs: one that completes.
+	node := filepath.Join(t.TempDir(), "node")
+	if err := os.WriteFile(node, []byte("#!/bin/sh\necho '{\"ns\":1,\"end\":\"ok\"}'\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	sweep := func(c Case, es ...Entrant) ([]Run, error) {
+		var runs []Run
+		s := Sweep{Runner: Runner{Bin: bin, Node: node}, Root: root, Harness: root, Caps: caps, Dir: t.TempDir(),
+			Emit: func(r Run) error { runs = append(runs, r); return nil }}
+		return runs, s.Run([]Case{c}, es)
+	}
+	mk := func(n int) []byte { return make([]byte, n) }
+	// A case whose 1 KB rung is in the sample of both entrants, and some that are not.
+	var id string
+	for i := 0; id == ""; i++ {
+		if k := fmt.Sprint("c", i); Sampled(k, "ok", 1024) && Sampled(k, "drift", 1024) {
+			id = k
+		}
+	}
+	runs, err := sweep(Case{ID: id, Grammar: "json", Valid: true, Make: mk}, Entrant{ID: "ok"}, Entrant{ID: "syntax"}, Entrant{ID: "gc"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range runs {
+		switch {
+		case r.Outcome != Completes:
+			if r.Count != nil {
+				t.Errorf("%s %d: a count of a run that ended %s", r.Entrant, r.InputBytes, r.Outcome)
+			}
+		case r.Count == nil:
+			t.Errorf("%s %d: no count of a completed run", r.Entrant, r.InputBytes)
+		case r.Count.Repeated != (Sampled(id, r.Entrant, r.InputBytes) && r.Count.Exact()):
+			t.Errorf("%s %d: repeated %v, sampled %v", r.Entrant, r.InputBytes, r.Count.Repeated, Sampled(id, r.Entrant, r.InputBytes))
+		case r.Entrant == "gc" && r.Count.Exact():
+			t.Errorf("gc %d: a count with collections is exact", r.InputBytes)
+		}
+	}
+	if _, err := sweep(Case{ID: id, Grammar: "json", Valid: true, Make: mk}, Entrant{ID: "drift"}); err == nil || !strings.Contains(err.Error(), "not deterministic") {
+		t.Errorf("differing counts on a sampled rung: %v", err)
+	}
+	if _, err := sweep(Case{ID: "c", Grammar: "json", Valid: true, Make: mk}, Entrant{ID: "flip"}); err == nil || !strings.Contains(err.Error(), "the count run ended syntax-error") {
+		t.Errorf("a count run that ended otherwise: %v", err)
+	}
+	if runs, err := sweep(Case{ID: "c", Grammar: "json", Valid: true, Make: mk}, Entrant{ID: "ok", TS: true}); err != nil || len(runs) != 4 || runs[0].Outcome != Completes || runs[0].Count != nil {
+		t.Errorf("a TypeScript entrant: %v, %+v; want no count", err, runs)
+	}
+}
+
+// TestSampledIsATenth checks that the sample of the count runs is about a tenth of the rungs.
+func TestSampledIsATenth(t *testing.T) {
+	n := 0
+	for i := range 2000 {
+		if Sampled(fmt.Sprint("case", i%37), fmt.Sprint("entrant", i/37), 1024<<(i%17)) {
+			n++
+		}
+	}
+	if n < 140 || n > 260 {
+		t.Errorf("%d of 2000 rungs sampled, want about 200", n)
 	}
 }
 

@@ -26,6 +26,8 @@ type Capture struct {
 	Timed map[string][]byte
 	// HostileSweep and ScalingSweep are the sweeps that the hostile and scaling parts timed.
 	HostileSweep, ScalingSweep []byte
+	// Alloc is results-alloc.txt, the allocation counts of the go and wedge parts' rows (ReadAllocs).
+	Alloc []byte
 	// Size is results-size.txt; Promise promise.json; Classes classes.json (Classes); Conformance
 	// conformance.json, the standard library's differential checks (conformance.Result).
 	Size, Promise, Classes, Conformance []byte
@@ -79,9 +81,23 @@ func Build(c Capture) (*board.Board, error) {
 	b := &board.Board{Schema: board.SchemaVersion, Run: run}
 
 	// The leaderboard.
+	if h := ReadHeader(c.Alloc); h.One("commit-sha") != run.SyntaxIR.Commit || h.One("harness-sha") != run.Harness.Commit {
+		return nil, fmt.Errorf("the alloc part measured %q with harness %q, the capture %s with %s",
+			h.One("commit-sha"), h.One("harness-sha"), run.SyntaxIR.Commit, run.Harness.Commit)
+	}
+	allocs, err := ReadAllocs(c.Alloc)
+	if err != nil {
+		return nil, err
+	}
 	var parts []Part
 	for _, p := range []string{"go", "ts", "wedge"} {
-		parts = append(parts, Part{Name: p, Rows: ReadBenchfmt(c.Timed[p])})
+		part := Part{Name: p, Rows: ReadBenchfmt(c.Timed[p])}
+		if p != "ts" {
+			if part.Allocs = allocs[p]; part.Allocs == nil {
+				return nil, fmt.Errorf("the alloc part has no counts of the %s part", p)
+			}
+		}
+		parts = append(parts, part)
 	}
 	size, err := InputSizes(headers[:3])
 	if err != nil {
