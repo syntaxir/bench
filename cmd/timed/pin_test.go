@@ -134,3 +134,21 @@ func TestPinRefuses(t *testing.T) {
 		t.Errorf("a short commit: %v", err)
 	}
 }
+
+// TestPinRefusesAMissingFigure refuses a board version without a figure that the checkout quotes,
+// and leaves the checkout untouched: no pin, no copy of the figures, the quote as it was.
+func TestPinRefusesAMissingFigure(t *testing.T) {
+	srv, commit := boardCommit(t, map[string][]byte{"figures.json": []byte(`{"figures": {"b": "0.50×"}}` + "\n")}, nil)
+	main := syntaxirTree(t)
+	if err := pinCmd([]string{"-main", main, "-commit", commit, "-raw", srv.URL}); err == nil || !strings.Contains(err.Error(), "quotes figures that the results do not give: a") {
+		t.Errorf("pin: %v, want an error naming figure a", err)
+	}
+	for _, path := range []string{pinFile, figuresCopy} {
+		if _, err := os.Stat(filepath.Join(main, filepath.FromSlash(path))); !os.IsNotExist(err) {
+			t.Errorf("%s was written: %v", path, err)
+		}
+	}
+	if got, _ := os.ReadFile(filepath.Join(main, "README.md")); string(got) != "It takes <!-- fig:a -->old<!-- /fig -->.\n" {
+		t.Errorf("README.md = %s", got)
+	}
+}

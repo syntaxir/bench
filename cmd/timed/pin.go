@@ -31,8 +31,8 @@ var fullCommit = regexp.MustCompile(`^[0-9a-f]{40}$`)
 
 // pinCmd pins a board version in a SyntaxIR checkout. It downloads the commit's manifest, board.json
 // and figures.json from the repository's raw files, checks the two against the manifest, refuses a
-// board that does not validate or names other commits than the manifest, and only then writes the
-// pin, the copy of the figures and the quoted figures. A board version holds only a valid capture:
+// board that does not validate or names other commits than the manifest, or that lacks a figure the
+// checkout quotes, and only then writes the pin, the copy of the figures and the quoted figures. A board version holds only a valid capture:
 // board build refuses parts measured on battery, under -force or rejected by their A/A geomean.
 func pinCmd(args []string) error {
 	fl := flag.NewFlagSet("pin", flag.ExitOnError)
@@ -79,6 +79,11 @@ func pinCmd(args []string) error {
 	}
 	pin, err := board.Encode(board.Pin{Repository: board.PinRepository, Commit: *commit, ManifestSHA256: board.Digest(manifest)})
 	if err != nil {
+		return err
+	}
+	// Every figure that the checkout quotes must be in the version before anything is written, so
+	// that a refused pin leaves the checkout as it was.
+	if _, err := applyFigures(*mainDir, values, false); err != nil {
 		return err
 	}
 	for path, content := range map[string][]byte{pinFile: pin, figuresCopy: files["figures.json"]} {
