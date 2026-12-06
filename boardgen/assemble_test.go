@@ -53,7 +53,7 @@ func freshFile(header string, runs []freshproc.Run) []byte {
 
 // TestBuild builds a board from a small capture of every part and validates it.
 func TestBuild(t *testing.T) {
-	size, err := os.ReadFile(filepath.Join("..", "results", "results-size.txt"))
+	size, err := os.ReadFile(filepath.Join("testdata", "results-size.txt"))
 	if err != nil {
 		t.Fatal(err)
 	}

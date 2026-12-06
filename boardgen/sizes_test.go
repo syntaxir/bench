@@ -9,7 +9,7 @@ import (
 
 // TestSizes reads the saved size part: two entrants per grammar, with their commit.
 func TestSizes(t *testing.T) {
-	data, err := os.ReadFile(filepath.Join("..", "results", "results-size.txt"))
+	data, err := os.ReadFile(filepath.Join("testdata", "results-size.txt"))
 	if err != nil {
 		t.Fatal(err)
 	}

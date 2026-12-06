@@ -51,14 +51,14 @@ func TestPlaceRow(t *testing.T) {
 	}
 }
 
-// TestPlaceRowCoversTheResults places every row of the committed results of the leaderboard's
-// benchmarks, and checks that no contest holds an entrant twice and every contest has a ranked row.
+// TestPlaceRowCoversTheResults places every row of a capture of the leaderboard's benchmarks
+// (testdata), and checks that no contest holds an entrant twice and every contest has a ranked row.
 func TestPlaceRowCoversTheResults(t *testing.T) {
 	type file struct{ part, path, prefix string }
 	files := []file{
-		{"go", "../results/results.txt", "BenchmarkParse/"},
-		{"go", "../results/results.txt", "BenchmarkRecognize/"},
-		{"ts", "../results/results-ts.txt", "BenchmarkTS/"},
+		{"go", "testdata/results.txt", "BenchmarkParse/"},
+		{"go", "testdata/results.txt", "BenchmarkRecognize/"},
+		{"ts", "testdata/results-ts.txt", "BenchmarkTS/"},
 	}
 	entrants := map[ContestKey]map[string]bool{}
 	ranked := map[ContestKey]bool{}
