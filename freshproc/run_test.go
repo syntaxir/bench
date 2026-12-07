@@ -27,6 +27,8 @@ case "$*" in *-count-allocs*)
 		step=100; [ "$2" = near ] && step=1
 		echo "{\"ns\":1,\"end\":\"ok\",\"allocBytes\":$(( 4096 + n * step * 160 )),\"allocs\":$(( 7 + n * step )),\"collections\":0}" ;;
 	gc) echo '{"ns":1,"end":"ok","allocBytes":9000,"allocs":9,"collections":3}' ;;
+	gcsecond) n=$(cat "$0.$2" 2>/dev/null || echo 0); echo $((n + 1)) > "$0.$2"
+		echo "{\"ns\":1,\"end\":\"ok\",\"allocBytes\":4096,\"allocs\":7,\"collections\":$n}" ;;
 	flip) echo '{"ns":1,"end":"syntax-error","allocBytes":1,"allocs":1,"collections":0}' ;;
 	bare) echo '{"ns":1,"end":"ok"}' ;;
 	hangcount) exec sleep 30 ;;
@@ -34,7 +36,7 @@ case "$*" in *-count-allocs*)
 	exit 0 ;;
 esac
 case "$2" in
-drift|near|gc|flip|bare|hangcount) echo '{"ns":1500,"end":"ok"}' ;;
+drift|near|gc|gcsecond|flip|bare|hangcount) echo '{"ns":1500,"end":"ok"}' ;;
 ok) echo '{"ns":1500,"end":"ok","units":42,"prepareNs":90000}' ;;
 warm) echo "{\"ns\":800,\"end\":\"ok\",\"iterations\":1234,\"firstNs\":5000,\"p50Ns\":790,\"p99Ns\":1500,\"message\":\"$*\"}" ;;
 jitter) echo "{\"ns\":$(( $$ % 997 + 1000 )),\"end\":\"ok\"}" ;;
@@ -348,7 +350,7 @@ func TestSweepCounts(t *testing.T) {
 		case r.Count.Repeated != (Sampled(id, r.Entrant, r.InputBytes) && r.Count.Clean()):
 			t.Errorf("%s %d: repeated %v, sampled %v", r.Entrant, r.InputBytes, r.Count.Repeated, Sampled(id, r.Entrant, r.InputBytes))
 		case r.Entrant == "gc" && r.Count.Clean():
-			t.Errorf("gc %d: a count with collections is exact", r.InputBytes)
+			t.Errorf("gc %d: a count with collections is clean", r.InputBytes)
 		}
 	}
 	if _, err := sweep(Case{ID: id, Grammar: "json", Valid: true, Make: mk}, Entrant{ID: "drift"}); err == nil || !strings.Contains(err.Error(), "do not agree") {
@@ -362,6 +364,14 @@ func TestSweepCounts(t *testing.T) {
 	runs, err = sweep(Case{ID: id, Grammar: "json", Valid: true, Make: mk}, near)
 	if err != nil || runs[0].Count == nil || !runs[0].Count.Repeated || runs[0].Count.Allocs != 7 {
 		t.Errorf("counts that agree: %v, %+v", err, runs[0].Count)
+	}
+	// A sampled rung whose second count is not clean, here for a collection, does not agree.
+	second := Entrant{ID: "gcsecond"}
+	for i := 0; !Sampled(id, second.ID, 1024); i++ {
+		id = fmt.Sprint("g", i)
+	}
+	if _, err := sweep(Case{ID: id, Grammar: "json", Valid: true, Make: mk}, second); err == nil || !strings.Contains(err.Error(), "4096 B in 7 allocations, then 1 collection") {
+		t.Errorf("a clean count, then one with a collection, on a sampled rung: %v", err)
 	}
 	if _, err := sweep(Case{ID: "c", Grammar: "json", Valid: true, Make: mk}, Entrant{ID: "flip"}); err == nil || !strings.Contains(err.Error(), "the count run ended syntax-error") {
 		t.Errorf("a count run that ended otherwise: %v", err)
@@ -388,10 +398,33 @@ func TestCountsAgree(t *testing.T) {
 		{1 << 30, 1000000, 1 << 30, 1011000, false},        // over 1% of the allocations
 		{100, 1, 100 + 64<<10, 1, true},                    // 64 KiB: the byte slack
 		{100, 1, 101 + 64<<10, 1, false},
+		{1000, 99990, 1000, 101000, true},    // exactly 1% of the larger count of allocations
+		{1000, 99989, 1000, 101000, false},   // just over 1% of the allocations
+		{9999000, 1, 10100000, 1, true},      // exactly 1% of the larger count of bytes, above the byte slack
+		{9998999, 1, 10100000, 1, false},     // just over 1% of the bytes
+		{1000, 10, 1000 + 64<<10, 26, true},  // both slacks at once
+		{1000, 10, 1001 + 64<<10, 10, false}, // bytes alone do not agree
+		{1000, 10, 1000, 27, false},          // allocations alone do not agree
 	} {
+		// The agreement is symmetric: either count may come first.
 		if got := CountsAgree(tc.b1, tc.a1, tc.b2, tc.a2); got != tc.want {
 			t.Errorf("CountsAgree(%d, %d, %d, %d) = %v, want %v", tc.b1, tc.a1, tc.b2, tc.a2, got, tc.want)
 		}
+		if got := CountsAgree(tc.b2, tc.a2, tc.b1, tc.a1); got != tc.want {
+			t.Errorf("CountsAgree(%d, %d, %d, %d) = %v, want %v", tc.b2, tc.a2, tc.b1, tc.a1, got, tc.want)
+		}
+	}
+}
+
+// TestCountBounds pins the rule of CountsAgree to the words that the board's texts and record 089
+// state, so that a change of CountAllocSlack, CountByteSlack or CountTolerance fails here and is made
+// with the texts.
+func TestCountBounds(t *testing.T) {
+	if got := CountAllocBound(); got != "max(16, 1%)" {
+		t.Errorf("CountAllocBound() = %q, want max(16, 1%%)", got)
+	}
+	if got := CountByteBound(); got != "max(64 KiB, 1%)" {
+		t.Errorf("CountByteBound() = %q, want max(64 KiB, 1%%)", got)
 	}
 }
 

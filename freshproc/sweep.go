@@ -97,8 +97,9 @@ func (s Sweep) Run(cases []Case, entrants []Entrant) error {
 }
 
 // count counts the allocations of a completed run of a Go entrant (RunCount), which must end as
-// the sweep's run did (end). A deterministic tenth of the rungs (Sampled) count twice, and counts
-// that do not agree (CountsAgree) refuse the sweep; the count kept is the first.
+// the sweep's run did (end). A deterministic tenth of the rungs (Sampled) count twice, and two
+// counts that do not agree refuse the sweep: one clean and the other not (Clean), or both clean
+// with counts apart (CountsAgree). The count kept is the first.
 func (s Sweep) count(c Case, e Entrant, grammarPath, path string, in []byte, end string) (*Count, error) {
 	r, err := s.countOnce(c, e, grammarPath, path, in, end)
 	if err != nil || !Sampled(c.ID, e.ID, len(in)) {
@@ -108,11 +109,15 @@ func (s Sweep) count(c Case, e Entrant, grammarPath, path string, in []byte, end
 	if err != nil {
 		return nil, err
 	}
-	if r.Clean() && again.Clean() && !CountsAgree(r.Bytes, r.Allocs, again.Bytes, again.Allocs) {
+	if r.Clean() != again.Clean() {
+		return nil, fmt.Errorf("%s %s %d: allocation counts that do not agree: %s, then %s",
+			c.ID, e.ID, len(in), r.describe(), again.describe())
+	}
+	if r.Clean() && !CountsAgree(r.Bytes, r.Allocs, again.Bytes, again.Allocs) {
 		return nil, fmt.Errorf("%s %s %d: allocation counts that do not agree: %d B in %d allocations, then %d B in %d",
 			c.ID, e.ID, len(in), r.Bytes, r.Allocs, again.Bytes, again.Allocs)
 	}
-	r.Repeated = r.Clean() && again.Clean()
+	r.Repeated = r.Clean()
 	r.WallNs += again.WallNs
 	return r, nil
 }

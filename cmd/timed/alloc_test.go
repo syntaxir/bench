@@ -116,10 +116,35 @@ func TestMeasureAllocs(t *testing.T) {
 	if calls[in] != 2 || calls[out] != 1 {
 		t.Errorf("runs: %v; want the sampled row twice and the other once", calls)
 	}
-	// Counts 30 allocations apart do not.
-	runs = map[string][]allocCount{in: {{1000, 10}, {1000, 40}}}
-	if _, err := measureAllocs("go", []string{in}, run); err == nil || !strings.Contains(err.Error(), "do not agree") {
-		t.Errorf("disagreeing runs: %v", err)
+	// The edges of the slacks, in either order: 16 allocations or 64 KiB apart agree, 17 or a byte
+	// more do not, and either alone fails the row.
+	for _, tc := range []struct {
+		a, b  allocCount
+		agree bool
+	}{
+		{allocCount{1000, 10}, allocCount{1000, 26}, true},
+		{allocCount{1000, 10}, allocCount{1000, 27}, false},
+		{allocCount{1000, 10}, allocCount{1000 + 64<<10, 10}, true},
+		{allocCount{1000, 10}, allocCount{1001 + 64<<10, 10}, false},
+		{allocCount{1000, 10}, allocCount{1000, 40}, false},
+	} {
+		for _, pair := range [][]allocCount{{tc.a, tc.b}, {tc.b, tc.a}} {
+			runs = map[string][]allocCount{in: pair}
+			_, err := measureAllocs("go", []string{in}, run)
+			if tc.agree && err != nil || !tc.agree && (err == nil || !strings.Contains(err.Error(), "do not agree")) {
+				t.Errorf("runs %v: %v; agree %v", pair, err, tc.agree)
+			}
+		}
+	}
+}
+
+// TestAllocMethod checks that the alloc part's header states the rule of agreement as the board's
+// texts do.
+func TestAllocMethod(t *testing.T) {
+	want := "alloc-method: GOGC=off GOMEMLIMIT=8GiB, 20 operations after the first, one process per row, " +
+		"a tenth twice agreeing within max(16, 1%) allocations and max(64 KiB, 1%) bytes"
+	if allocMethod != want {
+		t.Errorf("allocMethod = %q, want %q", allocMethod, want)
 	}
 }
 

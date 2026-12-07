@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/syntaxir/bench/board"
+	"github.com/syntaxir/bench/freshproc"
 )
 
 // PromiseExport is promise.json, the measured part of the promise section that SyntaxIR's
@@ -70,7 +71,7 @@ const PeakMemory = "Peak memory is the peak resident set (maximum RSS) of the pr
 	"its repeats; it is the median of that peak over the rounds."
 
 // Runs is the board's statement of what a run times, the text of Method.Runs.
-const Runs = "A fresh-process run of one parse (a sweep run, a hostile run, a single scaling rung) first parses the " +
+var Runs = "A fresh-process run of one parse (a sweep run, a hostile run, a single scaling rung) first parses the " +
 	"empty input with the case's options, untimed, so that its time is that of the process's second parse: a SyntaxIR " +
 	"parser builds the program of its backend on its first parse, and the run records the time of that build as " +
 	"prepareNs in the capture's raw files. A timed scaling run parses once and then repeats the parse warm; its time is " +
@@ -92,8 +93,8 @@ const Runs = "A fresh-process run of one parse (a sweep run, a hostile run, a si
 	"library fills a cache in one process and not in another or a map grows differently under its per-process random " +
 	"seed; the largest difference observed was 6 allocations and 43 KB (0.6%). This spread does not move the " +
 	"verdicts, whose bound on the slope of allocated bytes is 1.05. A tenth of the rows and rungs, chosen by a hash, " +
-	"count twice, and two counts agree when their allocations are within max(16, 1%) and their bytes within " +
-	"max(64 KiB, 1%); counts that do not agree fail the capture, which keeps the first. Compute units and sizes are " +
+	"count twice, and two counts agree when their allocations are within " + freshproc.CountAllocBound() +
+	" and their bytes within " + freshproc.CountByteBound() + "; counts that do not agree fail the capture, which keeps the first. Compute units and sizes are " +
 	"exact."
 
 // PromiseHolds is the board's definition of a control that holds its predicted class, the text of

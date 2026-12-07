@@ -26,8 +26,8 @@ import (
 // instead of exhausting the machine.
 
 // allocMethod is the header line of the alloc part that states how it counts.
-var allocMethod = fmt.Sprintf("alloc-method: GOGC=off GOMEMLIMIT=%s, %d operations after the first, one process per row, a tenth twice agreeing within max(%d allocations, %g) and max(%d B, %g)",
-	allocMemLimit, allocIterations, freshproc.CountAllocSlack, freshproc.CountTolerance, freshproc.CountByteSlack, freshproc.CountTolerance)
+var allocMethod = fmt.Sprintf("alloc-method: GOGC=off GOMEMLIMIT=%s, %d operations after the first, one process per row, a tenth twice agreeing within %s allocations and %s bytes",
+	allocMemLimit, allocIterations, freshproc.CountAllocBound(), freshproc.CountByteBound())
 
 // allocIterations is the number of operations of an allocation run.
 const allocIterations = 20

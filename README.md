@@ -98,7 +98,8 @@ its time, peak memory and compute units; it times nothing, so it runs beside oth
 entrant's run of a rung completes, a count run parses the same input again in a fresh process with
 the collector off (`GOGC=off`, `GOMEMLIMIT` at the memory cap) and records the allocated bytes,
 allocations and collections of the parse call; a tenth of the rungs, chosen by a hash, count twice,
-and the sweep fails if the counts do not agree. A count is clean when no collection ran during the parse;
+and the sweep fails if the counts do not agree: one clean and the other not, or both clean and apart
+by more than the rule above. A count is clean when no collection ran during the parse;
 a scaling ladder's allocated bytes end before its first rung without one, and the hostile corpus
 records its counts without showing them. A run
 completes when it returns the end that its input calls for, a result on a valid input or a syntax

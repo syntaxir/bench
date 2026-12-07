@@ -118,6 +118,20 @@ type Count struct {
 // during the parse.
 func (c *Count) Clean() bool { return c != nil && c.Outcome == Completes && c.Collections == 0 }
 
+// describe states how a count ended, for an error: its counts when it is clean, or why it is not.
+func (c *Count) describe() string {
+	switch {
+	case c.Clean():
+		return fmt.Sprintf("%d B in %d allocations", c.Bytes, c.Allocs)
+	case c.Outcome != Completes:
+		return fmt.Sprintf("a run that ended %s", c.Outcome)
+	case c.Collections == 1:
+		return "1 collection"
+	default:
+		return fmt.Sprintf("%d collections", c.Collections)
+	}
+}
+
 // CountTolerance, CountAllocSlack and CountByteSlack are how far two counts of one parse may differ
 // and still agree (CountsAgree).
 const (
@@ -141,6 +155,25 @@ func CountsAgree(bytesA, allocsA, bytesB, allocsB uint64) bool {
 	}
 	return within(allocsA, allocsB, CountAllocSlack) && within(bytesA, bytesB, CountByteSlack)
 }
+
+// CountAllocBound states the bound of CountsAgree on the allocations, for the texts that describe
+// it: "max(16, 1%)".
+func CountAllocBound() string {
+	return fmt.Sprintf("max(%d, %s)", CountAllocSlack, countPercent())
+}
+
+// CountByteBound states the bound of CountsAgree on the bytes, for the texts that describe it:
+// "max(64 KiB, 1%)".
+func CountByteBound() string {
+	slack := fmt.Sprintf("%d B", CountByteSlack)
+	if CountByteSlack%1024 == 0 {
+		slack = fmt.Sprintf("%d KiB", CountByteSlack/1024)
+	}
+	return fmt.Sprintf("max(%s, %s)", slack, countPercent())
+}
+
+// countPercent is CountTolerance in percent.
+func countPercent() string { return strconv.FormatFloat(CountTolerance*100, 'g', -1, 64) + "%" }
 
 // runnerResult is the line that parserun prints.
 type runnerResult struct {
