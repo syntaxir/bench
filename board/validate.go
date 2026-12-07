@@ -58,11 +58,13 @@ var (
 	markers        = []Marker{MarkerNotYetMeasured, MarkerNotMeasured, MarkerNoEquivalent, MarkerNotWritten, MarkerNotReproducible, MarkerNotHonoured, MarkerGeneratesNothing}
 	unrankedWhy    = []Unranked{UnrankedVariant, UnrankedReference, UnrankedNoisy, UnrankedUnchecked, UnrankedMarked}
 	measures       = []Measure{MeasureTime, MeasureThroughput, MeasurePeakMemory, MeasureAllocBytes, MeasureUnits}
-	outcomes       = []Outcome{OutcomeCompletes, OutcomeUnexpectedEnd, OutcomeControlledStop, OutcomeRunaway, OutcomeCrash}
-	growthClasses  = []string{"linear", "polynomial", "exponential", "undetermined"}
-	verdicts       = []string{"proportional", "grows-faster", "noisy", "undetermined"}
-	latencyKinds   = []string{"short", "first-parse", "edit"}
-	sourceKinds    = []string{"generated", "stored", "reference"}
+	// countKinds are the kinds of the points of the measures that count rather than time.
+	countKinds    = map[Measure]ValueKind{MeasureAllocBytes: KindCounted, MeasureUnits: KindExact}
+	outcomes      = []Outcome{OutcomeCompletes, OutcomeUnexpectedEnd, OutcomeControlledStop, OutcomeRunaway, OutcomeCrash}
+	growthClasses = []string{"linear", "polynomial", "exponential", "undetermined"}
+	verdicts      = []string{"proportional", "grows-faster", "noisy", "undetermined"}
+	latencyKinds  = []string{"short", "first-parse", "edit"}
+	sourceKinds   = []string{"generated", "stored", "reference"}
 )
 
 // ids collects the identifiers of one kind and reports duplicates and empty ones.
@@ -153,7 +155,7 @@ func (v *validator) value(where string, x Value) {
 		if x.Rounds < v.method.MinRounds || x.Rounds > v.method.MaxRounds {
 			v.fail("%s: %d rounds, outside the continuation rule's %d to %d", where, x.Rounds, v.method.MinRounds, v.method.MaxRounds)
 		}
-	case x.Kind == KindExact || x.Kind == KindSingle:
+	case x.Kind == KindExact || x.Kind == KindCounted || x.Kind == KindSingle:
 		if x.Lo != nil || x.Hi != nil || x.AA != nil || x.Noisy || x.Rounds != 0 {
 			v.fail("%s: a value of kind %s with an interval, A/A ratio, noise flag or rounds", where, x.Kind)
 		}
@@ -365,6 +367,11 @@ func (v *validator) board(b *Board) {
 			for name, x := range map[string]Value{"timeNs": r.TimeNs, "bytesPerSecond": r.BytesPerSecond, "allocBytes": r.AllocBytes, "allocs": r.Allocs} {
 				v.value(w+" "+name, x)
 			}
+			for name, x := range map[string]Value{"allocBytes": r.AllocBytes, "allocs": r.Allocs} {
+				if x.Value != nil && x.Kind != KindCounted {
+					v.fail("%s %s: kind %s; allocations are counted", w, name, x.Kind)
+				}
+			}
 			v.rank(w, r, e, &last)
 			// A reference row is an entrant that parses a related language or gives another output on
 			// this grammar, or whose own check decides a case otherwise: it says what it leaves out,
@@ -424,9 +431,9 @@ func (v *validator) board(b *Board) {
 					if o != OutcomeCompletes && i != len(f.Points)-1 {
 						v.fail("%s: points after the first that did not complete", pw)
 					}
-					// Allocated bytes and compute units are exact counts of completed parses.
-					if (f.Measure == MeasureAllocBytes || f.Measure == MeasureUnits) && (p.Value.Kind != KindExact || o != OutcomeCompletes) {
-						v.fail("%s: kind %s, outcome %s; want an exact count of a completed parse", pw, p.Value.Kind, o)
+					// Allocated bytes are counted and compute units exact, both of completed parses.
+					if want, ok := countKinds[f.Measure]; ok && (p.Value.Kind != want || o != OutcomeCompletes) {
+						v.fail("%s: kind %s, outcome %s; want a %s value of a completed parse", pw, p.Value.Kind, o, want)
 						continue
 					}
 					v.rung(pw, false, p.InputBytes, o, p.SweepNs, p.Single, measured{f.Measure, p.Value})

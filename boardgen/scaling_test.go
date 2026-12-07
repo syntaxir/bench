@@ -163,7 +163,7 @@ func TestScalingCards(t *testing.T) {
 		t.Errorf("units: %+v", u.Points)
 	}
 	// The allocated bytes end before the rung whose count is not exact.
-	if a := ss[0].Fits[2]; len(a.Points) != 3 || a.Points[1].Value.Kind != board.KindExact || *a.Points[1].Value.Value != 5000+30*2048 ||
+	if a := ss[0].Fits[2]; len(a.Points) != 3 || a.Points[1].Value.Kind != board.KindCounted || *a.Points[1].Value.Value != 5000+30*2048 ||
 		a.Points[2].InputBytes != 4086 || a.Bound != 1.05 || a.Slope == nil || a.Verdict != "proportional" {
 		t.Errorf("allocated bytes: %+v", a)
 	}

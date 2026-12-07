@@ -92,7 +92,9 @@ type Run struct {
 // sweep's run of the rung, untimed, with the collector off (GOGC=off) and GOMEMLIMIT at the memory
 // cap, so that the collector runs only when the heap reaches the cap. The runner reads the deltas
 // of runtime.MemStats over the parse call: TotalAlloc, Mallocs and NumGC. With no collection
-// during the parse, the counts depend only on the build and the input, and are exact.
+// during the parse, the counts depend on the build and the input and, slightly, on the process:
+// two processes can differ by an allocation or two and by tens to hundreds of bytes, as a library
+// fills a cache or a map grows differently under its per-process random seed (CountsAgree).
 type Count struct {
 	// Outcome is the count run's outcome: completes, or runaway or crash when it did not return
 	// (with the collector off, the heap holds every byte the parse allocates, and the memory cap
@@ -112,9 +114,26 @@ type Count struct {
 	WallNs int64 `json:"wallNs"`
 }
 
-// Exact reports whether the count is exact: its run completed and no collection ran during the
-// parse.
-func (c *Count) Exact() bool { return c != nil && c.Outcome == Completes && c.Collections == 0 }
+// Clean reports whether the count stands for the parse: its run completed and no collection ran
+// during the parse.
+func (c *Count) Clean() bool { return c != nil && c.Outcome == Completes && c.Collections == 0 }
+
+// CountTolerance and CountAllocSlack are how far two counts of one parse may differ and still
+// agree (CountsAgree).
+const (
+	CountTolerance  = 1e-4
+	CountAllocSlack = 2
+)
+
+// CountsAgree reports whether two counts of one parse agree: their bytes and their allocations
+// each within CountTolerance of the larger, or their allocations within CountAllocSlack of each
+// other. Counts of one build and input differ between processes by an allocation or two (a cache
+// that a library fills in one process and not in another, a map that grows otherwise under its
+// per-process random seed), which on a small parse is more than the relative tolerance.
+func CountsAgree(bytesA, allocsA, bytesB, allocsB uint64) bool {
+	near := func(a, b uint64) bool { return float64(max(a, b)-min(a, b)) <= CountTolerance*float64(max(a, b)) }
+	return near(bytesA, bytesB) && near(allocsA, allocsB) || max(allocsA, allocsB)-min(allocsA, allocsB) <= CountAllocSlack
+}
 
 // runnerResult is the line that parserun prints.
 type runnerResult struct {

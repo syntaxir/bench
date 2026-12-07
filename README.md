@@ -77,9 +77,13 @@ part runs the benchmarks whose rows the board shows: `BenchmarkParse`, `Benchmar
 `BenchmarkDocumentEdit` of SyntaxIR's `bench` package. The `alloc` part counts the allocated bytes and
 allocations of every Go row of the board's leaderboard (the `go` and `wedge` parts), untimed: each row
 in a process of its own with the collector off (`GOGC=off`), over 20 operations after the first, as
-`go test -benchmem` reports them per operation, rounded down. Without a collection the counts depend
-only on the build and the input; each row runs twice, and the part fails when the two counts differ
-or when the runtime's trace shows a collection that go test did not force. `go doc ./cmd/timed` describes every file of a
+`go test -benchmem` reports them per operation, rounded down, and fails when the runtime's trace
+shows a collection that go test did not force. Without a collection the counts do not depend on the
+machine, but they are counted, not exact: two processes of one build and input can differ by about
+an allocation, as a library fills a cache in one and not in the other or a map grows differently
+under its per-process random seed. A tenth of the rows, chosen by a hash, run twice, and the part
+fails when the two counts do not agree: bytes and allocations each within 1e-4 of the larger, or
+allocations within 2 (`freshproc.CountsAgree`). `go doc ./cmd/timed` describes every file of a
 capture.
 
 ## Fresh-process parts of the board
@@ -93,7 +97,7 @@ its time, peak memory and compute units; it times nothing, so it runs beside oth
 entrant's run of a rung completes, a count run parses the same input again in a fresh process with
 the collector off (`GOGC=off`, `GOMEMLIMIT` at the memory cap) and records the allocated bytes,
 allocations and collections of the parse call; a tenth of the rungs, chosen by a hash, count twice,
-and the sweep fails if the counts differ. A count is exact when no collection ran during the parse;
+and the sweep fails if the counts do not agree. A count is clean when no collection ran during the parse;
 a scaling ladder's allocated bytes end before its first rung without one, and the hostile corpus
 records its counts without showing them. A run
 completes when it returns the end that its input calls for, a result on a valid input or a syntax

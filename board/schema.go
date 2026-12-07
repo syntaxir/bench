@@ -260,9 +260,13 @@ type ValueKind string
 const (
 	// KindTimed is the median of the rounds of the timed method, with its interval and A/A ratio.
 	KindTimed ValueKind = "timed"
-	// KindExact is a machine-independent value (compute units, allocated bytes, allocations,
+	// KindExact is a machine-independent value that every run of a build reproduces (compute units,
 	// sizes), which has no interval.
 	KindExact ValueKind = "exact"
+	// KindCounted is an allocation count (allocated bytes, allocations) of one run with the
+	// collector off. It does not depend on the machine, and runs of one build and input agree to
+	// within the spread that Method.Runs states, not exactly. It has no interval.
+	KindCounted ValueKind = "counted"
 	// KindSingle is the value of one run, not repeated: the sweep's run of a rung that the timed
 	// part leaves out, for the reason that the rung's Single gives. It has no interval and no A/A
 	// ratio and is never cited as a timed median.
@@ -358,7 +362,7 @@ const (
 	MeasureTime       Measure = "time"        // ns
 	MeasureThroughput Measure = "throughput"  // bytes per second
 	MeasurePeakMemory Measure = "peak-memory" // peak RSS bytes of the measuring process (Method.PeakMemory)
-	MeasureAllocBytes Measure = "alloc-bytes" // exact
+	MeasureAllocBytes Measure = "alloc-bytes" // counted
 	MeasureUnits      Measure = "units"       // exact compute units (SyntaxIR only)
 )
 

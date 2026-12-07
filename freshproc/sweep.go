@@ -98,8 +98,7 @@ func (s Sweep) Run(cases []Case, entrants []Entrant) error {
 
 // count counts the allocations of a completed run of a Go entrant (RunCount), which must end as
 // the sweep's run did (end). A deterministic tenth of the rungs (Sampled) count twice, and counts
-// that differ between the two refuse the sweep: the exact counts of a rung depend only on the
-// build and the input.
+// that do not agree (CountsAgree) refuse the sweep; the count kept is the first.
 func (s Sweep) count(c Case, e Entrant, grammarPath, path string, in []byte, end string) (*Count, error) {
 	r, err := s.countOnce(c, e, grammarPath, path, in, end)
 	if err != nil || !Sampled(c.ID, e.ID, len(in)) {
@@ -109,11 +108,11 @@ func (s Sweep) count(c Case, e Entrant, grammarPath, path string, in []byte, end
 	if err != nil {
 		return nil, err
 	}
-	if r.Exact() && again.Exact() && (r.Bytes != again.Bytes || r.Allocs != again.Allocs) {
-		return nil, fmt.Errorf("%s %s %d: allocation counts not deterministic: %d B in %d allocations, then %d B in %d",
+	if r.Clean() && again.Clean() && !CountsAgree(r.Bytes, r.Allocs, again.Bytes, again.Allocs) {
+		return nil, fmt.Errorf("%s %s %d: allocation counts that do not agree: %d B in %d allocations, then %d B in %d",
 			c.ID, e.ID, len(in), r.Bytes, r.Allocs, again.Bytes, again.Allocs)
 	}
-	r.Repeated = r.Exact() && again.Exact()
+	r.Repeated = r.Clean() && again.Clean()
 	r.WallNs += again.WallNs
 	return r, nil
 }
@@ -130,9 +129,15 @@ func (s Sweep) countOnce(c Case, e Entrant, grammarPath, path string, in []byte,
 }
 
 // Sampled reports whether the sweep counts the allocations of a rung twice: for a deterministic
-// tenth of the rungs, by a hash of the case, the entrant and the input's length.
+// tenth of the rungs, by a hash of the case, the entrant and the input's length (InSample).
 func Sampled(caseID, entrant string, inputBytes int) bool {
-	sum := sha256.Sum256(fmt.Appendf(nil, "%s\x00%s\x00%d", caseID, entrant, inputBytes))
+	return InSample(fmt.Sprintf("%s\x00%s\x00%d", caseID, entrant, inputBytes))
+}
+
+// InSample reports whether a key is in the deterministic tenth of keys whose counts are checked
+// twice: by the first four bytes of its SHA-256.
+func InSample(key string) bool {
+	sum := sha256.Sum256([]byte(key))
 	return binary.BigEndian.Uint32(sum[:4])%10 == 0
 }
 

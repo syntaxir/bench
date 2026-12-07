@@ -23,7 +23,9 @@ func fakeRunner(t *testing.T) string {
 case "$*" in *-count-allocs*)
 	case "$2" in
 	ok) echo "{\"ns\":1,\"end\":\"ok\",\"allocBytes\":4096,\"allocs\":7,\"collections\":0,\"message\":\"GOGC=$GOGC GOMEMLIMIT=$GOMEMLIMIT\"}" ;;
-	drift) echo "{\"ns\":1,\"end\":\"ok\",\"allocBytes\":$(( $$ % 997 + 4096 )),\"allocs\":7,\"collections\":0}" ;;
+	drift|near) n=$(cat "$0.$2" 2>/dev/null || echo 0); echo $((n + 1)) > "$0.$2"
+		step=100; [ "$2" = near ] && step=1
+		echo "{\"ns\":1,\"end\":\"ok\",\"allocBytes\":$(( 4096 + n * step * 160 )),\"allocs\":$(( 7 + n * step )),\"collections\":0}" ;;
 	gc) echo '{"ns":1,"end":"ok","allocBytes":9000,"allocs":9,"collections":3}' ;;
 	flip) echo '{"ns":1,"end":"syntax-error","allocBytes":1,"allocs":1,"collections":0}' ;;
 	bare) echo '{"ns":1,"end":"ok"}' ;;
@@ -32,7 +34,7 @@ case "$*" in *-count-allocs*)
 	exit 0 ;;
 esac
 case "$2" in
-drift|gc|flip|bare|hangcount) echo '{"ns":1500,"end":"ok"}' ;;
+drift|near|gc|flip|bare|hangcount) echo '{"ns":1500,"end":"ok"}' ;;
 ok) echo '{"ns":1500,"end":"ok","units":42,"prepareNs":90000}' ;;
 warm) echo "{\"ns\":800,\"end\":\"ok\",\"iterations\":1234,\"firstNs\":5000,\"p50Ns\":790,\"p99Ns\":1500,\"message\":\"$*\"}" ;;
 jitter) echo "{\"ns\":$(( $$ % 997 + 1000 )),\"end\":\"ok\"}" ;;
@@ -288,13 +290,13 @@ func TestRunCount(t *testing.T) {
 		}
 		r.Count.WallNs = 0
 	}
-	if r.Count == nil || *r.Count != want || !r.Count.Exact() {
+	if r.Count == nil || *r.Count != want || !r.Count.Clean() {
 		t.Errorf("count %+v, want %+v, exact", r.Count, want)
 	}
-	if r, err := count("gc", caps); err != nil || r.Count.Exact() || r.Count.Collections != 3 {
+	if r, err := count("gc", caps); err != nil || r.Count.Clean() || r.Count.Collections != 3 {
 		t.Errorf("a parse with collections: %+v, %v; want a count that is not exact", r.Count, err)
 	}
-	if r, err := count("hangcount", Caps{Wall: 300 * time.Millisecond, MemoryBytes: 4 << 30}); err != nil || r.Count == nil || r.Count.Outcome != Runaway || r.Count.Exact() {
+	if r, err := count("hangcount", Caps{Wall: 300 * time.Millisecond, MemoryBytes: 4 << 30}); err != nil || r.Count == nil || r.Count.Outcome != Runaway || r.Count.Clean() {
 		t.Errorf("a count run at the wall cap: %+v, %v; want a runaway count, not exact", r.Count, err)
 	}
 	if _, err := count("bare", caps); err == nil {
@@ -343,20 +345,49 @@ func TestSweepCounts(t *testing.T) {
 			}
 		case r.Count == nil:
 			t.Errorf("%s %d: no count of a completed run", r.Entrant, r.InputBytes)
-		case r.Count.Repeated != (Sampled(id, r.Entrant, r.InputBytes) && r.Count.Exact()):
+		case r.Count.Repeated != (Sampled(id, r.Entrant, r.InputBytes) && r.Count.Clean()):
 			t.Errorf("%s %d: repeated %v, sampled %v", r.Entrant, r.InputBytes, r.Count.Repeated, Sampled(id, r.Entrant, r.InputBytes))
-		case r.Entrant == "gc" && r.Count.Exact():
+		case r.Entrant == "gc" && r.Count.Clean():
 			t.Errorf("gc %d: a count with collections is exact", r.InputBytes)
 		}
 	}
-	if _, err := sweep(Case{ID: id, Grammar: "json", Valid: true, Make: mk}, Entrant{ID: "drift"}); err == nil || !strings.Contains(err.Error(), "not deterministic") {
-		t.Errorf("differing counts on a sampled rung: %v", err)
+	if _, err := sweep(Case{ID: id, Grammar: "json", Valid: true, Make: mk}, Entrant{ID: "drift"}); err == nil || !strings.Contains(err.Error(), "do not agree") {
+		t.Errorf("counts 100 allocations apart on a sampled rung: %v", err)
+	}
+	// Counts an allocation and 160 B apart agree, and the sweep keeps the first.
+	near := Entrant{ID: "near"}
+	for i := 0; !Sampled(id, near.ID, 1024); i++ {
+		id = fmt.Sprint("n", i)
+	}
+	runs, err = sweep(Case{ID: id, Grammar: "json", Valid: true, Make: mk}, near)
+	if err != nil || runs[0].Count == nil || !runs[0].Count.Repeated || runs[0].Count.Allocs != 7 {
+		t.Errorf("counts that agree: %v, %+v", err, runs[0].Count)
 	}
 	if _, err := sweep(Case{ID: "c", Grammar: "json", Valid: true, Make: mk}, Entrant{ID: "flip"}); err == nil || !strings.Contains(err.Error(), "the count run ended syntax-error") {
 		t.Errorf("a count run that ended otherwise: %v", err)
 	}
 	if runs, err := sweep(Case{ID: "c", Grammar: "json", Valid: true, Make: mk}, Entrant{ID: "ok", TS: true}); err != nil || len(runs) != 4 || runs[0].Outcome != Completes || runs[0].Count != nil {
 		t.Errorf("a TypeScript entrant: %v, %+v; want no count", err, runs)
+	}
+}
+
+// TestCountsAgree checks the agreement of two counts of one parse: within the relative tolerance,
+// or within the slack of allocations.
+func TestCountsAgree(t *testing.T) {
+	for _, tc := range []struct {
+		b1, a1, b2, a2 uint64
+		want           bool
+	}{
+		{8568, 23, 8408, 22, true},                 // one allocation of 160 B on a small parse
+		{14055000, 100038, 14054984, 100038, true}, // 16 B of map growth
+		{88279664, 446312, 88279304, 446307, true}, // within 1e-4 on both
+		{1000, 10, 1000, 13, false},                // three allocations apart, 30%
+		{1 << 30, 1000000, 1<<30 + 1<<20, 1000000 + 101, false},
+		{1 << 30, 1000000, 1<<30 + 1<<20, 1000000, true}, // as many allocations: the slack holds
+	} {
+		if got := CountsAgree(tc.b1, tc.a1, tc.b2, tc.a2); got != tc.want {
+			t.Errorf("CountsAgree(%d, %d, %d, %d) = %v, want %v", tc.b1, tc.a1, tc.b2, tc.a2, got, tc.want)
+		}
 	}
 }
 

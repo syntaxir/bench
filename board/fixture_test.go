@@ -31,8 +31,9 @@ func rank(n int) *int    { return &n }
 func timed(med, lo, hi, aa float64) Value {
 	return Value{Value: f(med), Kind: KindTimed, Lo: f(lo), Hi: f(hi), AA: f(aa), Rounds: 6}
 }
-func exact(x float64) Value  { return Value{Value: f(x), Kind: KindExact} }
-func single(x float64) Value { return Value{Value: f(x), Kind: KindSingle} }
+func exact(x float64) Value   { return Value{Value: f(x), Kind: KindExact} }
+func counted(x float64) Value { return Value{Value: f(x), Kind: KindCounted} }
+func single(x float64) Value  { return Value{Value: f(x), Kind: KindSingle} }
 
 // rung is a hostile run: timed when it completed within the 10 ms to 1 s of a timed rung, a
 // single run otherwise, with the reason.
@@ -146,23 +147,23 @@ func fixture() *Board {
 		},
 		Leaderboard: []Contest{
 			{Grammar: "json", InputBytes: 262144, InputName: "256 KB", OutputClass: ClassTypedValues, Rows: []Row{
-				{Entrant: "go-stdlib/encoding-json", TimeNs: timed(3.50e6, 3.49e6, 3.52e6, 1.000), BytesPerSecond: timed(74.9e6, 74.5e6, 75.1e6, 1.000), AllocBytes: exact(2.19e6), Allocs: exact(53340), Rank: rank(1), VersusFastest: "fastest"},
-				{Entrant: gen, TimeNs: timed(3.89e6, 3.87e6, 3.91e6, 1.003), BytesPerSecond: timed(67.4e6, 67.0e6, 67.7e6, 1.003), AllocBytes: exact(2.58e6), Allocs: exact(260), Rank: rank(2), VersusFastest: "1.11× the fastest's time"},
-				{Entrant: gen + "/limits-off", TimeNs: unsampledValue(timed(3.70e6, 3.68e6, 3.73e6, 1.001)), BytesPerSecond: unsampledValue(timed(70.8e6, 70.3e6, 71.2e6, 1.001)), AllocBytes: exact(2.58e6), Allocs: exact(258), Unranked: UnrankedVariant, VersusFastest: "1.06× the fastest's time"},
+				{Entrant: "go-stdlib/encoding-json", TimeNs: timed(3.50e6, 3.49e6, 3.52e6, 1.000), BytesPerSecond: timed(74.9e6, 74.5e6, 75.1e6, 1.000), AllocBytes: counted(2.19e6), Allocs: counted(53340), Rank: rank(1), VersusFastest: "fastest"},
+				{Entrant: gen, TimeNs: timed(3.89e6, 3.87e6, 3.91e6, 1.003), BytesPerSecond: timed(67.4e6, 67.0e6, 67.7e6, 1.003), AllocBytes: counted(2.58e6), Allocs: counted(260), Rank: rank(2), VersusFastest: "1.11× the fastest's time"},
+				{Entrant: gen + "/limits-off", TimeNs: unsampledValue(timed(3.70e6, 3.68e6, 3.73e6, 1.001)), BytesPerSecond: unsampledValue(timed(70.8e6, 70.3e6, 71.2e6, 1.001)), AllocBytes: counted(2.58e6), Allocs: counted(258), Unranked: UnrankedVariant, VersusFastest: "1.06× the fastest's time"},
 				{Entrant: "syntaxir/ts/generated", TimeNs: timed(9.1e6, 8.2e6, 10.4e6, 1.031), BytesPerSecond: Value{Value: f(28.8e6), Kind: KindTimed, Lo: f(25.2e6), Hi: f(32.0e6), AA: f(1.031), Noisy: true, Rounds: 20}, AllocBytes: marked(MarkerNotMeasured), Allocs: marked(MarkerNotMeasured), Unranked: UnrankedNoisy},
 				{Entrant: "pigeon/go", TimeNs: marked(MarkerNotYetMeasured), BytesPerSecond: marked(MarkerNotYetMeasured), AllocBytes: marked(MarkerNotYetMeasured), Allocs: marked(MarkerNotYetMeasured), Unranked: UnrankedMarked},
 			}},
 			{Grammar: "json", InputBytes: 262144, InputName: "256 KB", OutputClass: ClassMatching, Rows: []Row{
-				{Entrant: "go-stdlib/json-valid", TimeNs: timed(0.314e6, 0.313e6, 0.316e6, 1.0), BytesPerSecond: timed(835e6, 830e6, 838e6, 1.0), AllocBytes: exact(0), Allocs: exact(0), Rank: rank(1), VersusFastest: "fastest"},
-				{Entrant: "syntaxir/go/vm-recursive/recognize", TimeNs: timed(2.53e6, 2.51e6, 2.55e6, 1.002), BytesPerSecond: timed(104e6, 103e6, 105e6, 1.002), AllocBytes: exact(4096), Allocs: exact(3), Rank: rank(2), VersusFastest: "8.06× the fastest's time"},
+				{Entrant: "go-stdlib/json-valid", TimeNs: timed(0.314e6, 0.313e6, 0.316e6, 1.0), BytesPerSecond: timed(835e6, 830e6, 838e6, 1.0), AllocBytes: counted(0), Allocs: counted(0), Rank: rank(1), VersusFastest: "fastest"},
+				{Entrant: "syntaxir/go/vm-recursive/recognize", TimeNs: timed(2.53e6, 2.51e6, 2.55e6, 1.002), BytesPerSecond: timed(104e6, 103e6, 105e6, 1.002), AllocBytes: counted(4096), Allocs: counted(3), Rank: rank(2), VersusFastest: "8.06× the fastest's time"},
 			}},
 			{Grammar: "python", InputBytes: 1048576, InputName: "1 MB", OutputClass: ClassSyntaxTree, Rows: []Row{
 				{Entrant: gen + "/tree", TimeNs: marked(MarkerNotReproducible), BytesPerSecond: marked(MarkerNotReproducible), AllocBytes: marked(MarkerNotReproducible), Allocs: marked(MarkerNotReproducible), Unranked: UnrankedMarked},
 				{Entrant: "tree-sitter/c", TimeNs: marked(MarkerNotYetMeasured), BytesPerSecond: marked(MarkerNotYetMeasured), AllocBytes: marked(MarkerNotYetMeasured), Allocs: marked(MarkerNotYetMeasured), Unranked: UnrankedMarked},
 			}},
 			{Grammar: "calc", InputBytes: 65536, InputName: "64 KB", OutputClass: ClassTypedValues, Rows: []Row{
-				{Entrant: gen, TimeNs: timed(1.20e6, 1.19e6, 1.21e6, 1.001), BytesPerSecond: timed(54.6e6, 54.2e6, 55.1e6, 1.001), AllocBytes: exact(0.9e6), Allocs: exact(120), Rank: rank(1), VersusFastest: "fastest"},
-				{Entrant: "go-stdlib/go-parser", TimeNs: timed(2.10e6, 2.08e6, 2.12e6, 1.000), BytesPerSecond: timed(31.2e6, 30.9e6, 31.5e6, 1.000), AllocBytes: exact(3.4e6), Allocs: exact(41000), Unranked: UnrankedReference,
+				{Entrant: gen, TimeNs: timed(1.20e6, 1.19e6, 1.21e6, 1.001), BytesPerSecond: timed(54.6e6, 54.2e6, 55.1e6, 1.001), AllocBytes: counted(0.9e6), Allocs: counted(120), Rank: rank(1), VersusFastest: "fastest"},
+				{Entrant: "go-stdlib/go-parser", TimeNs: timed(2.10e6, 2.08e6, 2.12e6, 1.000), BytesPerSecond: timed(31.2e6, 30.9e6, 31.5e6, 1.000), AllocBytes: counted(3.4e6), Allocs: counted(41000), Unranked: UnrankedReference,
 					LeavesOut: "a Go expression's syntax tree, not the calculator's values"},
 			}},
 		},
@@ -176,7 +177,7 @@ func fixture() *Board {
 					{InputBytes: 1024, SweepNs: 1e6, Value: timed(9e6, 8e6, 10e6, 1.0)}, {InputBytes: 2048, SweepNs: 1e6, Value: timed(9.5e6, 8.5e6, 10.5e6, 1.0)},
 					{InputBytes: 4096, SweepNs: 1e6, Value: timed(11e6, 10e6, 12e6, 1.0)}, {InputBytes: 8192, Value: single(2.1e9), Single: SingleWarmPeak}}, FromSingleRuns: true},
 				{Measure: MeasureAllocBytes, Bound: 1.05, Verdict: "proportional", Doubling: "2× input → 2.0× allocated bytes", Slope: f(1.00), Points: []Point{
-					{InputBytes: 1024, Value: exact(10240)}, {InputBytes: 2048, Value: exact(20480)}}},
+					{InputBytes: 1024, Value: counted(10240)}, {InputBytes: 2048, Value: counted(20480)}}},
 				{Measure: MeasureUnits, Bound: 1.05, Verdict: "undetermined", Doubling: "too few increments of compute units to fit a slope", SlopeNoisy: true, Points: []Point{
 					{InputBytes: 1024, Value: exact(5000)}, {InputBytes: 2048, Value: exact(5000)}, {InputBytes: 4096, Value: exact(5000)}}},
 			}},
@@ -420,7 +421,7 @@ func liftHold() *Board {
 	}
 	r := &b.Leaderboard[0].Rows[4]
 	*r = Row{Entrant: "pigeon/go", TimeNs: timed(40.1e6, 39.8e6, 40.5e6, 0.997), BytesPerSecond: timed(6.54e6, 6.47e6, 6.59e6, 0.997),
-		AllocBytes: exact(51.2e6), Allocs: exact(812000), Unranked: UnrankedUnchecked}
+		AllocBytes: counted(51.2e6), Allocs: counted(812000), Unranked: UnrankedUnchecked}
 	return b
 }
 

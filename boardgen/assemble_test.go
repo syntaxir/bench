@@ -221,7 +221,7 @@ func TestBuild(t *testing.T) {
 			}
 		}
 	}
-	if r := byEntrant["syntaxir/go/generated"]; r.AllocBytes.Kind != board.KindExact || *r.AllocBytes.Value != 2*1000000*11/10 || *r.Allocs.Value != 3 || r.TimeNs.AA == nil {
+	if r := byEntrant["syntaxir/go/generated"]; r.AllocBytes.Kind != board.KindCounted || *r.AllocBytes.Value != 2*1000000*11/10 || *r.Allocs.Value != 3 || r.TimeNs.AA == nil {
 		t.Errorf("ParseValue's row: %v B, %v allocs, %+v", *r.AllocBytes.Value, *r.Allocs.Value, r)
 	}
 	if r := byEntrant["syntaxir/go/closure/bytes"]; r.TimeNs.Kind != board.KindTimed || r.TimeNs.AA != nil || r.Rank != nil {
@@ -353,8 +353,10 @@ func TestMethodPinsTheRule(t *testing.T) {
 	}
 	for _, s := range []string{"empty input with the case's options, untimed", "the process's second parse", "prepareNs",
 		"first-parse latency", "at most 1 s", "at least 10 ms", "at most half the memory cap", "ended without completing",
-		"too slow or too fast", "too large for a warm run", "collector off (GOGC=off)", "B/op and allocs/op", "runs twice",
-		"GOMEMLIMIT at the memory cap", "a tenth of the rungs", "first rung without an exact count", "recorded in the sweep's raw results but not shown"} {
+		"too slow or too fast", "too large for a warm run", "counted once with the collector off (GOGC=off)", "B/op and allocs/op",
+		"GOMEMLIMIT at the memory cap", "first rung without a clean count", "recorded in the sweep's raw results but not shown",
+		"counted, not exact", "160 B in encoding/json", "16 to 32 B in SyntaxIR", "per-process random seeds", "A tenth of the rows and rungs",
+		"within 1e-4 of the larger, or their allocations within 2", "Compute units and sizes are exact"} {
 		if !strings.Contains(m.Runs, s) {
 			t.Errorf("the runs text does not state %q: %s", s, m.Runs)
 		}

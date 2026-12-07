@@ -101,7 +101,7 @@ func TestLeaderboard(t *testing.T) {
 			t.Errorf("%s: throughput %+v", r.Entrant, r.BytesPerSecond)
 		}
 		// The alloc part's counts, exact.
-		if r.AllocBytes.Kind != board.KindExact || *r.AllocBytes.Value != 11 || r.Allocs.Kind != board.KindExact || *r.Allocs.Value != 2 {
+		if r.AllocBytes.Kind != board.KindCounted || *r.AllocBytes.Value != 11 || r.Allocs.Kind != board.KindCounted || *r.Allocs.Value != 2 {
 			t.Errorf("%s: allocations %+v %+v", r.Entrant, r.AllocBytes, r.Allocs)
 		}
 	}
@@ -171,9 +171,9 @@ func TestReadAllocs(t *testing.T) {
 		t.Errorf("ReadAllocs = %+v", got)
 	}
 	for _, bad := range []string{
-		"BenchmarkX 20 1 B/op 1 allocs/op\n",                                  // before a part line
-		"part: go\nBenchmarkX 20 1 B/op\n",                                   // no allocations
-		"part: go\nBenchmarkX 20 -1 B/op 1 allocs/op\n",                      // negative
+		"BenchmarkX 20 1 B/op 1 allocs/op\n",                                             // before a part line
+		"part: go\nBenchmarkX 20 1 B/op\n",                                               // no allocations
+		"part: go\nBenchmarkX 20 -1 B/op 1 allocs/op\n",                                  // negative
 		"part: go\nBenchmarkX 20 1 B/op 1 allocs/op\nBenchmarkX 20 1 B/op 1 allocs/op\n", // twice
 		"part: go\npart: go\n",
 	} {

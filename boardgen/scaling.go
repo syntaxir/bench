@@ -44,8 +44,8 @@ type ladderKey struct {
 // in the ladder's order: a marker where the entrant does not parse the grammar or has no runs, and
 // otherwise its fits. The throughput fit plots bytes per second and carries the slope and verdict
 // of the time; the peak-memory fit the peak resident memory of the process; the allocated-bytes fit,
-// for a Go entrant, the exact allocated bytes of the parse (freshproc.Count), up to its last rung
-// with an exact count; the units fit, for an entrant that counts them, the exact compute units of
+// for a Go entrant, the counted allocated bytes of the parse (freshproc.Count), up to its last rung
+// with a clean count; the units fit, for an entrant that counts them, the exact compute units of
 // the parse. A rung's time and peak memory are
 // timed values where the timed part measured it, and the sweep's single run otherwise; a series
 // ends at its first rung that did not complete, whose point carries the outcome, with the time of
@@ -113,8 +113,9 @@ func seriesFits(c freshproc.Case, e freshproc.Entrant, rungs []int, sweep map[la
 		return nil, err
 	}
 	var times, peaks, units, allocs []point
-	// A Go entrant's allocated bytes are exact until a rung whose count is not: the collector ran
-	// during its parse, or its count run, with the collector off, did not return. The fit ends there.
+	// A Go entrant's allocated bytes are counted until a rung whose count is not clean: the collector
+	// ran during its parse, or its count run, with the collector off, did not return. The fit ends
+	// there.
 	counting := !e.TS
 	for _, r := range rs {
 		o, msg := r.outcome, r.message
@@ -134,9 +135,9 @@ func seriesFits(c freshproc.Case, e freshproc.Entrant, rungs []int, sweep map[la
 			switch {
 			case r.count == nil:
 				return nil, fmt.Errorf("%s %s %d: no allocation count of a completed run of a Go entrant", c.ID, e.ID, r.n)
-			case r.count.Exact():
+			case r.count.Clean():
 				b := float64(r.count.Bytes)
-				allocs = append(allocs, point{n: r.n, v: board.Value{Value: &b, Kind: board.KindExact}})
+				allocs = append(allocs, point{n: r.n, v: board.Value{Value: &b, Kind: board.KindCounted}})
 			default:
 				counting = false
 			}

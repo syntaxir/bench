@@ -11,13 +11,13 @@ import (
 	"github.com/syntaxir/bench/scaling"
 )
 
-// TestCountsAreDeterministic checks, on the real runners, that the allocation counts of a parse
-// with the collector off depend only on the build and the input: every Go entrant counts each case
-// of both corpora at small rungs twice, in two fresh processes, and both runs must return the same
-// way, with no collection, and with equal counts. A parse that stops at the entrant's own limit
+// TestCountsAgree checks, on the real runners, that the allocation counts of a parse with the
+// collector off are reproducible: every Go entrant counts each case of both corpora at small rungs
+// twice, in two fresh processes, and both runs must return the same way, with no collection, and
+// with counts that agree (freshproc.CountsAgree). A parse that stops at the entrant's own limit
 // counts like one that completes. It builds the runners against the SyntaxIR checkout that SXIR_BENCH_MAIN names, and is
 // skipped without one.
-func TestCountsAreDeterministic(t *testing.T) {
+func TestCountsAgree(t *testing.T) {
 	root := os.Getenv("SXIR_BENCH_MAIN")
 	if root == "" {
 		t.Skip("SXIR_BENCH_MAIN names no SyntaxIR checkout")
@@ -32,8 +32,8 @@ func TestCountsAreDeterministic(t *testing.T) {
 	}
 	caps := freshproc.Caps{Wall: 30 * time.Second, MemoryBytes: 4 << 30}
 	dir := t.TempDir()
-	counted := 0
-	defer func() { t.Logf("%d parses counted twice", counted) }()
+	counted, differ := 0, 0
+	defer func() { t.Logf("%d parses counted twice, %d with counts that differ", counted, differ) }()
 	for _, c := range append(append([]freshproc.Case{}, scaling.Cases...), hostile.Cases...) {
 		g := freshproc.Grammars[c.Grammar]
 		for _, size := range []int{1 << 10, 4 << 10} {
@@ -63,6 +63,9 @@ func TestCountsAreDeterministic(t *testing.T) {
 					t.Errorf("%s %s %d: ended %s, then %s", c.ID, e.ID, len(in), ends[0], ends[1])
 				}
 				if counts[0].Bytes != counts[1].Bytes || counts[0].Allocs != counts[1].Allocs {
+					differ++
+				}
+				if !freshproc.CountsAgree(counts[0].Bytes, counts[0].Allocs, counts[1].Bytes, counts[1].Allocs) {
 					t.Errorf("%s %s %d: %d B in %d allocations, then %d B in %d", c.ID, e.ID, len(in),
 						counts[0].Bytes, counts[0].Allocs, counts[1].Bytes, counts[1].Allocs)
 				}

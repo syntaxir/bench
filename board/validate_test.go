@@ -115,11 +115,13 @@ func TestValidateRejects(t *testing.T) {
 		{"single rung that did not end, but stopped", func(b *Board) { b.Hostile.Cells[0].Runs[1].Single = SingleFast }, "a single run that ended controlled-stop"},
 		{"fast rung over the floor", func(b *Board) { b.Hostile.Cells[2].Runs[1].TimeNs = single(2e7) }, "fast, but its parse took 2e+07 ns"},
 		{"slow rung within a second", func(b *Board) { b.Hostile.Cells[4].Runs[0].TimeNs = single(9e8) }, "slow, but its parse took 9e+08 ns"},
-		{"allocated bytes of a single run", func(b *Board) { b.Scaling[0].Series[0].Fits[2].Points[1].Value = single(20480) }, "kind single, outcome completes; want an exact count of a completed parse"},
+		{"allocated bytes of a single run", func(b *Board) { b.Scaling[0].Series[0].Fits[2].Points[1].Value = single(20480) }, "kind single, outcome completes; want a counted value of a completed parse"},
+		{"exact allocated bytes", func(b *Board) { b.Scaling[0].Series[0].Fits[2].Points[1].Value = exact(20480) }, "kind exact, outcome completes; want a counted value"},
+		{"exact allocations on a row", func(b *Board) { b.Leaderboard[0].Rows[0].Allocs = exact(53340) }, "allocs: kind exact; allocations are counted"},
 		{"allocated bytes of a stopped run", func(b *Board) {
 			p := &b.Scaling[0].Series[0].Fits[2].Points[1]
 			p.Outcome, p.Message = OutcomeRunaway, "killed at the memory cap"
-		}, "kind exact, outcome runaway; want an exact count"},
+		}, "kind counted, outcome runaway; want a counted value"},
 		{"fast scaling rung", func(b *Board) { b.Scaling[0].Series[0].Fits[1].Points[3].Single = SingleFast }, "fast on a scaling rung"},
 		{"warm-peak hostile rung", func(b *Board) { b.Hostile.Cells[2].Runs[1].Single = SingleWarmPeak }, "warm-peak on a hostile rung"},
 		{"warm-peak rung within half the cap", func(b *Board) { b.Scaling[0].Series[0].Fits[1].Points[3].Value = single(1.9e9) }, "warm-peak, but its peak of 1.9e+09 bytes"},

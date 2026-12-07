@@ -1,12 +1,16 @@
 package main
 
 import (
+	"cmp"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/syntaxir/bench/freshproc"
 )
 
 // allocProbe builds a test binary whose benchmark allocates one 1 MiB slice per operation, and
@@ -82,25 +86,40 @@ func TestAllocRunCountsWithTheCollectorOff(t *testing.T) {
 
 // TestMeasureAllocs checks that two runs of a row must count alike, and the file's lines.
 func TestMeasureAllocs(t *testing.T) {
-	runs := map[string][]allocCount{
-		"BenchmarkParse/JSON/closure/codepoints": {{2048, 12}, {2048, 12}},
-		"BenchmarkParse/JSON/bytecode/bytes":     {{100, 1}, {100, 1}},
+	// A row in the sample of the go part and one outside it.
+	var in, out string
+	for i := 0; in == "" || out == ""; i++ {
+		row := fmt.Sprintf("BenchmarkParse/W%d/closure/codepoints", i)
+		if freshproc.InSample("go\x00" + row) {
+			in = cmp.Or(in, row)
+		} else {
+			out = cmp.Or(out, row)
+		}
 	}
+	var runs map[string][]allocCount
+	calls := map[string]int{}
 	run := func(row string) (allocCount, error) {
+		calls[row]++
 		c := runs[row][0]
 		runs[row] = runs[row][1:]
 		return c, nil
 	}
-	out, err := measureAllocs([]string{"BenchmarkParse/JSON/closure/codepoints", "BenchmarkParse/JSON/bytecode/bytes"}, run)
+	// Counts an allocation and 8 B/op apart agree; the first is kept.
+	runs = map[string][]allocCount{in: {{2048, 12}, {2056, 13}}, out: {{100, 1}}}
+	got, err := measureAllocs("go", []string{in, out}, run)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := "BenchmarkParse/JSON/closure/codepoints 20 2048 B/op 12 allocs/op\nBenchmarkParse/JSON/bytecode/bytes 20 100 B/op 1 allocs/op\n"; string(out) != want {
-		t.Errorf("measureAllocs =\n%s", out)
+	if want := in + " 20 2048 B/op 12 allocs/op\n" + out + " 20 100 B/op 1 allocs/op\n"; string(got) != want {
+		t.Errorf("measureAllocs =\n%s", got)
 	}
-	runs["BenchmarkX"] = []allocCount{{2048, 12}, {2056, 12}}
-	if _, err := measureAllocs([]string{"BenchmarkX"}, run); err == nil || !strings.Contains(err.Error(), "not deterministic") {
-		t.Errorf("differing runs: %v", err)
+	if calls[in] != 2 || calls[out] != 1 {
+		t.Errorf("runs: %v; want the sampled row twice and the other once", calls)
+	}
+	// Counts three allocations and 30% apart do not.
+	runs = map[string][]allocCount{in: {{1000, 10}, {1300, 13}}}
+	if _, err := measureAllocs("go", []string{in}, run); err == nil || !strings.Contains(err.Error(), "do not agree") {
+		t.Errorf("disagreeing runs: %v", err)
 	}
 }
 

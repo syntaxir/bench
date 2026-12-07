@@ -393,11 +393,11 @@
           },
           "allocBytes": {
             "value": 2190000,
-            "kind": "exact"
+            "kind": "counted"
           },
           "allocs": {
             "value": 53340,
-            "kind": "exact"
+            "kind": "counted"
           },
           "rank": 1,
           "versusFastest": "fastest"
@@ -422,11 +422,11 @@
           },
           "allocBytes": {
             "value": 2580000,
-            "kind": "exact"
+            "kind": "counted"
           },
           "allocs": {
             "value": 260,
-            "kind": "exact"
+            "kind": "counted"
           },
           "rank": 2,
           "versusFastest": "1.11× the fastest's time"
@@ -449,11 +449,11 @@
           },
           "allocBytes": {
             "value": 2580000,
-            "kind": "exact"
+            "kind": "counted"
           },
           "allocs": {
             "value": 258,
-            "kind": "exact"
+            "kind": "counted"
           },
           "unranked": "variant",
           "versusFastest": "1.06× the fastest's time"
@@ -529,11 +529,11 @@
           },
           "allocBytes": {
             "value": 0,
-            "kind": "exact"
+            "kind": "counted"
           },
           "allocs": {
             "value": 0,
-            "kind": "exact"
+            "kind": "counted"
           },
           "rank": 1,
           "versusFastest": "fastest"
@@ -558,11 +558,11 @@
           },
           "allocBytes": {
             "value": 4096,
-            "kind": "exact"
+            "kind": "counted"
           },
           "allocs": {
             "value": 3,
-            "kind": "exact"
+            "kind": "counted"
           },
           "rank": 2,
           "versusFastest": "8.06× the fastest's time"
@@ -635,11 +635,11 @@
           },
           "allocBytes": {
             "value": 900000,
-            "kind": "exact"
+            "kind": "counted"
           },
           "allocs": {
             "value": 120,
-            "kind": "exact"
+            "kind": "counted"
           },
           "rank": 1,
           "versusFastest": "fastest"
@@ -664,11 +664,11 @@
           },
           "allocBytes": {
             "value": 3400000,
-            "kind": "exact"
+            "kind": "counted"
           },
           "allocs": {
             "value": 41000,
-            "kind": "exact"
+            "kind": "counted"
           },
           "unranked": "reference",
           "leavesOut": "a Go expression's syntax tree, not the calculator's values"
@@ -828,14 +828,14 @@
                   "inputBytes": 1024,
                   "value": {
                     "value": 10240,
-                    "kind": "exact"
+                    "kind": "counted"
                   }
                 },
                 {
                   "inputBytes": 2048,
                   "value": {
                     "value": 20480,
-                    "kind": "exact"
+                    "kind": "counted"
                   }
                 }
               ],

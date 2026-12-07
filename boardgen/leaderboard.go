@@ -56,7 +56,7 @@ func throughput(t board.Value, inputBytes int64) board.Value {
 }
 
 // Alloc is the allocated bytes and allocations of one operation of a row, as the alloc part counts
-// them with the collector off: exact for a build and an input.
+// them with the collector off: counted values (board.KindCounted).
 type Alloc struct{ Bytes, Allocs int64 }
 
 // ReadAllocs reads the alloc part's results (results-alloc.txt): after each "part: NAME" line, a line
@@ -94,7 +94,7 @@ func ReadAllocs(data []byte) (map[string]map[string]Alloc, error) {
 	return out, nil
 }
 
-// allocValues returns a row's allocated bytes and allocations from its part's counts: exact values,
+// allocValues returns a row's allocated bytes and allocations from its part's counts: counted values,
 // or the marker not-yet-measured for a part that has no counts (the TypeScript part).
 func allocValues(part Part, name string) (bytes, allocs board.Value, err error) {
 	if part.Allocs == nil {
@@ -106,7 +106,7 @@ func allocValues(part Part, name string) (bytes, allocs board.Value, err error) 
 		return board.Value{}, board.Value{}, fmt.Errorf("%s %s: no allocation counts", part.Name, name)
 	}
 	b, n := float64(a.Bytes), float64(a.Allocs)
-	return board.Value{Value: &b, Kind: board.KindExact}, board.Value{Value: &n, Kind: board.KindExact}, nil
+	return board.Value{Value: &b, Kind: board.KindCounted}, board.Value{Value: &n, Kind: board.KindCounted}, nil
 }
 
 // Leaderboard builds the contests from the timed parts: every row that board.PlaceRow places, in

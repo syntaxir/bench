@@ -9,21 +9,25 @@ import (
 	"strings"
 
 	"github.com/syntaxir/bench/board"
+	"github.com/syntaxir/bench/freshproc"
 )
 
-// The alloc part measures the allocated bytes and allocations of every Go row of the board, exactly:
-// untimed, each row in a process of its own, with the collector off (GOGC=off), over allocIterations
+// The alloc part counts the allocated bytes and allocations of every Go row of the board: untimed,
+// each row once in a process of its own, with the collector off (GOGC=off), over allocIterations
 // operations after the benchmark's first, as go test -benchmem reports them (the delta of
 // runtime.MemStats' TotalAlloc and Mallocs over the operations, divided by their number and rounded
-// down). With no collection inside the operations, the counts depend only on the build and the
-// input; each row runs twice, and differing counts fail the part. go test collects once before the
-// operations (runtime.GC, which GOGC=off leaves in place, labelled forced); a collection that the
-// heap triggers fails the part, read from the runtime's trace of collections (GODEBUG=gctrace=1).
+// down). With no collection inside the operations, the counts depend on the build and the input and
+// differ between processes only slightly (freshproc.CountsAgree); a deterministic tenth of the rows
+// (freshproc.InSample) run twice, and counts that do not agree fail the part. go test collects once
+// before the operations (runtime.GC, which GOGC=off leaves in place, labelled forced); a collection
+// that the heap triggers fails the part, read from the runtime's trace of collections
+// (GODEBUG=gctrace=1).
 // GOMEMLIMIT bounds the heap, so that a row that allocates too much is collected, and so fails,
 // instead of exhausting the machine.
 
 // allocMethod is the header line of the alloc part that states how it counts.
-var allocMethod = fmt.Sprintf("alloc-method: GOGC=off GOMEMLIMIT=%s, %d operations after the first, one process per row, twice", allocMemLimit, allocIterations)
+var allocMethod = fmt.Sprintf("alloc-method: GOGC=off GOMEMLIMIT=%s, %d operations after the first, one process per row, a tenth twice within %g or %d allocations",
+	allocMemLimit, allocIterations, freshproc.CountTolerance, freshproc.CountAllocSlack)
 
 // allocIterations is the number of operations of an allocation run.
 const allocIterations = 20
@@ -109,22 +113,25 @@ func allocRows(part string, units []goUnit, listRows func(goUnit) ([]string, err
 	return rows, nil
 }
 
-// measureAllocs runs every row twice by run and returns the results in benchfmt, one line per row
-// ("NAME 20 B B/op A allocs/op"). Two runs of a row that count differently fail it.
-func measureAllocs(rows []string, run func(row string) (allocCount, error)) ([]byte, error) {
+// measureAllocs runs every row once by run, and the rows in the sample (freshproc.InSample of the
+// part and the row) twice, and returns the first counts in benchfmt, one line per row
+// ("NAME 20 B B/op A allocs/op"). Two runs of a row whose counts do not agree fail it.
+func measureAllocs(part string, rows []string, run func(row string) (allocCount, error)) ([]byte, error) {
 	var b bytes.Buffer
 	for _, row := range rows {
 		first, err := run(row)
 		if err != nil {
 			return nil, err
 		}
-		second, err := run(row)
-		if err != nil {
-			return nil, err
-		}
-		if first != second {
-			return nil, fmt.Errorf("%s: two allocation runs counted %d B in %d allocations and %d B in %d: the counts are not deterministic",
-				row, first.bytes, first.allocs, second.bytes, second.allocs)
+		if freshproc.InSample(part + "\x00" + row) {
+			second, err := run(row)
+			if err != nil {
+				return nil, err
+			}
+			if !freshproc.CountsAgree(uint64(first.bytes), uint64(first.allocs), uint64(second.bytes), uint64(second.allocs)) {
+				return nil, fmt.Errorf("%s: two allocation runs counted %d B in %d allocations and %d B in %d, which do not agree",
+					row, first.bytes, first.allocs, second.bytes, second.allocs)
+			}
 		}
 		fmt.Fprintf(&b, "%s %d %d B/op %d allocs/op\n", row, allocIterations, first.bytes, first.allocs)
 	}
@@ -163,7 +170,7 @@ func captureAllocs(c *timedConfig, part string, suites []goSuite) ([]byte, error
 	for _, u := range units {
 		unitOf[u.name] = u
 	}
-	return measureAllocs(rows, func(row string) (allocCount, error) {
+	return measureAllocs(part, rows, func(row string) (allocCount, error) {
 		top, _, _ := strings.Cut(row, "/")
 		u := unitOf[top]
 		fmt.Fprintf(os.Stderr, "alloc %s %s\n", part, row)
