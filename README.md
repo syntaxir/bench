@@ -79,11 +79,12 @@ allocations of every Go row of the board's leaderboard (the `go` and `wedge` par
 in a process of its own with the collector off (`GOGC=off`), over 20 operations after the first, as
 `go test -benchmem` reports them per operation, rounded down, and fails when the runtime's trace
 shows a collection that go test did not force. Without a collection the counts do not depend on the
-machine, but they are counted, not exact: two processes of one build and input can differ by about
-an allocation, as a library fills a cache in one and not in the other or a map grows differently
-under its per-process random seed. A tenth of the rows, chosen by a hash, run twice, and the part
-fails when the two counts do not agree: bytes and allocations each within 1e-4 of the larger, or
-allocations within 2 (`freshproc.CountsAgree`). `go doc ./cmd/timed` describes every file of a
+machine, but they are counted, not exact: about one parse in a hundred counts otherwise than
+another process of the same build and input, typically by 1 to 3 allocations and tens to hundreds of
+bytes, as a library fills a cache in one and not in the other or a map grows differently under its
+per-process random seed; the largest difference observed was 6 allocations and 43 KB (0.6%). A
+tenth of the rows, chosen by a hash, run twice, and the part fails when the two counts do not agree:
+allocations within max(16, 1%) and bytes within max(64 KiB, 1%) (`freshproc.CountsAgree`). `go doc ./cmd/timed` describes every file of a
 capture.
 
 ## Fresh-process parts of the board

@@ -378,12 +378,16 @@ func TestCountsAgree(t *testing.T) {
 		b1, a1, b2, a2 uint64
 		want           bool
 	}{
-		{8568, 23, 8408, 22, true},                 // one allocation of 160 B on a small parse
-		{14055000, 100038, 14054984, 100038, true}, // 16 B of map growth
-		{88279664, 446312, 88279304, 446307, true}, // within 1e-4 on both
-		{1000, 10, 1000, 13, false},                // three allocations apart, 30%
-		{1 << 30, 1000000, 1<<30 + 1<<20, 1000000 + 101, false},
-		{1 << 30, 1000000, 1<<30 + 1<<20, 1000000, true}, // as many allocations: the slack holds
+		{8568, 23, 8408, 22, true},                         // one allocation of 160 B on a small parse
+		{14055000, 100038, 14054984, 100038, true},         // 16 B of map growth
+		{7407016, 8665, 7449648, 8671, true},               // a map's extra table: 6 allocations, 43 KB
+		{1000, 10, 1000, 26, true},                         // 16 allocations: the slack
+		{1000, 10, 1000, 27, false},                        // 17 allocations, over 1%
+		{1 << 30, 1000000, 1<<30 + 1<<20, 1010000, true},   // 1 MiB and 1% of each: the tolerance
+		{1 << 30, 1000000, 1<<30 + 11<<20, 1000000, false}, // 11 MiB, over 1% of the bytes
+		{1 << 30, 1000000, 1 << 30, 1011000, false},        // over 1% of the allocations
+		{100, 1, 100 + 64<<10, 1, true},                    // 64 KiB: the byte slack
+		{100, 1, 101 + 64<<10, 1, false},
 	} {
 		if got := CountsAgree(tc.b1, tc.a1, tc.b2, tc.a2); got != tc.want {
 			t.Errorf("CountsAgree(%d, %d, %d, %d) = %v, want %v", tc.b1, tc.a1, tc.b2, tc.a2, got, tc.want)

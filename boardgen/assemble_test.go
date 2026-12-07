@@ -355,8 +355,9 @@ func TestMethodPinsTheRule(t *testing.T) {
 		"first-parse latency", "at most 1 s", "at least 10 ms", "at most half the memory cap", "ended without completing",
 		"too slow or too fast", "too large for a warm run", "counted once with the collector off (GOGC=off)", "B/op and allocs/op",
 		"GOMEMLIMIT at the memory cap", "first rung without a clean count", "recorded in the sweep's raw results but not shown",
-		"counted, not exact", "160 B in encoding/json", "16 to 32 B in SyntaxIR", "per-process random seeds", "A tenth of the rows and rungs",
-		"within 1e-4 of the larger, or their allocations within 2", "Compute units and sizes are exact"} {
+		"counted, not exact", "about one parse in a hundred", "1 to 3 allocations", "6 allocations and 43 KB (0.6%)",
+		"per-process random seed", "A tenth of the rows and rungs", "allocations are within max(16, 1%)", "bytes within max(64 KiB, 1%)",
+		"Compute units and sizes are exact"} {
 		if !strings.Contains(m.Runs, s) {
 			t.Errorf("the runs text does not state %q: %s", s, m.Runs)
 		}

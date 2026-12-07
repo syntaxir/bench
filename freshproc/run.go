@@ -107,7 +107,7 @@ type Count struct {
 	Collections uint32 `json:"collections"`
 	// Message is the runner's error message, or how the process ended.
 	Message string `json:"message,omitempty"`
-	// Repeated marks a count that the sweep's sample ran twice, with equal counts.
+	// Repeated marks a count that the sweep's sample ran twice, with counts that agree.
 	Repeated bool `json:"repeated,omitempty"`
 	// WallNs is the wall time of the count's runs, both of a repeated count: what counting adds
 	// to the sweep.
@@ -118,21 +118,28 @@ type Count struct {
 // during the parse.
 func (c *Count) Clean() bool { return c != nil && c.Outcome == Completes && c.Collections == 0 }
 
-// CountTolerance and CountAllocSlack are how far two counts of one parse may differ and still
-// agree (CountsAgree).
+// CountTolerance, CountAllocSlack and CountByteSlack are how far two counts of one parse may differ
+// and still agree (CountsAgree).
 const (
-	CountTolerance  = 1e-4
-	CountAllocSlack = 2
+	CountTolerance  = 0.01
+	CountAllocSlack = 16
+	CountByteSlack  = 64 << 10
 )
 
-// CountsAgree reports whether two counts of one parse agree: their bytes and their allocations
-// each within CountTolerance of the larger, or their allocations within CountAllocSlack of each
-// other. Counts of one build and input differ between processes by an allocation or two (a cache
-// that a library fills in one process and not in another, a map that grows otherwise under its
-// per-process random seed), which on a small parse is more than the relative tolerance.
+// CountsAgree reports whether two counts of one parse agree: their allocations within
+// max(CountAllocSlack, CountTolerance of the larger) of each other, and their bytes within
+// max(CountByteSlack, CountTolerance of the larger). About one parse in a hundred counts otherwise
+// than another process of the same build and input, typically by 1 to 3 allocations and tens to
+// hundreds of bytes (a cache that a library fills in one process and not in another, a map that
+// grows otherwise under its per-process random seed); the largest difference observed was 6
+// allocations and 43 KB (0.6%), when a map took one more table. The check catches a fault of the
+// measurement, not this spread.
 func CountsAgree(bytesA, allocsA, bytesB, allocsB uint64) bool {
-	near := func(a, b uint64) bool { return float64(max(a, b)-min(a, b)) <= CountTolerance*float64(max(a, b)) }
-	return near(bytesA, bytesB) && near(allocsA, allocsB) || max(allocsA, allocsB)-min(allocsA, allocsB) <= CountAllocSlack
+	within := func(a, b, slack uint64) bool {
+		d := max(a, b) - min(a, b)
+		return d <= slack || float64(d) <= CountTolerance*float64(max(a, b))
+	}
+	return within(allocsA, allocsB, CountAllocSlack) && within(bytesA, bytesB, CountByteSlack)
 }
 
 // runnerResult is the line that parserun prints.

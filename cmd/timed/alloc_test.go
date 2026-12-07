@@ -116,8 +116,8 @@ func TestMeasureAllocs(t *testing.T) {
 	if calls[in] != 2 || calls[out] != 1 {
 		t.Errorf("runs: %v; want the sampled row twice and the other once", calls)
 	}
-	// Counts three allocations and 30% apart do not.
-	runs = map[string][]allocCount{in: {{1000, 10}, {1300, 13}}}
+	// Counts 30 allocations apart do not.
+	runs = map[string][]allocCount{in: {{1000, 10}, {1000, 40}}}
 	if _, err := measureAllocs("go", []string{in}, run); err == nil || !strings.Contains(err.Error(), "do not agree") {
 		t.Errorf("disagreeing runs: %v", err)
 	}

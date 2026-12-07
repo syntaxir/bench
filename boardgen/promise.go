@@ -87,11 +87,14 @@ const Runs = "A fresh-process run of one parse (a sweep run, a hostile run, a si
 	"the same input with GOMEMLIMIT at the memory cap and counts the deltas over the parse call. A count is clean when " +
 	"no collection ran during the parse; a scaling series' allocated bytes end before its first rung without a clean " +
 	"count, and the counts of the hostile rungs are recorded in the sweep's raw results but not shown. Counts do not " +
-	"depend on the machine, but they are counted, not exact: two processes of one build and input can differ, by " +
-	"about one allocation and 160 B in encoding/json and by 16 to 32 B in SyntaxIR, where maps grow differently " +
-	"under their per-process random seeds. A tenth of the rows and rungs, chosen by a hash, count twice, and two " +
-	"counts agree when their bytes and allocations are each within 1e-4 of the larger, or their allocations within 2; " +
-	"counts that do not agree fail the capture, which keeps the first. Compute units and sizes are exact."
+	"depend on the machine, but they are counted, not exact: about one parse in a hundred counts otherwise than " +
+	"another process of the same build and input, typically by 1 to 3 allocations and tens to hundreds of bytes, as a " +
+	"library fills a cache in one process and not in another or a map grows differently under its per-process random " +
+	"seed; the largest difference observed was 6 allocations and 43 KB (0.6%). This spread does not move the " +
+	"verdicts, whose bound on the slope of allocated bytes is 1.05. A tenth of the rows and rungs, chosen by a hash, " +
+	"count twice, and two counts agree when their allocations are within max(16, 1%) and their bytes within " +
+	"max(64 KiB, 1%); counts that do not agree fail the capture, which keeps the first. Compute units and sizes are " +
+	"exact."
 
 // PromiseHolds is the board's definition of a control that holds its predicted class, the text of
 // Method.PromiseHolds.
