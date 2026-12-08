@@ -106,8 +106,10 @@ The journal's first line is a manifest of what the part measures (the commits of
 the harness, the toolchain, the machine and the method's parameters), and a part with another
 manifest refuses to mix with it; each part carries its own manifest, so a capture needs none of its
 own. The failures at the end of a stopped part's journal, which may have stopped it, are tried
-again rather than replayed, and the lock, window, power and pins are checked before every process
-or run. A resumed part replays its journal, whose samples decide the rounds as they did,
+again rather than replayed, and a retry replaces the failure in the journal, so that every value
+has one outcome and a board refuses a part with two runs of one. The lock, window, power and pins
+are checked before every process or run, and the pins (the counts depend on the build) before every
+row of the untimed alloc part. A resumed part replays its journal, whose samples decide the rounds as they did,
 and measures the rest; a part whose results file carries the same manifest (`capture-manifest:`)
 is kept, a rejected one is measured again, and `-fresh` measures every selected part over. A timed
 part may resume in a later window on the same machine with the same pins and parameters: its header

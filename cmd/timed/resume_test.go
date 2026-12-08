@@ -318,10 +318,33 @@ func TestProcsRetryTheFailuresThatStoppedIt(t *testing.T) {
 	if len(ps.done) != 1 {
 		t.Errorf("replayed %d atoms, want only the completed one", len(ps.done))
 	}
-	for i := range freshproc.MaxFailures {
+	// The resumed part is stopped after two retries, and resumed again: the retried processes
+	// replace their failed records and replay, and the three failures after them run again.
+	for i := range 2 {
 		if rec, err := ps.run(fmt.Sprint(i), proc); err != nil || rec.Failed != "" {
 			t.Errorf("resumed %d: %+v, %v", i, rec, err)
 		}
+	}
+	j.Close()
+	j, atoms, err = cfg.openJournal("go", "m")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer j.Close()
+	if ps, err = newProcs(j, atoms, true, nil); err != nil {
+		t.Fatal(err)
+	}
+	if len(ps.done) != 3 {
+		t.Errorf("replayed %d atoms, want the completed one and the 2 retried", len(ps.done))
+	}
+	ran := 0
+	for i := range freshproc.MaxFailures {
+		if rec, err := ps.run(fmt.Sprint(i), func() ([]string, []string, error) { ran++; return proc() }); err != nil || rec.Failed != "" {
+			t.Errorf("resumed again %d: %+v, %v", i, rec, err)
+		}
+	}
+	if ran != 3 {
+		t.Errorf("resumed again: %d processes ran, want the 3 failures not yet retried", ran)
 	}
 }
 
@@ -380,7 +403,7 @@ func TestAllocJournal(t *testing.T) {
 		t.Fatal(err)
 	}
 	// The part is killed after its second row, which failed.
-	if _, err := measureAllocsLogged("none", rows[:2], run, newAllocLog(j, atoms)); err != nil {
+	if _, err := measureAllocsLogged("none", rows[:2], run, newAllocLog(j, atoms, nil)); err != nil {
 		t.Fatal(err)
 	}
 	j.Close()
@@ -390,7 +413,7 @@ func TestAllocJournal(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer j.Close()
-	got, err := measureAllocsLogged("none", rows, run, newAllocLog(j, atoms))
+	got, err := measureAllocsLogged("none", rows, run, newAllocLog(j, atoms, nil))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -408,5 +431,73 @@ func TestAllocJournal(t *testing.T) {
 func TestManifestNamesTheMachine(t *testing.T) {
 	if m := (&timedConfig{}).captureManifest("go"); !strings.Contains(m, freshproc.MachineID()) {
 		t.Errorf("the manifest %q does not name the machine", m)
+	}
+}
+
+// TestAllocJournalResumesTwice stops the alloc part at MaxFailures failed rows in a row, resumes it
+// once the rows pass, stops it after two retried rows, and resumes it again: the retried rows
+// replace their failed atoms and replay, the failures after them are measured again, and the pins
+// are checked before every row measured, not before a replayed one.
+func TestAllocJournalResumesTwice(t *testing.T) {
+	cfg := &timedConfig{dir: t.TempDir()}
+	calls := map[string]int{}
+	broken := true
+	run := func(row string) (allocCount, error) {
+		calls[row]++
+		if broken && row != "BenchmarkX/a" {
+			return allocCount{}, fmt.Errorf("the collector ran")
+		}
+		return allocCount{100, 1}, nil
+	}
+	rows := []string{"BenchmarkX/a"}
+	for i := range freshproc.MaxFailures {
+		rows = append(rows, fmt.Sprintf("BenchmarkX/%d", i))
+	}
+	checks := 0
+	check := func() error { checks++; return nil }
+	window := func(rows []string) ([]byte, error) {
+		j, atoms, err := cfg.openJournal("alloc", "m")
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer j.Close()
+		return measureAllocsLogged("none", rows, run, newAllocLog(j, atoms, check))
+	}
+	if _, err := window(rows); err == nil {
+		t.Fatal("the part did not stop")
+	}
+	if checks != len(rows) {
+		t.Errorf("%d checks for %d rows measured", checks, len(rows))
+	}
+	broken = false
+	if _, err := window(rows[:3]); err != nil {
+		t.Fatal(err)
+	}
+	clear(calls)
+	checks = 0
+	got, err := window(rows)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(got), "failed") {
+		t.Errorf("resumed again:\n%s", got)
+	}
+	if n := strings.Count(string(got), "\n"); n != len(rows) {
+		t.Errorf("resumed again: %d lines for %d rows:\n%s", n, len(rows), got)
+	}
+	if len(calls) != 3 || calls["BenchmarkX/2"] != 1 || calls["BenchmarkX/4"] != 1 || checks != 3 {
+		t.Errorf("resumed again: rows run %v, %d checks; want the 3 failures not yet retried, each checked once", calls, checks)
+	}
+	// A failed check stops the part before the row is measured.
+	pinned := fmt.Errorf("the checkout moved")
+	cfg.fresh = true
+	clear(calls)
+	j, atoms, err := cfg.openJournal("alloc", "m")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer j.Close()
+	if _, err := measureAllocsLogged("none", rows, run, newAllocLog(j, atoms, func() error { return pinned })); err != pinned || len(calls) != 0 {
+		t.Errorf("a failed check: %v, rows run %v", err, calls)
 	}
 }

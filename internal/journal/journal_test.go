@@ -91,3 +91,37 @@ func TestWriteFile(t *testing.T) {
 		t.Errorf("the directory holds %d files", len(entries))
 	}
 }
+
+// TestCollapse appends an atom of a key a second time, as a resumed part does when it tries a
+// failed atom again, and checks that Collapse keeps the last atom of each key in the place of the
+// first, keeps the notes in their places, and leaves the journal open for appending.
+func TestCollapse(t *testing.T) {
+	key := func(a string) string { return a[:1] }
+	if got := LastPerKey([]string{"a1", "b1", "c1", "a2", "b2"}, key); !slices.Equal(got, []string{"a2", "b2", "c1"}) {
+		t.Errorf("LastPerKey = %q", got)
+	}
+	path := filepath.Join(t.TempDir(), "j.jsonl")
+	j, _, _, err := Open(path, "m=1", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, l := range []string{"a1", "# window: w1", "b1", "# window: w2", "a2"} {
+		if err := j.Append(l); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := j.Collapse(func(a string) (string, error) { return key(a), nil }); err != nil {
+		t.Fatal(err)
+	}
+	if err := j.Append("# ended"); err != nil {
+		t.Fatal(err)
+	}
+	j.Close()
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "# manifest: m=1\na2\n# window: w1\nb1\n# window: w2\n# ended\n"; string(data) != want {
+		t.Errorf("collapsed:\n%s", data)
+	}
+}

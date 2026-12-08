@@ -52,7 +52,7 @@ func captureFresh(c *timedConfig, prov *provenance, part, sweepPath, node, manif
 		return nil, nil, err
 	}
 	defer j.Close()
-	done, err := freshproc.ReadRuns([]byte(strings.Join(atoms, "\n")))
+	done, err := freshproc.ReadJournal(atoms)
 	if err != nil {
 		return nil, nil, fmt.Errorf("the journal of the %s part: %w", part, err)
 	}

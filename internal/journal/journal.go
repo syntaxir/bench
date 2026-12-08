@@ -95,6 +95,72 @@ func (j *Journal) Remove() error {
 	return os.Remove(j.path)
 }
 
+// LastPerKey returns items with one item per key: the last of each key, in the place of the first.
+// A part that resumes tries again the failed atoms that stopped it, and appends the new atom of a
+// key after the old one; the new one replaces it, in the order in which the part runs its atoms.
+func LastPerKey[T any](items []T, key func(T) string) []T {
+	last := map[string]int{}
+	for i, it := range items {
+		last[key(it)] = i
+	}
+	if len(last) == len(items) {
+		return items
+	}
+	out := make([]T, 0, len(last))
+	seen := map[string]bool{}
+	for _, it := range items {
+		k := key(it)
+		if !seen[k] {
+			seen[k] = true
+			out = append(out, items[last[k]])
+		}
+	}
+	return out
+}
+
+// Collapse rewrites the journal with one atom per key (LastPerKey), its notes kept in their places,
+// whole or not at all (WriteFile), so that a journal that is the part's output holds one outcome per
+// key.
+func (j *Journal) Collapse(key func(atom string) (string, error)) error {
+	data, err := os.ReadFile(j.path)
+	if err != nil {
+		return err
+	}
+	lines := strings.Split(strings.TrimSuffix(string(data), "\n"), "\n")
+	keys := make([]string, len(lines))
+	for i, l := range lines {
+		if l == "" || strings.HasPrefix(l, "#") {
+			keys[i] = fmt.Sprintf("#%d", i)
+			continue
+		}
+		k, err := key(l)
+		if err != nil {
+			return fmt.Errorf("%s: %w", j.path, err)
+		}
+		keys[i] = "atom " + k
+	}
+	idx := make([]int, len(lines))
+	for i := range idx {
+		idx[i] = i
+	}
+	idx = LastPerKey(idx, func(i int) string { return keys[i] })
+	if len(idx) == len(lines) {
+		return nil
+	}
+	var b strings.Builder
+	for _, i := range idx {
+		b.WriteString(lines[i] + "\n")
+	}
+	if err := j.f.Close(); err != nil {
+		return err
+	}
+	if err := WriteFile(j.path, []byte(b.String())); err != nil {
+		return err
+	}
+	j.f, err = os.OpenFile(j.path, os.O_WRONLY|os.O_APPEND, 0)
+	return err
+}
+
 // WriteFile writes data to path whole or not at all: to a temporary file first, synced, then
 // renamed, and the rename synced with its directory.
 func WriteFile(path string, data []byte) error {

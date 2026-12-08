@@ -177,6 +177,8 @@ func newProcs(j *partJournal, atoms []string, tolerate bool, check func() error)
 		}
 		recs = append(recs, r)
 	}
+	// A process tried again replaces its failed record, in its place.
+	recs = journal.LastPerKey(recs, func(r procRecord) string { return r.Key })
 	for len(recs) > 0 && recs[len(recs)-1].Failed != "" {
 		recs = recs[:len(recs)-1]
 	}

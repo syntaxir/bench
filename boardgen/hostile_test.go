@@ -1,6 +1,7 @@
 package boardgen
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -270,5 +271,16 @@ func TestHostileCellsTimedFailed(t *testing.T) {
 	if f.Single != board.SingleTimedFailed || f.TimeNs.Kind != board.KindSingle || *f.TimeNs.Value != 12e7 || f.SweepNs != 0 ||
 		f.Message != "a timed run (head arm, round 2) ended crash: signal: segmentation fault" || f.Outcome != board.OutcomeCompletes {
 		t.Errorf("the failed rung: %+v", f)
+	}
+}
+
+// TestLadderRefusesTwoRunsOfAKey checks that the board refuses a timed part that holds two runs of
+// one rung, arm and round, rather than count the rung's round twice.
+func TestLadderRefusesTwoRunsOfAKey(t *testing.T) {
+	sweep := []byte(`{"case":"c","entrant":"e","inputBytes":16,"outcome":"completes"}` + "\n")
+	run := `{"case":"c","entrant":"e","inputBytes":16,"arm":"head","round":1,"outcome":"%s"}` + "\n"
+	timed := []byte(fmt.Sprintf(run, "crash") + fmt.Sprintf(run, "completes"))
+	if _, err := ladder(sweep, timed, freshproc.Corpus{}); err == nil || !strings.Contains(err.Error(), "two runs") {
+		t.Errorf("ladder = %v, want two runs of a key refused", err)
 	}
 }

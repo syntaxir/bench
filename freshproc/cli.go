@@ -138,7 +138,7 @@ func Main(corpus Corpus, args []string) error {
 		return err
 	}
 	defer j.Close()
-	done, err := ReadRuns([]byte(strings.Join(atoms, "\n")))
+	done, err := ReadJournal(atoms)
 	if err != nil {
 		return fmt.Errorf("%s: %w", *out, err)
 	}
@@ -216,6 +216,10 @@ func Main(corpus Corpus, args []string) error {
 	if err != nil {
 		return err
 	}
+	// The journal is the part's output: the failed runs that a resumed part tried again leave it.
+	if err := j.Collapse(journalKey); err != nil {
+		return err
+	}
 	if err := j.Append("# ended: " + time.Now().Format(time.RFC3339)); err != nil {
 		return err
 	}
@@ -252,7 +256,47 @@ func readRuns(path string) ([]Run, error) {
 // ReadRuns reads runs, one JSON line each, skipping empty lines and the "# key: value" lines of a
 // header. It refuses a field that Run does not have and an outcome that is not one of the five, so
 // that a record of another format is never read as a run that completed.
+//
+// It refuses two runs of one key (RunKey): a part's output holds one outcome per key, and a board
+// that read both would count the key twice.
 func ReadRuns(data []byte) ([]Run, error) {
+	runs, err := parseRuns(data)
+	if err != nil {
+		return nil, err
+	}
+	seen := map[string]bool{}
+	for _, r := range runs {
+		if k := RunKey(r); seen[k] {
+			return nil, fmt.Errorf("%s %s %d: two runs of arm %q round %d (cancel after %d ns)", r.Case, r.Entrant, r.InputBytes, r.Arm, r.Round, r.CancelAfterNs)
+		} else {
+			seen[k] = true
+		}
+	}
+	return runs, nil
+}
+
+// ReadJournal reads the runs of a part's journal (the atoms that journal.Open returns): a run that a
+// resumed part tried again replaces the run of its key that failed, in that run's place
+// (journal.LastPerKey), so that every key has one outcome.
+func ReadJournal(atoms []string) ([]Run, error) {
+	runs, err := parseRuns([]byte(strings.Join(atoms, "\n")))
+	if err != nil {
+		return nil, err
+	}
+	return journal.LastPerKey(runs, RunKey), nil
+}
+
+// journalKey is the RunKey of a journal's atom, for journal.Collapse.
+func journalKey(atom string) (string, error) {
+	runs, err := parseRuns([]byte(atom))
+	if err != nil || len(runs) != 1 {
+		return "", fmt.Errorf("an atom that is not one run: %q", atom)
+	}
+	return RunKey(runs[0]), nil
+}
+
+// parseRuns reads runs as ReadRuns does, a key any number of times.
+func parseRuns(data []byte) ([]Run, error) {
 	var runs []Run
 	for i, line := range strings.Split(string(data), "\n") {
 		line = strings.TrimSpace(line)

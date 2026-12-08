@@ -632,13 +632,14 @@ func capture(harness, dir string, o options) error {
 		}
 		prov := newProv()
 		prov.arms, prov.baseRev, prov.rounds = []string{armHead}, "", 0
-		// The alloc part is untimed: its journal notes no window.
+		// The alloc part is untimed: its journal notes no window, and it needs neither the lock nor
+		// the power, but its counts depend on the build, so the pins are checked before every row.
 		aj, atoms, err := (&timedConfig{dir: c.dir, fresh: c.fresh}).openJournal("alloc", c.captureManifest("alloc"))
 		if err != nil {
 			return err
 		}
 		defer aj.Close()
-		alog := newAllocLog(aj, atoms)
+		alog := newAllocLog(aj, atoms, func() error { return checkPins(c, commit) })
 		var body []byte
 		for _, p := range []struct {
 			part   string

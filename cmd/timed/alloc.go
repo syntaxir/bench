@@ -10,6 +10,7 @@ import (
 
 	"github.com/syntaxir/bench/board"
 	"github.com/syntaxir/bench/freshproc"
+	"github.com/syntaxir/bench/internal/journal"
 )
 
 // The alloc part counts the allocated bytes and allocations of every Go row of the board: untimed,
@@ -123,25 +124,36 @@ func measureAllocs(part string, rows []string, run func(row string) (allocCount,
 }
 
 // allocLog is the journal of the alloc part: the line of every row measured, by part and row, and
-// the journal that each new line is written to.
+// the journal that each new line is written to. check, when set, is called before every row that is
+// measured, and its error stops the part (the pins: the counts depend on the build, not on the
+// machine's lock or power).
 type allocLog struct {
-	j    *partJournal
-	done map[string]string
+	j     *partJournal
+	done  map[string]string
+	check func() error
 }
 
-// newAllocLog replays the alloc part's journal, whose atoms are "PART LINE". The failed rows at its
+// newAllocLog replays the alloc part's journal, whose atoms are "PART LINE", one per row: a row
+// measured again replaces its failed atom, in its place (journal.LastPerKey). The failed rows at the
 // end, which may have stopped the part, are measured again.
-func newAllocLog(j *partJournal, atoms []string) *allocLog {
+func newAllocLog(j *partJournal, atoms []string, check func() error) *allocLog {
+	atoms = journal.LastPerKey(atoms, allocKey)
 	for len(atoms) > 0 && strings.Contains(atoms[len(atoms)-1], " failed: ") {
 		atoms = atoms[:len(atoms)-1]
 	}
-	l := &allocLog{j: j, done: map[string]string{}}
+	l := &allocLog{j: j, done: map[string]string{}, check: check}
 	for _, a := range atoms {
-		part, line, _ := strings.Cut(a, " ")
-		row, _, _ := strings.Cut(line, " ")
-		l.done[part+" "+row] = line
+		_, line, _ := strings.Cut(a, " ")
+		l.done[allocKey(a)] = line
 	}
 	return l
+}
+
+// allocKey is the "PART ROW" of an alloc journal's atom.
+func allocKey(atom string) string {
+	part, line, _ := strings.Cut(atom, " ")
+	row, _, _ := strings.Cut(line, " ")
+	return part + " " + row
 }
 
 // measureAllocsLogged is measureAllocs through the part's journal, when log is set: a row that it
@@ -155,6 +167,11 @@ func measureAllocsLogged(part string, rows []string, run func(row string) (alloc
 			line, ok = log.done[part+" "+row]
 		}
 		if !ok {
+			if log != nil && log.check != nil {
+				if err := log.check(); err != nil {
+					return nil, err
+				}
+			}
 			line = measureRow(part, row, run)
 			if log != nil {
 				if err := log.j.Append(part + " " + line); err != nil {

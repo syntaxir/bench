@@ -294,3 +294,123 @@ func TestTimedRetriesTheFailuresThatStoppedIt(t *testing.T) {
 		t.Errorf("resumed: %d runs, %v; want the %d failed units run again", len(runs), err, MaxFailures)
 	}
 }
+
+// TestTimedResumesTwiceAfterAStop stops a timed part at MaxFailures failed runs in a row, resumes it
+// once the runs pass, kills the resumed part after two retried runs, and resumes it again: the
+// journal holds a failed run and its retry for two keys, and the part reads one outcome per key
+// (ReadJournal), runs again the three failures still at its end, and its output holds exactly one
+// run per key (Journal.Collapse), which ReadRuns, as a board reads it, accepts.
+func TestTimedResumesTwiceAfterAStop(t *testing.T) {
+	bin := fakeRunner(t)
+	c := Case{ID: "c", Grammar: "json", Valid: true, Make: func(n int) []byte { return make([]byte, n) }}
+	var units []Unit
+	for k := range MaxFailures + 1 {
+		units = append(units, Unit{c, Entrant{ID: "gate"}, 16 << k})
+	}
+	caps := Caps{Wall: 5 * time.Second, MemoryBytes: 4 << 30}
+	// window runs the part as Main does on its journal at path, killed (with a torn line) as the
+	// run after killAfter new runs ends, when killAfter is above 0.
+	window := func(path string, killAfter int) (replayed, wrote int, err error) {
+		j, atoms, _, err := journal.Open(path, "manifest", false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer j.Close()
+		done, err := ReadJournal(atoms)
+		if err != nil {
+			t.Fatal(err)
+		}
+		done = DropTrailingFailures(done)
+		s := Sweep{Runner: Runner{Bin: bin}, Caps: caps, Dir: t.TempDir(), Done: map[string]Run{}}
+		for _, r := range done {
+			s.Done[RunKey(r)] = r
+		}
+		s.Emit = func(r Run) error {
+			if killAfter > 0 && wrote == killAfter {
+				f, err := os.OpenFile(path, os.O_WRONLY|os.O_APPEND, 0)
+				if err != nil {
+					return err
+				}
+				f.WriteString(`{"case":"c","entrant":"ga`)
+				f.Close()
+				return errKilled
+			}
+			line, err := json.Marshal(r)
+			if err != nil {
+				return err
+			}
+			wrote++
+			return j.Append(string(line))
+		}
+		if err := s.Timed(Runner{Bin: bin}, stats.BoardHostile, units, 0); err != nil {
+			return len(done), wrote, err
+		}
+		return len(done), wrote, j.Collapse(journalKey)
+	}
+	path := filepath.Join(t.TempDir(), "journal-timed.jsonl")
+	if _, wrote, err := window(path, 0); err == nil || wrote != MaxFailures {
+		t.Fatalf("first window: %d runs, %v; want the part stopped after %d failed runs", wrote, err, MaxFailures)
+	}
+	if err := os.WriteFile(bin+".pass", nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if replayed, wrote, err := window(path, 2); !errors.Is(err, errKilled) || replayed != 0 || wrote != 2 {
+		t.Fatalf("second window: %d replayed, %d runs, %v; want none replayed and a kill after 2 runs", replayed, wrote, err)
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Without the torn line that the kill left.
+	data = data[:bytes.LastIndexByte(data, '\n')+1]
+	if _, err := ReadRuns(data); err == nil || !strings.Contains(err.Error(), "two runs") {
+		t.Errorf("ReadRuns accepted a journal with a failed run and its retry: %v", err)
+	}
+	replayed, _, err := window(path, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if replayed != 2 {
+		t.Errorf("third window replayed %d runs, want the 2 retried runs (not the 3 failures after them)", replayed)
+	}
+	if data, err = os.ReadFile(path); err != nil {
+		t.Fatal(err)
+	}
+	runs, err := ReadRuns(data)
+	if err != nil {
+		t.Fatalf("the output: %v", err)
+	}
+	// A part that passed from the start writes the same keys, each once.
+	_, want, err := window(filepath.Join(t.TempDir(), "journal-timed.jsonl"), 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(runs) != want {
+		t.Errorf("the output holds %d runs, want %d, one per key", len(runs), want)
+	}
+	for _, r := range runs {
+		if r.Outcome != Completes {
+			t.Errorf("the output holds a failed run: %+v", r)
+		}
+	}
+}
+
+// TestReadRunsRefusesTwoRunsOfAKey checks that ReadRuns, as a board reads a part's runs, refuses a
+// key twice, and that ReadJournal keeps the last run of a key in the place of the first.
+func TestReadRunsRefusesTwoRunsOfAKey(t *testing.T) {
+	lines := []string{
+		`{"case":"c","entrant":"e","inputBytes":16,"arm":"head","round":1,"outcome":"crash"}`,
+		`{"case":"c","entrant":"e","inputBytes":16,"arm":"control","round":1,"outcome":"completes"}`,
+		`{"case":"c","entrant":"e","inputBytes":16,"arm":"head","round":1,"outcome":"completes"}`,
+	}
+	if _, err := ReadRuns([]byte(strings.Join(lines, "\n"))); err == nil || !strings.Contains(err.Error(), "two runs") {
+		t.Errorf("ReadRuns = %v, want two runs of a key refused", err)
+	}
+	runs, err := ReadJournal(lines)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(runs) != 2 || runs[0].Arm != ArmHead || runs[0].Outcome != Completes || runs[1].Arm != ArmControl {
+		t.Errorf("ReadJournal = %+v", runs)
+	}
+}

@@ -38,6 +38,7 @@ esac
 case "$2" in
 drift|near|gc|gcsecond|flip|bare|hangcount) echo '{"ns":1500,"end":"ok"}' ;;
 tally) echo x >> "$0.tally"; echo '{"ns":1500,"end":"ok"}' ;;
+gate) [ -f "$0.pass" ] || kill -SEGV $$; echo '{"ns":1500,"end":"ok"}' ;;
 flaky) n=$(cat "$0.flaky" 2>/dev/null || echo 0); echo $((n + 1)) > "$0.flaky"
 	[ $((n % 2)) -eq 0 ] && kill -SEGV $$
 	echo '{"ns":1500,"end":"ok"}' ;;
