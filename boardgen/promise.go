@@ -95,8 +95,8 @@ var Runs = "A fresh-process run of one parse (a sweep run, a hostile run, a sing
 	"verdicts, whose bound on the slope of allocated bytes is 1.05. A tenth of the rows and rungs, chosen by a hash, " +
 	"count twice, and two counts agree when their allocations are within " + freshproc.CountAllocBound() +
 	" and their bytes within " + freshproc.CountByteBound() + ", " + freshproc.CountPercentOf() + ". A count that does not " +
-	"agree, or whose run fails, is taken once more; when that fails too, a row shows its allocations as failed and " +
-	"says why, and a rung's count is recorded as a fault in the sweep's raw results, which is not clean. A count during " +
+	"agree, or whose run fails, is taken once more; after its retry, a failed outcome: a row shows its allocations as " +
+	"failed and says why, and a scaling series' allocated bytes end with a failed point that says why. A count during " +
 	"which a collection ran is not clean, and is not taken again: near the memory cap one count of a rung can collect " +
 	"and the other not. Compute units and sizes are exact. A run that fails (a crash, a cap, an end other than its " +
 	"sweep run's) is run once more; a timed rung whose timed run fails twice is shown as its sweep's single run, " +

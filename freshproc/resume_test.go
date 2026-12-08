@@ -221,9 +221,10 @@ func TestTimedStopsAfterMaxFailures(t *testing.T) {
 	}
 }
 
-// TestTimedChecksEveryRound checks that a part stops at the round whose check fails (a lost window,
-// bad power, drifted pins), with the check's error.
-func TestTimedChecksEveryRound(t *testing.T) {
+// TestTimedChecksEveryRun checks that a part checks the lock, the window, the power and the pins
+// before every run that it does not replay, and stops at the run whose check fails, with the check's
+// error; and that a resumed part's replayed runs need no check.
+func TestTimedChecksEveryRun(t *testing.T) {
 	bin := fakeRunner(t)
 	c := Case{ID: "c", Grammar: "json", Valid: true, Make: func(n int) []byte { return make([]byte, n) }}
 	var runs []Run
@@ -237,10 +238,59 @@ func TestTimedChecksEveryRound(t *testing.T) {
 			}
 			return nil
 		}}
-	if err := s.Timed(Runner{Bin: bin}, stats.BoardHostile, []Unit{{c, Entrant{ID: "ok"}, 16}}, 0); !errors.Is(err, lost) {
+	units := []Unit{{c, Entrant{ID: "ok"}, 16}}
+	if err := s.Timed(Runner{Bin: bin}, stats.BoardHostile, units, 0); !errors.Is(err, lost) {
 		t.Fatalf("Timed = %v", err)
 	}
-	if len(runs) != 4 {
-		t.Errorf("%d runs before the check failed in round 3, want 2 rounds of 2 arms", len(runs))
+	if len(runs) != 2 {
+		t.Errorf("%d runs before the third check failed, want 2", len(runs))
+	}
+	// Resumed: the two runs replay without a check, and every other run checks once.
+	s.Done, checks = map[string]Run{}, 100
+	for _, r := range runs {
+		s.Done[RunKey(r)] = r
+	}
+	runs = nil
+	if err := s.Timed(Runner{Bin: bin}, stats.BoardHostile, units, 0); err != nil {
+		t.Fatal(err)
+	}
+	if n := 2*stats.BoardHostile.MaxRounds - 2; len(runs) != n || checks != 100+n {
+		t.Errorf("resumed: %d runs, %d checks; want %d of each", len(runs), checks-100, n)
+	}
+}
+
+// TestTimedRetriesTheFailuresThatStoppedIt stops a timed part at MaxFailures failed runs in a row
+// and resumes it: DropTrailingFailures leaves the failed runs out of the replay, so they run again.
+func TestTimedRetriesTheFailuresThatStoppedIt(t *testing.T) {
+	bin := fakeRunner(t)
+	c := Case{ID: "c", Grammar: "json", Valid: true, Make: func(n int) []byte { return make([]byte, n) }}
+	var units []Unit
+	for k := range MaxFailures {
+		units = append(units, Unit{c, Entrant{ID: "limit"}, 16 << k})
+	}
+	var runs []Run
+	s := Sweep{Runner: Runner{Bin: bin}, Caps: Caps{Wall: 5 * time.Second, MemoryBytes: 4 << 30}, Dir: t.TempDir(),
+		Emit: func(r Run) error { runs = append(runs, r); return nil }}
+	if err := s.Timed(Runner{Bin: bin}, stats.BoardHostile, units, 0); err == nil {
+		t.Fatal("the part did not stop")
+	}
+	if len(runs) != MaxFailures {
+		t.Fatalf("%d runs, want %d failed", len(runs), MaxFailures)
+	}
+	done := DropTrailingFailures(runs)
+	if len(done) != 0 {
+		t.Errorf("replayed after the stop: %+v", done)
+	}
+	ok := append([]Run{{Outcome: Completes}}, runs...)
+	if got := DropTrailingFailures(append(ok, Run{Outcome: Completes})); len(got) != len(ok)+1 {
+		t.Errorf("failures before a completed run were dropped: %d of %d", len(got), len(ok)+1)
+	}
+	// The resumed part runs the failed units again (and stops again, since they still fail).
+	s.Done, runs = map[string]Run{}, nil
+	for _, r := range done {
+		s.Done[RunKey(r)] = r
+	}
+	if err := s.Timed(Runner{Bin: bin}, stats.BoardHostile, units, 0); err == nil || len(runs) != MaxFailures {
+		t.Errorf("resumed: %d runs, %v; want the %d failed units run again", len(runs), err, MaxFailures)
 	}
 }

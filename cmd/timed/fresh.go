@@ -47,16 +47,17 @@ func captureFresh(c *timedConfig, prov *provenance, part, sweepPath, node, manif
 	if err != nil {
 		return nil, nil, fmt.Errorf("%s: %w", sweepPath, err)
 	}
-	j, atoms, windows, err := c.openJournal(part, manifest)
+	j, atoms, err := c.openJournal(part, manifest)
 	if err != nil {
 		return nil, nil, err
 	}
 	defer j.Close()
-	noteWindows(prov, windows)
 	done, err := freshproc.ReadRuns([]byte(strings.Join(atoms, "\n")))
 	if err != nil {
 		return nil, nil, fmt.Errorf("the journal of the %s part: %w", part, err)
 	}
+	// The failures that ended a stopped part are tried again, not replayed.
+	done = freshproc.DropTrailingFailures(done)
 	runs := slices.Clone(done)
 	emit := func(r freshproc.Run) error {
 		fmt.Fprintf(os.Stderr, "%s %s %s %d %s round %d %s\n", part, r.Case, r.Entrant, r.InputBytes, r.Arm, r.Round, r.Outcome)
@@ -72,8 +73,12 @@ func captureFresh(c *timedConfig, prov *provenance, part, sweepPath, node, manif
 		prov.extra = append(prov.extra, "warm: "+warm.String())
 	}
 	// Each input that a timed or cancellation run parses is a header line, as the other parts' are.
+	inputs := map[string]bool{}
 	input := func(line string) error {
-		prov.extra = append(prov.extra, "input: "+line)
+		if !inputs[line] {
+			inputs[line] = true
+			prov.extra = append(prov.extra, "input: "+line)
+		}
 		return nil
 	}
 	if err := freshproc.Capture(corpus, c.harness, c.root, filepath.Join(c.work, "fresh-"+part), node, sweep, corpus.Warm, emit, input,

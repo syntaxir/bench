@@ -103,8 +103,11 @@ A capture that stops is run again with the same arguments and goes on where it s
 writes a journal into `-dir` (`journal-PART.jsonl`, and the sweep's `-out`), one line per finished
 process or run, written whole and synced to the disk; a line that the stop cut short is dropped.
 The journal's first line is a manifest of what the part measures (the commits of the checkout and
-the harness, the toolchain and the method's parameters), and a part with another manifest refuses
-to mix with it. A resumed part replays its journal, whose samples decide the rounds as they did,
+the harness, the toolchain, the machine and the method's parameters), and a part with another
+manifest refuses to mix with it; each part carries its own manifest, so a capture needs none of its
+own. The failures at the end of a stopped part's journal, which may have stopped it, are tried
+again rather than replayed, and the lock, window, power and pins are checked before every process
+or run. A resumed part replays its journal, whose samples decide the rounds as they did,
 and measures the rest; a part whose results file carries the same manifest (`capture-manifest:`)
 is kept, a rejected one is measured again, and `-fresh` measures every selected part over. A timed
 part may resume in a later window on the same machine with the same pins and parameters: its header
@@ -125,8 +128,9 @@ allocations and collections of the parse call; a tenth of the rungs, chosen by a
 A count is clean when no collection ran during the parse. Near the memory cap one count can collect
 and the other not: the rung's count is then not clean, with both described, and is not taken again.
 Counts that end otherwise than the sweep's run, or two clean counts apart by more than the rule
-above, are taken once more, and when they fail again the count is recorded as a fault, which is not
-clean, and the sweep goes on.
+above, are taken once more; after the retry a failure is a failed outcome (the count's `fault`),
+which a scaling ladder shows as a failed last point of its allocated bytes, with why, and the sweep
+goes on.
 a scaling ladder's allocated bytes end before its first rung without one, and the hostile corpus
 records its counts without showing them. A run
 completes when it returns the end that its input calls for, a result on a valid input or a syntax

@@ -116,6 +116,15 @@ func TestValidateRejects(t *testing.T) {
 		{"fast rung over the floor", func(b *Board) { b.Hostile.Cells[2].Runs[1].TimeNs = single(6e7) }, "fast, but its parse took 6e+07 ns"},
 		{"slow rung within a second", func(b *Board) { b.Hostile.Cells[4].Runs[0].TimeNs = single(9e8) }, "slow, but its parse took 9e+08 ns"},
 		{"allocated bytes of a single run", func(b *Board) { b.Scaling[0].Series[0].Fits[2].Points[1].Value = single(20480) }, "kind single, outcome completes; want a counted value of a completed parse"},
+		{"failed count before the last point", func(b *Board) {
+			p := &b.Scaling[0].Series[0].Fits[2].Points[0]
+			p.Value, p.Message = marked(MarkerFailed), "the allocation count failed after its retry"
+		}, "only a series' last allocation count fails"},
+		{"failed count without why", func(b *Board) { b.Scaling[0].Series[0].Fits[2].Points[2].Message = "" }, "only a series' last allocation count fails"},
+		{"failed time point", func(b *Board) {
+			p := &b.Scaling[0].Series[0].Fits[0].Points[0]
+			p.Value, p.Message = marked(MarkerFailed), "why"
+		}, "only a series' last allocation count fails"},
 		{"exact allocated bytes", func(b *Board) { b.Scaling[0].Series[0].Fits[2].Points[1].Value = exact(20480) }, "kind exact, outcome completes; want a counted value"},
 		{"exact allocations on a row", func(b *Board) { b.Leaderboard[0].Rows[0].Allocs = exact(53340) }, "allocs: kind exact; allocations are counted"},
 		{"allocated bytes of a stopped run", func(b *Board) {

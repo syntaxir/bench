@@ -358,7 +358,7 @@ func TestMethodPinsTheRule(t *testing.T) {
 		"GOMEMLIMIT at the memory cap", "first rung without a clean count", "recorded in the sweep's raw results but not shown",
 		"counted, not exact", "about one parse in a hundred", "1 to 3 allocations", "6 allocations and 43 KB (0.6%)",
 		"per-process random seed", "A tenth of the rows and rungs", "allocations are within max(16, 1%)", "bytes within max(64 KiB, 1%), 1% of the larger count",
-		"is taken once more", "recorded as a fault in the sweep's raw results", "one count of a rung can collect and the other not",
+		"is taken once more", "after its retry, a failed outcome", "end with a failed point that says why", "one count of a rung can collect and the other not",
 		"timed-failed", "shows its time as failed, unranked", "stops after 5 failures in a row",
 		"Compute units and sizes are exact"} {
 		if !strings.Contains(m.Runs, s) {

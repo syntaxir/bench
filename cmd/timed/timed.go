@@ -330,22 +330,16 @@ func runGoSuites(c *timedConfig, part, manifest string, suites []goSuite, prov *
 	if err := rs.plan(); err != nil {
 		return nil, nil, err
 	}
-	j, atoms, windows, err := c.openJournal(part, manifest)
+	j, atoms, err := c.openJournal(part, manifest)
 	if err != nil {
 		return nil, nil, err
 	}
 	defer j.Close()
-	noteWindows(prov, windows)
-	ps, err := newProcs(j, atoms, rs.continuation())
+	ps, err := newProcs(j, atoms, rs.continuation(), c.check)
 	if err != nil {
 		return nil, nil, err
 	}
 	for round := 1; ; round++ {
-		if c.check != nil {
-			if err := c.check(); err != nil {
-				return nil, nil, err
-			}
-		}
 		for i, u := range units {
 			for _, arm := range rotated(c.arms(), round+i) {
 				if !rs.runs(i, arm) {

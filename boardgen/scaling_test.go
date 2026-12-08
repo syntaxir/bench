@@ -257,3 +257,37 @@ func TestScalingCards(t *testing.T) {
 		t.Errorf("one completed point: %+v", f)
 	}
 }
+
+// TestScalingCountFault checks a rung whose allocation count failed after its retry: the
+// allocated bytes end there with a point that shows it failed and why, unlike a count that is not
+// clean because the collector ran, which ends them silently; the board validates.
+func TestScalingCountFault(t *testing.T) {
+	c := freshproc.Case{ID: "json-records", Grammar: "json", Valid: true}
+	sxir, _ := freshproc.EntrantByID("syntaxir/go/closure")
+	var sweep []freshproc.Run
+	for _, rung := range []int{1024, 2048, 4096} {
+		r := freshproc.Run{Case: c.ID, Entrant: sxir.ID, InputBytes: rung, Outcome: freshproc.Completes, End: "ok",
+			ParseNs: int64(2e9), WallNs: int64(3e9), PeakBytes: 8 << 20, Units: units(uint64(7 * rung)), Count: counted(uint64(100*rung), true)}
+		if rung == 4096 {
+			r.Count.Fault, r.Count.Unclean = true, "two clean counts of 409600 B in 6400 allocations and 512000 B in 8000 do not agree"
+		}
+		sweep = append(sweep, r)
+	}
+	cards, err := ScalingCards(Ladder{Cases: []freshproc.Case{c}, Entrants: []freshproc.Entrant{sxir}, Sweep: sweep,
+		Size: func(_ freshproc.Case, rung int) int64 { return int64(rung) }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := cards[0].Series[0].Fits[2]
+	if a.Measure != board.MeasureAllocBytes || len(a.Points) != 3 {
+		t.Fatalf("allocated bytes: %+v", a)
+	}
+	p := a.Points[2]
+	if p.Value.Marker != board.MarkerFailed || p.Outcome != "" ||
+		p.Message != "the allocation count failed after its retry: two clean counts of 409600 B in 6400 allocations and 512000 B in 8000 do not agree" {
+		t.Errorf("the failed count: %+v", p)
+	}
+	if a.Slope != nil || a.Verdict != "undetermined" {
+		t.Errorf("the fit used the failed point: %+v", a)
+	}
+}

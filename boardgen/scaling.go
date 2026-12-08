@@ -114,8 +114,8 @@ func seriesFits(c freshproc.Case, e freshproc.Entrant, rungs []int, sweep map[la
 	}
 	var times, peaks, units, allocs []point
 	// A Go entrant's allocated bytes are counted until a rung whose count is not clean: the collector
-	// ran during its parse, or its count run, with the collector off, did not return. The fit ends
-	// there.
+	// ran during its parse, near the memory cap, and the fit ends there; or the count failed after its
+	// retry (a fault), and the fit ends there with a point that shows it failed and why.
 	counting := !e.TS
 	for _, r := range rs {
 		o, msg := r.outcome, r.message
@@ -138,6 +138,9 @@ func seriesFits(c freshproc.Case, e freshproc.Entrant, rungs []int, sweep map[la
 			case r.count.Clean():
 				b := float64(r.count.Bytes)
 				allocs = append(allocs, point{n: r.n, v: board.Value{Value: &b, Kind: board.KindCounted}})
+			case r.count.Fault:
+				allocs = append(allocs, point{n: r.n, v: board.Value{Marker: board.MarkerFailed}, message: "the allocation count failed after its retry: " + r.count.Unclean})
+				counting = false
 			default:
 				counting = false
 			}
@@ -189,7 +192,7 @@ func fit(m board.Measure, all []point) board.Fit {
 	var ps []point
 	for _, p := range all {
 		f.Points = append(f.Points, board.Point{InputBytes: p.n, Value: p.v, Outcome: p.outcome, Message: p.message, SweepNs: p.sweepNs, Single: p.single})
-		if p.outcome == board.OutcomeUnexpectedEnd {
+		if p.outcome == board.OutcomeUnexpectedEnd || p.v.Marker != "" {
 			continue
 		}
 		ps = append(ps, p)

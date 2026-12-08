@@ -127,22 +127,16 @@ func captureTS(c *timedConfig, prov *provenance, node, manifest string) ([]byte,
 	if err := rs.plan(); err != nil {
 		return nil, err
 	}
-	j, atoms, windows, err := c.openJournal("ts", manifest)
+	j, atoms, err := c.openJournal("ts", manifest)
 	if err != nil {
 		return nil, err
 	}
 	defer j.Close()
-	noteWindows(prov, windows)
-	ps, err := newProcs(j, atoms, rs.continuation())
+	ps, err := newProcs(j, atoms, rs.continuation(), c.check)
 	if err != nil {
 		return nil, err
 	}
 	for round := 1; ; round++ {
-		if c.check != nil {
-			if err := c.check(); err != nil {
-				return nil, err
-			}
-		}
 		for i, u := range units {
 			w, mode := u.w, u.m
 			for _, arm := range rotated(c.arms(), round+i) {

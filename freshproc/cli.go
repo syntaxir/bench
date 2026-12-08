@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
 
@@ -130,8 +131,8 @@ func Main(corpus Corpus, args []string) error {
 	// stops resumes from its runs (Sweep.Done). Its manifest names what the runs measured; a
 	// rerun with another refuses to mix with them, unless -fresh.
 	commit, harnessCommit := gitHead(absRoot), gitHead(harness)
-	manifest := fmt.Sprintf("corpus=%s part=%s commit-sha=%s harness-sha=%s max=%d warm=%s cases=%s entrants=%s",
-		corpus.Name, *part, commit, harnessCommit, caps.InputBytes, *warm, *cases, *entrants)
+	manifest := fmt.Sprintf("corpus=%s part=%s commit-sha=%s harness-sha=%s go=%s %s max=%d warm=%s cases=%s entrants=%s",
+		corpus.Name, *part, commit, harnessCommit, runtime.Version(), MachineID(), caps.InputBytes, *warm, *cases, *entrants)
 	j, atoms, notes, err := journal.Open(*out, manifest, *fresh)
 	if err != nil {
 		return err
@@ -141,26 +142,43 @@ func Main(corpus Corpus, args []string) error {
 	if err != nil {
 		return fmt.Errorf("%s: %w", *out, err)
 	}
+	if *part == "timed" {
+		// The failures that ended a stopped part are tried again, not replayed.
+		done = DropTrailingFailures(done)
+	}
+	have := map[string]bool{}
 	for _, n := range notes {
 		if strings.HasPrefix(n, "# ended: ") {
 			fmt.Fprintf(os.Stderr, "%s has ended; -fresh runs it again\n", *out)
 			return nil
 		}
+		k, _, _ := strings.Cut(n, ": ")
+		have[k] = true
+		if k == "# input" {
+			have[n] = true
+		}
+	}
+	if len(atoms) > 0 {
+		fmt.Fprintf(os.Stderr, "resuming %s after %d runs\n", *out, len(done))
 	}
 	// The header names what the runs measured, so that a board can check that a sweep belongs to
-	// the capture that times its rungs.
-	if len(notes) == 0 {
-		for _, l := range []string{"# corpus: " + corpus.Name, "# part: " + *part, "# commit-sha: " + commit,
-			"# harness-sha: " + harnessCommit, "# started: " + time.Now().Format(time.RFC3339)} {
+	// the capture that times its rungs. A stop while it was written leaves some of its lines: the
+	// others are written now.
+	for _, l := range []string{"# corpus: " + corpus.Name, "# part: " + *part, "# commit-sha: " + commit,
+		"# harness-sha: " + harnessCommit, "# started: " + time.Now().Format(time.RFC3339)} {
+		if k, _, _ := strings.Cut(l, ": "); !have[k] {
 			if err := j.Append(l); err != nil {
 				return err
 			}
 		}
-	} else {
-		fmt.Fprintf(os.Stderr, "resuming %s after %d runs\n", *out, len(done))
 	}
 	s := Sweep{Runner: rn, Root: absRoot, Harness: harness, Caps: caps, Dir: dir, Done: map[string]Run{}, RecordInput: func(line string) error {
-		return j.Append("# input: " + line)
+		// An input that a stopped part already wrote is in the header once.
+		if l := "# input: " + line; !have[l] {
+			have[l] = true
+			return j.Append(l)
+		}
+		return nil
 	}, Emit: func(r Run) error {
 		cancel := ""
 		if r.CancelNs != nil {

@@ -397,7 +397,9 @@ type Point struct {
 	// killed, crashed or ended unexpectedly. The fit uses no point that ended unexpectedly.
 	Outcome Outcome `json:"outcome,omitempty"`
 	// Message is, for a point with an outcome, the error of a controlled stop, how the process ended,
-	// or what an unexpected end did ("rejected a valid input: ..."); absent for a completed point.
+	// or what an unexpected end did ("rejected a valid input: ..."); for an allocation count that
+	// failed after its retry (Value.Marker MarkerFailed, the series' last point), why; absent for
+	// any other completed point.
 	Message string `json:"message,omitempty"`
 	// SweepNs is, for a timed value, the parse time of the sweep's single run of the rung, which
 	// admitted the rung to the timed part: at most Method.SingleAboveNs. It is absent otherwise.

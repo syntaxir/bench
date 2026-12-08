@@ -119,28 +119,75 @@ func allocRows(part string, units []goUnit, listRows func(goUnit) ([]string, err
 // measured once more; when that fails too, its line says why ("NAME failed: WHY") and the part goes
 // on. freshproc.MaxFailures such rows in a row fail the part.
 func measureAllocs(part string, rows []string, run func(row string) (allocCount, error)) ([]byte, error) {
+	return measureAllocsLogged(part, rows, run, nil)
+}
+
+// allocLog is the journal of the alloc part: the line of every row measured, by part and row, and
+// the journal that each new line is written to.
+type allocLog struct {
+	j    *partJournal
+	done map[string]string
+}
+
+// newAllocLog replays the alloc part's journal, whose atoms are "PART LINE". The failed rows at its
+// end, which may have stopped the part, are measured again.
+func newAllocLog(j *partJournal, atoms []string) *allocLog {
+	for len(atoms) > 0 && strings.Contains(atoms[len(atoms)-1], " failed: ") {
+		atoms = atoms[:len(atoms)-1]
+	}
+	l := &allocLog{j: j, done: map[string]string{}}
+	for _, a := range atoms {
+		part, line, _ := strings.Cut(a, " ")
+		row, _, _ := strings.Cut(line, " ")
+		l.done[part+" "+row] = line
+	}
+	return l
+}
+
+// measureAllocsLogged is measureAllocs through the part's journal, when log is set: a row that it
+// holds is replayed, and each row measured is written to it as it ends.
+func measureAllocsLogged(part string, rows []string, run func(row string) (allocCount, error), log *allocLog) ([]byte, error) {
 	var b bytes.Buffer
 	failures := 0
 	for _, row := range rows {
-		var first allocCount
-		var why string
-		for try := 0; try < 2 && (try == 0 || why != ""); try++ {
-			first, why = measureAlloc(part, row, run)
-			if why != "" {
-				fmt.Fprintf(os.Stderr, "alloc %s, try %d: %s\n", row, try+1, why)
+		line, ok := "", false
+		if log != nil {
+			line, ok = log.done[part+" "+row]
+		}
+		if !ok {
+			line = measureRow(part, row, run)
+			if log != nil {
+				if err := log.j.Append(part + " " + line); err != nil {
+					return nil, err
+				}
 			}
 		}
-		if why != "" {
+		if _, why, failed := strings.Cut(line, " failed: "); failed {
 			if failures++; failures >= freshproc.MaxFailures {
 				return nil, fmt.Errorf("%d rows in a row failed, the last %s: %s", failures, row, why)
 			}
-			fmt.Fprintf(&b, "%s failed: %s\n", row, firstLine(why))
-			continue
+		} else {
+			failures = 0
 		}
-		failures = 0
-		fmt.Fprintf(&b, "%s %d %d B/op %d allocs/op\n", row, allocIterations, first.bytes, first.allocs)
+		b.WriteString(line + "\n")
 	}
 	return b.Bytes(), nil
+}
+
+// measureRow measures one row, with a retry, and returns its line.
+func measureRow(part, row string, run func(row string) (allocCount, error)) string {
+	var first allocCount
+	var why string
+	for try := 0; try < 2 && (try == 0 || why != ""); try++ {
+		first, why = measureAlloc(part, row, run)
+		if why != "" {
+			fmt.Fprintf(os.Stderr, "alloc %s, try %d: %s\n", row, try+1, why)
+		}
+	}
+	if why != "" {
+		return fmt.Sprintf("%s failed: %s", row, firstLine(why))
+	}
+	return fmt.Sprintf("%s %d %d B/op %d allocs/op", row, allocIterations, first.bytes, first.allocs)
 }
 
 // measureAlloc is one try of a row: its first count, and why it fails, or "".
@@ -164,7 +211,7 @@ func measureAlloc(part, row string, run func(row string) (allocCount, error)) (a
 
 // captureAllocs measures the allocations of the board's Go rows of a part's suites in head's
 // checkout, with head's test binaries.
-func captureAllocs(c *timedConfig, part string, suites []goSuite) ([]byte, error) {
+func captureAllocs(c *timedConfig, part string, suites []goSuite, log *allocLog) ([]byte, error) {
 	h := *c
 	h.baseRoot, h.bench = "", "."
 	bins, err := testBinaries(&h, suites)
@@ -194,10 +241,10 @@ func captureAllocs(c *timedConfig, part string, suites []goSuite) ([]byte, error
 	for _, u := range units {
 		unitOf[u.name] = u
 	}
-	return measureAllocs(part, rows, func(row string) (allocCount, error) {
+	return measureAllocsLogged(part, rows, func(row string) (allocCount, error) {
 		top, _, _ := strings.Cut(row, "/")
 		u := unitOf[top]
 		fmt.Fprintf(os.Stderr, "alloc %s %s\n", part, row)
 		return allocRun(bin(u), h.suiteDir(armHead, u.suite), row, "off", nil)
-	})
+	}, log)
 }

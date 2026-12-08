@@ -27,8 +27,8 @@ type Sweep struct {
 	// Done holds the runs that a resumed part already ran, by RunKey: they are not run again nor
 	// emitted, and the part goes on from them.
 	Done map[string]Run
-	// Check, when set, is called before every round of the timed and cancellation runs, and its
-	// error stops the part: the lock or the measurement window lost, or bad power.
+	// Check, when set, is called before every timed and cancellation run that is not in Done, and
+	// its error stops the part: the lock or the measurement window lost, bad power, drifted pins.
 	Check func() error
 }
 
@@ -226,11 +226,6 @@ func (s Sweep) Cancel(control Runner, cc Cancellation, entrants []Entrant) error
 	}
 	grammarPath := Grammars[c.Grammar].Path(s.Root, s.Harness)
 	for i := range cc.Runs {
-		if s.Check != nil {
-			if err := s.Check(); err != nil {
-				return err
-			}
-		}
 		for k := range entrants {
 			// Rotate the order every round, so that drift of the machine falls on every entrant
 			// alike.
@@ -247,6 +242,11 @@ func (s Sweep) Cancel(control Runner, cc Cancellation, entrants []Entrant) error
 				if _, ok := s.done(Run{Case: c.ID, Entrant: e.ID, InputBytes: len(in), Arm: arm.name, Round: i + 1,
 					CancelAfterNs: cc.After.Nanoseconds()}); ok {
 					continue
+				}
+				if s.Check != nil {
+					if err := s.Check(); err != nil {
+						return err
+					}
 				}
 				r, err := RunCancel(arm.rn, s.Caps, c, e, grammarPath, path, in, cc.After)
 				if err != nil {

@@ -428,6 +428,13 @@ func (v *validator) board(b *Board) {
 					if o == "" {
 						o = OutcomeCompletes
 					}
+					// A count that failed after its retry is the series' last point, with why.
+					if p.Value.Marker == MarkerFailed {
+						if f.Measure != MeasureAllocBytes || o != OutcomeCompletes || i != len(f.Points)-1 || p.Message == "" {
+							v.fail("%s: a failed %s point, outcome %s, message %q; only a series' last allocation count fails, with why", pw, f.Measure, o, p.Message)
+						}
+						continue
+					}
 					if o == OutcomeCompletes && p.Message != "" {
 						v.fail("%s: a message on a completed point", pw)
 					}

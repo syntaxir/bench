@@ -13,6 +13,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 )
 
@@ -63,25 +64,18 @@ func Open(path, manifest string, fresh bool) (j *Journal, atoms, notes []string,
 		data = []byte(head)
 	}
 	// Rewrite the kept lines, so that a cut line is gone before new atoms follow it.
-	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, data, 0o644); err != nil {
-		return nil, nil, nil, err
-	}
-	if err := os.Rename(tmp, path); err != nil {
+	if err := WriteFile(path, data); err != nil {
 		return nil, nil, nil, err
 	}
 	f, err := os.OpenFile(path, os.O_WRONLY|os.O_APPEND, 0)
 	if err != nil {
 		return nil, nil, nil, err
 	}
-	if err := f.Sync(); err != nil {
-		f.Close()
-		return nil, nil, nil, err
-	}
 	return &Journal{f: f, path: path}, atoms, notes, nil
 }
 
-// Append writes one atom, or a note when it starts with "#", and syncs it to the disk.
+// Append writes one atom, or a note when it starts with "#", and syncs it to the disk (os.File.Sync,
+// which on darwin is F_FULLFSYNC).
 func (j *Journal) Append(line string) error {
 	if line == "" || strings.Contains(line, "\n") {
 		return fmt.Errorf("%s: a journal line must be one non-empty line", j.path)
@@ -101,7 +95,8 @@ func (j *Journal) Remove() error {
 	return os.Remove(j.path)
 }
 
-// WriteFile writes data to path whole or not at all: to a temporary file first, then renamed.
+// WriteFile writes data to path whole or not at all: to a temporary file first, synced, then
+// renamed, and the rename synced with its directory.
 func WriteFile(path string, data []byte) error {
 	tmp := path + ".tmp"
 	f, err := os.Create(tmp)
@@ -119,5 +114,18 @@ func WriteFile(path string, data []byte) error {
 	if err := f.Close(); err != nil {
 		return err
 	}
-	return os.Rename(tmp, path)
+	if err := os.Rename(tmp, path); err != nil {
+		return err
+	}
+	return syncDir(filepath.Dir(path))
+}
+
+// syncDir syncs a directory, so that a rename in it is on the disk.
+func syncDir(dir string) error {
+	d, err := os.Open(dir)
+	if err != nil {
+		return err
+	}
+	defer d.Close()
+	return d.Sync()
 }

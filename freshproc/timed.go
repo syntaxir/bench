@@ -159,7 +159,7 @@ const MaxFailures = 5
 // its input does not call for), is run once more; when the retry does not complete either, it is
 // emitted as the unit's last run, and the unit takes no more rounds: the board shows the rung as
 // its sweep's single run, with that run's outcome as the reason. MaxFailures such units in a row
-// stop the part. The runs that Done holds are not run again: a resumed part replays them, so
+// stop the part; on resuming, DropTrailingFailures tries them again. The runs that Done holds are not run again: a resumed part replays them, so
 // that its rounds go on as they would have.
 func (s Sweep) Timed(control Runner, rule stats.Continuation, units []Unit, warm time.Duration) error {
 	type state struct {
@@ -187,11 +187,6 @@ func (s Sweep) Timed(control Runner, rule stats.Continuation, units []Unit, warm
 	}{{ArmHead, s.Runner}, {ArmControl, control}}
 	failures := 0
 	for round := 1; round <= rule.MaxRounds; round++ {
-		if s.Check != nil {
-			if err := s.Check(); err != nil {
-				return err
-			}
-		}
 		active := 0
 		for k := range units {
 			i := (round + k) % len(units)
@@ -209,6 +204,12 @@ func (s Sweep) Timed(control Runner, rule stats.Continuation, units []Unit, warm
 				}
 				r, ok := s.done(Run{Case: u.Case.ID, Entrant: u.Entrant.ID, InputBytes: u.InputBytes, Arm: arm.name, Round: round})
 				if !ok {
+					// The lock, the window, the power and the pins are checked before each run.
+					if s.Check != nil {
+						if err := s.Check(); err != nil {
+							return err
+						}
+					}
 					in, err := os.ReadFile(path)
 					if err != nil {
 						return err
@@ -254,4 +255,15 @@ func (s Sweep) Timed(control Runner, rule stats.Continuation, units []Unit, warm
 		}
 	}
 	return nil
+}
+
+// DropTrailingFailures returns the runs of a stopped timed part without the failed runs at its end
+// (runs that did not complete, in the order they ran): a part that MaxFailures failures in a row
+// stopped, or that stopped after some, tries them again when it resumes instead of replaying them.
+func DropTrailingFailures(runs []Run) []Run {
+	n := len(runs)
+	for n > 0 && runs[n-1].Outcome != Completes {
+		n--
+	}
+	return runs[:n]
 }

@@ -864,6 +864,13 @@
                     "value": 20480,
                     "kind": "counted"
                   }
+                },
+                {
+                  "inputBytes": 4096,
+                  "value": {
+                    "marker": "failed"
+                  },
+                  "message": "the allocation count failed after its retry: a count run ended crash"
                 }
               ],
               "slope": 1,

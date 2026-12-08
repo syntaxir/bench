@@ -368,6 +368,9 @@ func capture(harness, dir string, o options) error {
 	// save writes a part's results file whole, with the manifest of its capture, and removes the
 	// part's journal, whose atoms the file now holds.
 	save := func(name, part, manifest string, prov *provenance, body []byte, a *analysis) error {
+		if err := journalWindows(c.journalPath(part), prov); err != nil {
+			return err
+		}
 		prov.extra = append(prov.extra, manifestKey+": "+manifest)
 		if a != nil {
 			prov.extra = append(prov.extra, a.summary()...)
@@ -629,12 +632,19 @@ func capture(harness, dir string, o options) error {
 		}
 		prov := newProv()
 		prov.arms, prov.baseRev, prov.rounds = []string{armHead}, "", 0
+		// The alloc part is untimed: its journal notes no window.
+		aj, atoms, err := (&timedConfig{dir: c.dir, fresh: c.fresh}).openJournal("alloc", c.captureManifest("alloc"))
+		if err != nil {
+			return err
+		}
+		defer aj.Close()
+		alog := newAllocLog(aj, atoms)
 		var body []byte
 		for _, p := range []struct {
 			part   string
 			suites []goSuite
 		}{{"go", goSuites}, {"wedge", wedgeSuites}} {
-			data, err := captureAllocs(c, p.part, p.suites)
+			data, err := captureAllocs(c, p.part, p.suites, alog)
 			if err != nil {
 				return err
 			}

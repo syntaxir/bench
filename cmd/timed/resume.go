@@ -2,10 +2,12 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/syntaxir/bench/freshproc"
 	"github.com/syntaxir/bench/internal/journal"
@@ -20,6 +22,9 @@ import (
 // kept as it is. A capture with another manifest (other pins, another harness or other parameters)
 // refuses to mix with what it finds, unless -fresh, which measures every selected part over.
 //
+// Each part carries its own manifest, in its journal and in its results file; a capture needs no
+// manifest of its own, since its parts check theirs and the board checks that they agree on the pins.
+//
 // A resumed timed part may span measurement windows of one machine: its header lists every window
 // that measured some of it, and its A/A control, interleaved with head in every round, judges the
 // part as a whole.
@@ -28,7 +33,7 @@ import (
 const manifestKey = "capture-manifest"
 
 // captureManifest returns what the atoms of a part measure: the commits of the checkouts and of the
-// harness, the toolchain, and the parameters of the method that the part depends on, with extra.
+// harness, the toolchain, the machine (freshproc.MachineID), and the parameters of the method that the part depends on, with extra.
 func (c *timedConfig) captureManifest(part string, extra ...string) string {
 	rule := ""
 	if c.rule != nil {
@@ -36,7 +41,7 @@ func (c *timedConfig) captureManifest(part string, extra ...string) string {
 	}
 	fields := []string{"part=" + part, "commit-sha=" + c.commitSHA, "harness-sha=" + c.harnessSHA, "go=" + c.goVersion,
 		"base=" + c.baseRev, "rounds=" + fmt.Sprint(c.rounds), "rule=" + rule, "benchtime=" + c.benchtime,
-		"bench=" + c.bench, "grammars=" + c.grammars}
+		"bench=" + c.bench, "grammars=" + c.grammars, freshproc.MachineID()}
 	return strings.Join(append(fields, extra...), " ")
 }
 
@@ -60,40 +65,81 @@ func (c *timedConfig) journalPath(part string) string {
 	return filepath.Join(c.dir, "journal-"+part+".jsonl")
 }
 
-// openJournal opens the journal of a part (journal.Open) and, for a timed part, notes the window
-// that measures from now on. It returns the journal, its atoms, and the windows of its notes.
-func (c *timedConfig) openJournal(part, manifest string) (*journal.Journal, []string, []string, error) {
+// partJournal is the open journal of a part. It notes the window that measures (the lock of the
+// capture) before the first atom that the window adds, so that a rerun that only replays notes none.
+type partJournal struct {
+	*journal.Journal
+	lock    string
+	windows []string
+	noted   bool
+}
+
+// Append writes an atom, after the note of the window that measures it if that is new.
+func (j *partJournal) Append(line string) error {
+	if !j.noted && !strings.HasPrefix(line, "#") {
+		j.noted = true
+		if j.lock != "" && (len(j.windows) == 0 || j.windows[len(j.windows)-1] != j.lock) {
+			if err := j.Journal.Append("# window: " + j.lock); err != nil {
+				return err
+			}
+			j.windows = append(j.windows, j.lock)
+		}
+	}
+	return j.Journal.Append(line)
+}
+
+// openJournal opens the journal of a part (journal.Open) and returns it with its atoms. The journal
+// notes when the part began, once, and the windows that measured it.
+func (c *timedConfig) openJournal(part, manifest string) (*partJournal, []string, error) {
 	j, atoms, notes, err := journal.Open(c.journalPath(part), manifest, c.fresh)
 	if err != nil {
-		return nil, nil, nil, err
+		return nil, nil, err
 	}
 	if len(atoms) > 0 {
 		fmt.Fprintf(os.Stderr, "resuming the %s part after %d finished atoms\n", part, len(atoms))
 	}
-	var windows []string
+	pj := &partJournal{Journal: j, lock: c.lock}
+	started := false
 	for _, n := range notes {
 		if w, ok := strings.CutPrefix(n, "# window: "); ok {
-			windows = append(windows, w)
+			pj.windows = append(pj.windows, w)
 		}
+		started = started || strings.HasPrefix(n, "# started: ")
 	}
-	if c.lock != "" && (len(windows) == 0 || windows[len(windows)-1] != c.lock) {
-		if err := j.Append("# window: " + c.lock); err != nil {
+	if !started {
+		if err := j.Append("# started: " + time.Now().Format(time.RFC3339)); err != nil {
 			j.Close()
-			return nil, nil, nil, err
+			return nil, nil, err
 		}
-		windows = append(windows, c.lock)
 	}
-	return j, atoms, windows, nil
+	return pj, atoms, nil
 }
 
-// noteWindows adds the windows that measured a part to its header, when there was more than the
-// current one.
-func noteWindows(p *provenance, windows []string) {
+// journalWindows sets a part's header from its journal before the part is saved: it started when
+// its journal did, and when more than one window measured it, the header lists them all.
+func journalWindows(path string, p *provenance) error {
+	data, err := os.ReadFile(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	} else if err != nil {
+		return err
+	}
+	var windows []string
+	for _, l := range strings.Split(string(data), "\n") {
+		if w, ok := strings.CutPrefix(l, "# window: "); ok {
+			windows = append(windows, w)
+		} else if t, ok := strings.CutPrefix(l, "# started: "); ok {
+			if p.started, err = time.Parse(time.RFC3339, t); err != nil {
+				return fmt.Errorf("%s: %w", path, err)
+			}
+		}
+	}
 	if len(windows) > 1 {
 		for _, w := range windows {
 			p.extra = append(p.extra, "window: "+w)
 		}
 	}
+	return nil
 }
 
 // procRecord is an atom of the go, gen, ts and wedge parts: one process of a round, by its key
@@ -109,21 +155,32 @@ type procRecord struct {
 // procs runs the processes of a part through its journal: a process that the journal holds is
 // replayed, any other is run, retried once if it fails, and journaled.
 type procs struct {
-	j    *journal.Journal
+	j    *partJournal
 	done map[string]procRecord
 	// tolerate keeps a process that failed twice as a failed atom instead of failing the part:
 	// under the continuation rule, whose rows can end on their own.
 	tolerate bool
 	failures int
+	check    func() error
 }
 
-func newProcs(j *journal.Journal, atoms []string, tolerate bool) (*procs, error) {
-	p := &procs{j: j, done: map[string]procRecord{}, tolerate: tolerate}
+// newProcs replays the atoms of a part's journal. The failed processes at its end, which may have
+// stopped the part, are tried again rather than replayed. check, when set, is called before every
+// process that runs, and its error stops the part (the lock, the window, the power, the pins).
+func newProcs(j *partJournal, atoms []string, tolerate bool, check func() error) (*procs, error) {
+	p := &procs{j: j, done: map[string]procRecord{}, tolerate: tolerate, check: check}
+	var recs []procRecord
 	for _, a := range atoms {
 		var r procRecord
 		if err := json.Unmarshal([]byte(a), &r); err != nil {
 			return nil, fmt.Errorf("a journal line %q: %w", a, err)
 		}
+		recs = append(recs, r)
+	}
+	for len(recs) > 0 && recs[len(recs)-1].Failed != "" {
+		recs = recs[:len(recs)-1]
+	}
+	for _, r := range recs {
 		p.done[r.Key] = r
 	}
 	return p, nil
@@ -135,6 +192,11 @@ func newProcs(j *journal.Journal, atoms []string, tolerate bool) (*procs, error)
 func (p *procs) run(key string, run func() (lines, config []string, err error)) (procRecord, error) {
 	r, ok := p.done[key]
 	if !ok {
+		if p.check != nil {
+			if err := p.check(); err != nil {
+				return r, err
+			}
+		}
 		r = procRecord{Key: key}
 		var err error
 		for try := 0; try < 2; try++ {

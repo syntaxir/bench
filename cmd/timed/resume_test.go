@@ -3,13 +3,11 @@ package main
 import (
 	"fmt"
 	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 
 	"github.com/syntaxir/bench/freshproc"
-	"github.com/syntaxir/bench/internal/journal"
 	"github.com/syntaxir/bench/stats"
 )
 
@@ -17,7 +15,8 @@ import (
 // the journaled processes are replayed with their lines and not run, the torn line that the kill
 // left is dropped, and the rest run.
 func TestProcsResume(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "journal-go.jsonl")
+	cfg := &timedConfig{dir: t.TempDir(), lock: "w1"}
+	path := cfg.journalPath("go")
 	ran := map[string]int{}
 	proc := func(key string) func() ([]string, []string, error) {
 		return func() ([]string, []string, error) {
@@ -26,11 +25,11 @@ func TestProcsResume(t *testing.T) {
 		}
 	}
 	keys := []string{"1 unit head A", "1 unit control A", "2 unit head A", "2 unit control A"}
-	j, atoms, _, err := journal.Open(path, "m", false)
+	j, atoms, err := cfg.openJournal("go", "m")
 	if err != nil {
 		t.Fatal(err)
 	}
-	ps, err := newProcs(j, atoms, true)
+	ps, err := newProcs(j, atoms, true, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -47,7 +46,7 @@ func TestProcsResume(t *testing.T) {
 	f.WriteString(`{"key":"2 unit he`)
 	f.Close()
 
-	j, atoms, _, err = journal.Open(path, "m", false)
+	j, atoms, err = cfg.openJournal("go", "m")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -55,7 +54,7 @@ func TestProcsResume(t *testing.T) {
 	if len(atoms) != 2 {
 		t.Fatalf("the journal holds %q", atoms)
 	}
-	ps, err = newProcs(j, atoms, true)
+	ps, err = newProcs(j, atoms, true, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -81,12 +80,12 @@ func TestProcsResume(t *testing.T) {
 // row fail the part.
 func TestProcsToleratesFailures(t *testing.T) {
 	dir := t.TempDir()
-	open := func(name string, tolerate bool) (*procs, *journal.Journal) {
-		j, atoms, _, err := journal.Open(filepath.Join(dir, name), "m", false)
+	open := func(name string, tolerate bool) (*procs, *partJournal) {
+		j, atoms, err := (&timedConfig{dir: dir}).openJournal(name, "m")
 		if err != nil {
 			t.Fatal(err)
 		}
-		ps, err := newProcs(j, atoms, tolerate)
+		ps, err := newProcs(j, atoms, tolerate, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -108,10 +107,21 @@ func TestProcsToleratesFailures(t *testing.T) {
 	if rec, err := ps.run("twice", failing("twice", 2)); err != nil || rec.Failed != "exit status 2" || rec.Lines != nil || calls["twice"] != 2 {
 		t.Errorf("a process that failed twice: %+v, %v, %d tries", rec, err, calls["twice"])
 	}
+	if rec, err := ps.run("after", failing("after", 0)); err != nil || rec.Failed != "" {
+		t.Errorf("a process after a failed one: %+v, %v", rec, err)
+	}
+	if rec, err := ps.run("last", failing("last", 2)); err != nil || rec.Failed == "" {
+		t.Errorf("a process that failed twice at the end: %+v, %v", rec, err)
+	}
 	j.Close()
+	// Resumed: the failed process before a completed one replays; the failed one at the end, which
+	// may have stopped the part, runs again.
 	ps, j = open("a.jsonl", true)
 	if rec, err := ps.run("twice", failing("twice", 0)); err != nil || rec.Failed != "exit status 2" || calls["twice"] != 2 {
 		t.Errorf("a resumed failed process: %+v, %v, %d tries", rec, err, calls["twice"])
+	}
+	if rec, err := ps.run("last", failing("last", 0)); err != nil || rec.Failed != "" || calls["last"] != 3 {
+		t.Errorf("a resumed failed process at the end: %+v, %v, %d tries", rec, err, calls["last"])
 	}
 	j.Close()
 
@@ -215,5 +225,188 @@ func TestRoundsFail(t *testing.T) {
 	fixed := newRounds(&timedConfig{rounds: 3}, "go", []string{"u"})
 	if err := fixed.fail(0, armHead, a, "signal: killed"); err == nil {
 		t.Error("a failure without the rule was tolerated")
+	}
+}
+
+// TestProcsCheckEveryProcess checks the wiring of the capture's check (the lock, the window, the
+// power and the pins) into the go, ts and wedge parts: it runs before every process that is not
+// replayed, and its error stops the part before the process runs.
+func TestProcsCheckEveryProcess(t *testing.T) {
+	cfg := &timedConfig{dir: t.TempDir(), lock: "w1"}
+	j, atoms, err := cfg.openJournal("go", "m")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ran, checks := 0, 0
+	lost := fmt.Errorf("the window is lost")
+	check := func() error {
+		if checks++; checks == 3 {
+			return lost
+		}
+		return nil
+	}
+	proc := func() ([]string, []string, error) { ran++; return []string{"x"}, nil, nil }
+	ps, err := newProcs(j, atoms, true, check)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := range 3 {
+		if _, err = ps.run(fmt.Sprint(i), proc); err != nil {
+			break
+		}
+	}
+	j.Close()
+	if err != lost || ran != 2 || checks != 3 {
+		t.Fatalf("stopped with %v after %d processes and %d checks", err, ran, checks)
+	}
+	j, atoms, err = cfg.openJournal("go", "m")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer j.Close()
+	if ps, err = newProcs(j, atoms, true, check); err != nil {
+		t.Fatal(err)
+	}
+	for i := range 3 {
+		if _, err := ps.run(fmt.Sprint(i), proc); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if ran != 3 || checks != 4 {
+		t.Errorf("resumed: %d processes and %d checks, want the third with one check", ran, checks)
+	}
+}
+
+// TestProcsRetryTheFailuresThatStoppedIt stops a part at MaxFailures failed processes in a row
+// and resumes it: the failures are run again rather than replayed, and the part goes on.
+func TestProcsRetryTheFailuresThatStoppedIt(t *testing.T) {
+	cfg := &timedConfig{dir: t.TempDir()}
+	broken := true
+	proc := func() ([]string, []string, error) {
+		if broken {
+			return nil, nil, fmt.Errorf("signal: killed")
+		}
+		return []string{"x"}, nil, nil
+	}
+	j, atoms, err := cfg.openJournal("go", "m")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ps, err := newProcs(j, atoms, true, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ps.run("ok", func() ([]string, []string, error) { return []string{"x"}, nil, nil }); err != nil {
+		t.Fatal(err)
+	}
+	for i := range freshproc.MaxFailures {
+		_, err = ps.run(fmt.Sprint(i), proc)
+	}
+	j.Close()
+	if err == nil {
+		t.Fatal("the part did not stop")
+	}
+	broken = false
+	j, atoms, err = cfg.openJournal("go", "m")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer j.Close()
+	if ps, err = newProcs(j, atoms, true, nil); err != nil {
+		t.Fatal(err)
+	}
+	if len(ps.done) != 1 {
+		t.Errorf("replayed %d atoms, want only the completed one", len(ps.done))
+	}
+	for i := range freshproc.MaxFailures {
+		if rec, err := ps.run(fmt.Sprint(i), proc); err != nil || rec.Failed != "" {
+			t.Errorf("resumed %d: %+v, %v", i, rec, err)
+		}
+	}
+}
+
+// TestJournalNotesWindowsAndStart checks the header that a part's journal gives it: the start of
+// its first window, a window note only before a window's first new atom, so a rerun that only
+// replays adds none, and every window listed when there was more than one.
+func TestJournalNotesWindowsAndStart(t *testing.T) {
+	dir := t.TempDir()
+	open := func(lock string) *partJournal {
+		j, _, err := (&timedConfig{dir: dir, lock: lock}).openJournal("go", "m")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return j
+	}
+	j := open("w1")
+	j.Append("a")
+	j.Append("b")
+	j.Close()
+	path := (&timedConfig{dir: dir}).journalPath("go")
+	first, _ := os.ReadFile(path)
+	open("w2").Close() // replays only
+	if again, _ := os.ReadFile(path); string(again) != string(first) {
+		t.Errorf("a rerun that only replays changed the journal:\n%s", again)
+	}
+	p := &provenance{}
+	if err := journalWindows(path, p); err != nil || len(p.extra) != 0 || p.started.IsZero() {
+		t.Errorf("one window: %q, started %v, %v", p.extra, p.started, err)
+	}
+	started := p.started
+	j = open("w2")
+	j.Append("c")
+	j.Close()
+	p = &provenance{}
+	if err := journalWindows(path, p); err != nil || !slices.Equal(p.extra, []string{"window: w1", "window: w2"}) || !p.started.Equal(started) {
+		t.Errorf("two windows: %q, started %v (want %v), %v", p.extra, p.started, started, err)
+	}
+}
+
+// TestAllocJournal kills the alloc part after some rows and resumes it: the measured rows replay,
+// a failed row at the end runs again, and the rest run once.
+func TestAllocJournal(t *testing.T) {
+	cfg := &timedConfig{dir: t.TempDir()}
+	calls := map[string]int{}
+	failB := true
+	run := func(row string) (allocCount, error) {
+		calls[row]++
+		if row == "BenchmarkX/b" && failB {
+			return allocCount{}, fmt.Errorf("the collector ran")
+		}
+		return allocCount{100, 1}, nil
+	}
+	rows := []string{"BenchmarkX/a", "BenchmarkX/b", "BenchmarkX/c"}
+	j, atoms, err := cfg.openJournal("alloc", "m")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The part is killed after its second row, which failed.
+	if _, err := measureAllocsLogged("none", rows[:2], run, newAllocLog(j, atoms)); err != nil {
+		t.Fatal(err)
+	}
+	j.Close()
+	failB = false
+	j, atoms, err = cfg.openJournal("alloc", "m")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer j.Close()
+	got, err := measureAllocsLogged("none", rows, run, newAllocLog(j, atoms))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "BenchmarkX/a 20 100 B/op 1 allocs/op\nBenchmarkX/b 20 100 B/op 1 allocs/op\nBenchmarkX/c 20 100 B/op 1 allocs/op\n"
+	if string(got) != want {
+		t.Errorf("resumed:\n%s", got)
+	}
+	if calls["BenchmarkX/a"] != 1 || calls["BenchmarkX/b"] != 3 || calls["BenchmarkX/c"] != 1 {
+		t.Errorf("runs %v: want a once, b twice failing and once more, c once", calls)
+	}
+}
+
+// TestManifestNamesTheMachine checks that a part's manifest names the machine, so that a part does
+// not resume on another.
+func TestManifestNamesTheMachine(t *testing.T) {
+	if m := (&timedConfig{}).captureManifest("go"); !strings.Contains(m, freshproc.MachineID()) {
+		t.Errorf("the manifest %q does not name the machine", m)
 	}
 }
