@@ -26,7 +26,7 @@ var tsModes = []struct{ name, entry string }{
 // and base's with their own sxir, control's as a copy of head's), measures each entry point in the
 // rounds of c (or of its continuation rule) in fresh Node processes (scripts/ts-parse.mjs of this repository), the arms in rotated
 // order, and returns the results in benchfmt with the arm of each run. Every arm parses head's inputs.
-func captureTS(c *timedConfig, prov *provenance, node string) ([]byte, error) {
+func captureTS(c *timedConfig, prov *provenance, node, manifest string) ([]byte, error) {
 	version, err := execOut(c.root, nil, node, "--version")
 	if err != nil {
 		return nil, err
@@ -127,25 +127,52 @@ func captureTS(c *timedConfig, prov *provenance, node string) ([]byte, error) {
 	if err := rs.plan(); err != nil {
 		return nil, err
 	}
+	j, atoms, windows, err := c.openJournal("ts", manifest)
+	if err != nil {
+		return nil, err
+	}
+	defer j.Close()
+	noteWindows(prov, windows)
+	ps, err := newProcs(j, atoms, rs.continuation())
+	if err != nil {
+		return nil, err
+	}
 	for round := 1; ; round++ {
+		if c.check != nil {
+			if err := c.check(); err != nil {
+				return nil, err
+			}
+		}
 		for i, u := range units {
 			w, mode := u.w, u.m
 			for _, arm := range rotated(c.arms(), round+i) {
 				if arm == armBase && notInBase[w.Name] || !rs.runs(i, arm) {
 					continue
 				}
-				line, err := execOut(c.work, nil, node, "--experimental-strip-types", script,
-					"--module", filepath.Join(c.work, "ts", arm, w.Name, "parser.ts"),
-					"--input", m.Path(w.Input),
-					"--name", mode.name+"/"+w.Name, "--entry", mode.entry)
+				rec, err := ps.run(fmt.Sprintf("%d %s %s", round, names[i], arm), func() ([]string, []string, error) {
+					line, err := execOut(c.work, nil, node, "--experimental-strip-types", script,
+						"--module", filepath.Join(c.work, "ts", arm, w.Name, "parser.ts"),
+						"--input", m.Path(w.Input),
+						"--name", mode.name+"/"+w.Name, "--entry", mode.entry)
+					if err != nil {
+						return nil, nil, err
+					}
+					line = strings.TrimSpace(line)
+					if !strings.HasPrefix(line, "BenchmarkTSParse/") {
+						return nil, nil, fmt.Errorf("unexpected output %q", line)
+					}
+					return []string{"BenchmarkTS/" + strings.TrimPrefix(line, "BenchmarkTSParse/")}, nil, nil
+				})
 				if err != nil {
 					return nil, fmt.Errorf("%s %s in %s: %w", mode.name, w.Name, arm, err)
 				}
-				line = strings.TrimSpace(line)
-				if !strings.HasPrefix(line, "BenchmarkTSParse/") {
-					return nil, fmt.Errorf("%s %s in %s: unexpected output %q", mode.name, w.Name, arm, line)
+				if rec.Failed != "" {
+					if err := rs.fail(i, arm, "BenchmarkTS/"+mode.name+"/"+w.Name, rec.Failed); err != nil {
+						return nil, err
+					}
+					continue
 				}
-				line = "BenchmarkTS/" + strings.TrimPrefix(line, "BenchmarkTSParse/")
+				line := rec.Lines[0]
 				fmt.Fprintf(os.Stderr, "round %d/%d %s %s\n", round, rs.max(), arm, line)
 				fmt.Fprintf(&b, "arm: %s\nround: %d\n%s\n", arm, round, line)
 				if err := rs.record(i, arm, []string{line}); err != nil {

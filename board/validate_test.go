@@ -108,12 +108,12 @@ func TestValidateRejects(t *testing.T) {
 		{"timed hostile rung under the floor", func(b *Board) {
 			r := &b.Hostile.Cells[0].Runs[0]
 			r.TimeNs, r.SweepNs = timed(9e6, 8.9e6, 9.1e6, 1.0), 9e6
-		}, "not within the 10000000 to 1000000000 ns of a timed rung"},
+		}, "not within the 50000000 to 1000000000 ns of a timed rung"},
 		{"timed rung with a reason", func(b *Board) { b.Hostile.Cells[0].Runs[0].Single = SingleSlow }, `a timed rung with the reason "slow"`},
 		{"single rung without a reason", func(b *Board) { b.Hostile.Cells[2].Runs[1].Single = "" }, `unknown reason "" for a single run`},
 		{"ended single rung that completed", func(b *Board) { b.Hostile.Cells[2].Runs[1].Single = SingleEnded }, "a single run that ended completes"},
 		{"single rung that did not end, but stopped", func(b *Board) { b.Hostile.Cells[0].Runs[1].Single = SingleFast }, "a single run that ended controlled-stop"},
-		{"fast rung over the floor", func(b *Board) { b.Hostile.Cells[2].Runs[1].TimeNs = single(2e7) }, "fast, but its parse took 2e+07 ns"},
+		{"fast rung over the floor", func(b *Board) { b.Hostile.Cells[2].Runs[1].TimeNs = single(6e7) }, "fast, but its parse took 6e+07 ns"},
 		{"slow rung within a second", func(b *Board) { b.Hostile.Cells[4].Runs[0].TimeNs = single(9e8) }, "slow, but its parse took 9e+08 ns"},
 		{"allocated bytes of a single run", func(b *Board) { b.Scaling[0].Series[0].Fits[2].Points[1].Value = single(20480) }, "kind single, outcome completes; want a counted value of a completed parse"},
 		{"exact allocated bytes", func(b *Board) { b.Scaling[0].Series[0].Fits[2].Points[1].Value = exact(20480) }, "kind exact, outcome completes; want a counted value"},
@@ -133,7 +133,7 @@ func TestValidateRejects(t *testing.T) {
 		}, "a timed value on a rung that ended runaway"},
 		{"looser interval than the rule", func(b *Board) { b.Method.MaxWidth = 0.02 }, "width 0.02"},
 		{"looser A/A than the rule", func(b *Board) { b.Method.AALimit = 0.03 }, "A/A 0.03"},
-		{"longer timed rungs than the rule", func(b *Board) { b.Method.SingleAboveNs = 2e9 }, "timed rungs 10000000 to 2000000000 ns"},
+		{"longer timed rungs than the rule", func(b *Board) { b.Method.SingleAboveNs = 2e9 }, "timed rungs 50000000 to 2000000000 ns"},
 		{"shorter timed rungs than the rule", func(b *Board) { b.Method.SingleBelowNs = 0 }, "timed rungs 0 to 1000000000 ns"},
 		{"another warm peak limit", func(b *Board) { b.Method.WarmPeakBytes = 4e9 }, "a warm rung's peak limit of 4000000000 bytes, not half"},
 		{"no text on the runs", func(b *Board) { b.Method.Runs = "" }, "no statement of what a run times"},

@@ -54,6 +54,8 @@
 //	*-rerun.txt          the rows that -bench (go, ts, wedge) or -grammars (matrix) select, instead of
 //	                     the part's file: a rerun of noisy rows or a focused comparison, which leaves
 //	                     the document as it is
+//	journal-PART.jsonl   a part's journal while it runs (resume.go): its finished processes or runs,
+//	                     from which a capture that stops resumes; removed once the part's file is saved
 //
 // -parts selects the parts (default all but settings, which -settings and -profiles narrow, and the
 // board's hostile and scaling parts, which run with -continuation and their sweeps) and
@@ -67,7 +69,8 @@
 // board is built from the capture. The timed parts run only under the exclusive benchmark lock in a declared
 // measurement window of the machine, on AC power with at least BENCHLOCK_MIN_CHARGE percent (default
 // 50) of charge for the whole run (power.go), unless -force, whose parts are invalid and never
-// released.
+// released. A capture that stops is run again with the same arguments and resumes from its
+// journals, keeping the parts it saved; -fresh measures every selected part over (resume.go).
 //
 // SETTINGS.md is rendered from results/settings/: each flag's last measurement window per profile.
 // go run ./cmd/timed stale -main ../syntaxir -since DATE lists the adopted and opt-in flags of the
@@ -79,6 +82,8 @@ package main
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"flag"
 	"fmt"
@@ -88,6 +93,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/syntaxir/bench/freshproc"
+	"github.com/syntaxir/bench/internal/journal"
 	"github.com/syntaxir/bench/stats"
 )
 
@@ -114,6 +121,7 @@ type options struct {
 	continuation     bool
 	benchtime, bench string
 	force            bool
+	fresh            bool
 	// sweeps are the runs of the sweeps of the fresh-process parts, by part; warm is the scaling
 	// part's warm time.
 	sweeps map[string]string
@@ -159,6 +167,7 @@ func captureCmd(args []string) error {
 	fl.StringVar(&o.settings, "settings", "", "the flags of the settings part, comma-separated (default: every flag that reaches the generated Go parsers)")
 	fl.StringVar(&o.profiles, "profiles", "", "the profiles of the settings part, comma-separated (default: every profile)")
 	fl.BoolVar(&o.force, "force", false, "measure without the exclusive lock, window and power guard; the headers mark the results as unlocked and invalid, and release refuses them")
+	fl.BoolVar(&o.fresh, "fresh", false, "measure every selected part over instead of resuming the capture in -dir")
 	fl.StringVar(&o.node, "node", "node", "the Node.js executable for the TypeScript measurements (24 or later)")
 	o.sweeps = map[string]string{}
 	hostileSweep := fl.String("hostile-sweep", "", "the runs of the hostile sweep (cmd/hostile -part sweep) whose rungs the hostile part times")
@@ -323,8 +332,27 @@ func capture(harness, dir string, o options) error {
 	}
 	root := checkouts.head
 	commit := describeCommit(root)
+	goVersion, err := exec.Command("go", "env", "GOVERSION").Output()
+	if err != nil {
+		return err
+	}
 	c := &timedConfig{harness: harness, root: root, baseRoot: checkouts.base, work: work, rounds: o.rounds,
-		benchtime: o.benchtime, bench: o.bench, grammars: o.grammars}
+		benchtime: o.benchtime, bench: o.bench, grammars: o.grammars, dir: dir, fresh: o.fresh,
+		commitSHA: gitOutput(root, "rev-parse", "HEAD"), harnessSHA: gitOutput(harness, "rev-parse", "HEAD"),
+		goVersion: strings.TrimSpace(string(goVersion)), lock: lock}
+	if timed && !o.force {
+		// A capture that loses its lock or its window, or whose power goes bad, stops before its
+		// next round, and resumes in another window from its journals.
+		c.check = func() error {
+			if _, err := timedLock(false); err != nil {
+				return err
+			}
+			if why := readPower().refusal(guard.floor); why != "" {
+				return fmt.Errorf("the machine is %s: a timed capture needs AC power and at least %d%% charge", why, guard.floor)
+			}
+			return checkPins(c, commit)
+		}
+	}
 	if o.continuation {
 		rule := stats.BoardContinuation
 		c.rule = &rule
@@ -334,10 +362,13 @@ func capture(harness, dir string, o options) error {
 	}
 	source := checkouts.source
 	harnessCommit := describeCommit(harness)
-	commitSHA, harnessSHA := gitOutput(root, "rev-parse", "HEAD"), gitOutput(harness, "rev-parse", "HEAD")
+	commitSHA, harnessSHA := c.commitSHA, c.harnessSHA
 	var compare bytes.Buffer
 	rejected := false
-	save := func(name string, prov *provenance, body []byte, a *analysis) error {
+	// save writes a part's results file whole, with the manifest of its capture, and removes the
+	// part's journal, whose atoms the file now holds.
+	save := func(name, part, manifest string, prov *provenance, body []byte, a *analysis) error {
+		prov.extra = append(prov.extra, manifestKey+": "+manifest)
 		if a != nil {
 			prov.extra = append(prov.extra, a.summary()...)
 			rejected = rejected || a.rejected
@@ -349,8 +380,29 @@ func capture(harness, dir string, o options) error {
 		}
 		data := append(prov.header(), body...)
 		fmt.Fprintln(os.Stderr, "saving", filepath.Join(dir, name))
-		return os.WriteFile(filepath.Join(dir, name), data, 0o644)
+		if err := journal.WriteFile(filepath.Join(dir, name), data); err != nil {
+			return err
+		}
+		if err := os.Remove(c.journalPath(part)); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+		return nil
 	}
+	// keep reads a part's results file that this capture saved, if any, into the comparison.
+	keep := func(name, manifest, title string, analyzeData func([]byte) (*analysis, error)) (bool, error) {
+		data, ok := c.kept(name, manifest)
+		if !ok {
+			return false, nil
+		}
+		a, err := analyzeData(data)
+		if err != nil {
+			return true, fmt.Errorf("%s: %w", name, err)
+		}
+		a.write(&compare, title, "ns")
+		rejected = rejected || a.rejected
+		return true, nil
+	}
+	timedData := func(data []byte) (*analysis, error) { return analyze(armSamples(data, "ns/op")) }
 	newProv := func() *provenance {
 		p := newProvenance(commit, lock, o.rounds, o.benchtime, c.arms(), c.baseRev)
 		p.source, p.harness, p.guard = source, harnessCommit, guard
@@ -358,6 +410,10 @@ func capture(harness, dir string, o options) error {
 		return p
 	}
 	goPart := func(part, name, title string, suites []goSuite, cfg *timedConfig) error {
+		manifest := cfg.captureManifest(part)
+		if ok, err := keep(name, manifest, title, timedData); ok || err != nil {
+			return err
+		}
 		prov := newProv()
 		if part == "go" {
 			// The inputs of the rows of BenchmarkParse and the benchmarks that share its table.
@@ -389,7 +445,7 @@ func capture(harness, dir string, o options) error {
 				return err
 			}
 		}
-		body, hashes, err := runGoSuites(cfg, part, suites, prov)
+		body, hashes, err := runGoSuites(cfg, part, manifest, suites, prov)
 		if err != nil {
 			return err
 		}
@@ -409,7 +465,7 @@ func capture(harness, dir string, o options) error {
 		for i, d := range dists {
 			d.write(&compare, title+", "+units[i], units[i])
 		}
-		return save(name, prov, body, a)
+		return save(name, part, manifest, prov, body, a)
 	}
 	if selected["go"] {
 		name := o.resultsName("go", "results.txt")
@@ -425,20 +481,31 @@ func capture(harness, dir string, o options) error {
 		}
 	}
 	if selected["ts"] {
-		prov := newProv()
-		body, err := captureTS(c, prov, o.node)
-		if err != nil {
-			return err
-		}
-		prov.measured()
-		a, err := analyze(armSamples(body, "ns/op"))
-		if err != nil {
-			return err
-		}
 		name := o.resultsName("ts", "results-ts.txt")
-		a.write(&compare, "TypeScript ("+name+")", "ns/op")
-		if err := save(name, prov, body, a); err != nil {
+		version, err := execOut(root, nil, o.node, "--version")
+		if err != nil {
 			return err
+		}
+		manifest := c.captureManifest("ts", "node="+strings.TrimSpace(version))
+		ok, err := keep(name, manifest, "TypeScript ("+name+")", timedData)
+		if err != nil {
+			return err
+		}
+		if !ok {
+			prov := newProv()
+			body, err := captureTS(c, prov, o.node, manifest)
+			if err != nil {
+				return err
+			}
+			prov.measured()
+			a, err := analyze(armSamples(body, "ns/op"))
+			if err != nil {
+				return err
+			}
+			a.write(&compare, "TypeScript ("+name+")", "ns/op")
+			if err := save(name, "ts", manifest, prov, body, a); err != nil {
+				return err
+			}
 		}
 	}
 	if selected["matrix"] {
@@ -456,7 +523,7 @@ func capture(harness, dir string, o options) error {
 		}
 		name := o.resultsName("matrix", "results-matrix.txt")
 		a.write(&compare, "Language grammars ("+name+")", "ns/pass")
-		if err := save(name, prov, body, a); err != nil {
+		if err := save(name, "matrix", c.captureManifest("matrix"), prov, body, a); err != nil {
 			return err
 		}
 	}
@@ -477,15 +544,36 @@ func capture(harness, dir string, o options) error {
 		if !selected[p] {
 			continue
 		}
+		sweep, err := os.ReadFile(o.sweeps[p])
+		if err != nil {
+			return err
+		}
+		sum := sha256.Sum256(sweep)
+		manifest := c.captureManifest(p, "warm="+o.warm.String(), "sweep=sha256:"+hex.EncodeToString(sum[:]), "corpus-rule="+freshCorpus(p).Rule.String())
+		title := "Fresh-process runs, " + p + " (" + freshParts[p] + ")"
+		ok, err := keep(freshParts[p], manifest, title, func(data []byte) (*analysis, error) {
+			runs, err := freshproc.ReadRuns(data)
+			if err != nil {
+				return nil, err
+			}
+			a, _, err := analyzeFresh(runs)
+			return a, err
+		})
+		if err != nil {
+			return err
+		}
+		if ok {
+			continue
+		}
 		prov := newProv()
 		prov.rounds = 0 // the continuation rule's rounds-taken line replaces it
-		body, a, err := captureFresh(c, prov, p, o.sweeps[p], o.node, o.warm)
+		body, a, err := captureFresh(c, prov, p, o.sweeps[p], o.node, manifest, o.warm)
 		if err != nil {
 			return err
 		}
 		prov.measured()
-		a.write(&compare, "Fresh-process runs, "+p+" ("+freshParts[p]+")", "ns")
-		if err := save(freshParts[p], prov, body, a); err != nil {
+		a.write(&compare, title, "ns")
+		if err := save(freshParts[p], p, manifest, prov, body, a); err != nil {
 			return err
 		}
 	}
@@ -532,7 +620,7 @@ func capture(harness, dir string, o options) error {
 			return err
 		}
 	}
-	if selected["alloc"] {
+	if _, ok := c.kept("results-alloc.txt", c.captureManifest("alloc")); selected["alloc"] && !ok {
 		// The board's Go rows of the go and wedge parts, untimed, with the collector off.
 		if !selected["wedge"] {
 			if err := prepareWedge(c, armHead); err != nil {
@@ -554,7 +642,7 @@ func capture(harness, dir string, o options) error {
 		}
 		prov.measured()
 		prov.extra = append(prov.extra, allocMethod)
-		if err := save("results-alloc.txt", prov, body, nil); err != nil {
+		if err := save("results-alloc.txt", "alloc", c.captureManifest("alloc"), prov, body, nil); err != nil {
 			return err
 		}
 	}
@@ -599,6 +687,22 @@ var (
 	genSuites = []goSuite{{pkg: "./bench", pattern: "^(BenchmarkGeneration|BenchmarkRuntimeBackendCompile)$"}}
 	goSuites  = []goSuite{{pkg: "./bench", pattern: "^(BenchmarkParse|BenchmarkRecognize|BenchmarkDocumentEdit)$"}}
 )
+
+// checkPins fails when a checkout of the capture moved: head's or the harness's commit, or the
+// state of head's tracked files (commit, as describeCommit named it when the capture began). A
+// capture measures one state of the code; a moved checkout would mix two.
+func checkPins(c *timedConfig, commit string) error {
+	if got := gitOutput(c.root, "rev-parse", "HEAD"); got != c.commitSHA {
+		return fmt.Errorf("the checkout moved from %s to %s during the capture", c.commitSHA, got)
+	}
+	if got := describeCommit(c.root); got != commit {
+		return fmt.Errorf("the checkout is %s, the capture began at %s", got, commit)
+	}
+	if got := gitOutput(c.harness, "rev-parse", "HEAD"); got != c.harnessSHA {
+		return fmt.Errorf("the harness moved from %s to %s during the capture", c.harnessSHA, got)
+	}
+	return nil
+}
 
 // harnessRoot returns the root of this repository (the directory of its go.mod).
 func harnessRoot() (string, error) {

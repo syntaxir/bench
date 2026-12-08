@@ -55,6 +55,17 @@ type timedConfig struct {
 	bench     string // the -bench pattern
 	grammars  string // the -grammars of the matrix part, comma-separated
 
+	// dir is the capture's directory, which holds the journals of its parts; fresh measures every
+	// part over instead of resuming it (resume.go).
+	dir   string
+	fresh bool
+	// commitSHA, harnessSHA and goVersion pin a capture's manifest; lock is the lock and window
+	// held, "" for an untimed capture.
+	commitSHA, harnessSHA, goVersion, lock string
+	// check, when set, is called before every round of a timed part, and its error stops the
+	// capture: the lock or the window lost, or bad power.
+	check func() error
+
 	sxirBins  map[string]string   // the sxir command built for an arm, by arm
 	workloads *workloads.Manifest // head's workload manifest, once exported
 }
@@ -266,7 +277,7 @@ func goUnits(c *timedConfig, suites []goSuite, bins map[string]map[string]string
 // prov when the continuation rule decides them, and returns the results
 // in benchfmt: the configuration of go test (goos, goarch, cpu) once, then each run's results after
 // its pkg, arm and round. It also returns the SHA-256 of each arm's binaries.
-func runGoSuites(c *timedConfig, part string, suites []goSuite, prov *provenance) (body []byte, hashes map[string]string, err error) {
+func runGoSuites(c *timedConfig, part, manifest string, suites []goSuite, prov *provenance) (body []byte, hashes map[string]string, err error) {
 	bins, err := testBinaries(c, suites)
 	if err != nil {
 		return nil, nil, err
@@ -319,7 +330,22 @@ func runGoSuites(c *timedConfig, part string, suites []goSuite, prov *provenance
 	if err := rs.plan(); err != nil {
 		return nil, nil, err
 	}
+	j, atoms, windows, err := c.openJournal(part, manifest)
+	if err != nil {
+		return nil, nil, err
+	}
+	defer j.Close()
+	noteWindows(prov, windows)
+	ps, err := newProcs(j, atoms, rs.continuation())
+	if err != nil {
+		return nil, nil, err
+	}
 	for round := 1; ; round++ {
+		if c.check != nil {
+			if err := c.check(); err != nil {
+				return nil, nil, err
+			}
+		}
 		for i, u := range units {
 			for _, arm := range rotated(c.arms(), round+i) {
 				if !rs.runs(i, arm) {
@@ -335,24 +361,36 @@ func runGoSuites(c *timedConfig, part string, suites []goSuite, prov *provenance
 					}
 				}
 				for _, pattern := range patterns {
-					fmt.Fprintf(os.Stderr, "round %d/%d %s %s\n", round, rs.max(), arm, pattern)
-					config := func(l string) {
-						if !configured {
-							fmt.Fprintln(&b, l)
+					rec, err := ps.run(fmt.Sprintf("%d %s %s %s", round, names[i], arm, pattern), func() ([]string, []string, error) {
+						fmt.Fprintf(os.Stderr, "round %d/%d %s %s\n", round, rs.max(), arm, pattern)
+						var config []string
+						lines, err := runBench(bins[arm][u.suite.pkg], c.suiteDir(arm, u.suite), pattern, c.benchtime,
+							func(l string) { config = append(config, l) })
+						if err == nil && len(lines) == 0 && arm != armBase {
+							err = fmt.Errorf("no results of %s", pattern)
 						}
-					}
-					lines, err := runBench(bins[arm][u.suite.pkg], c.suiteDir(arm, u.suite), pattern, c.benchtime, config)
+						return lines, config, err
+					})
 					if err != nil {
 						return nil, nil, fmt.Errorf("%s in %s, round %d: %w", u.name, arm, round, err)
 					}
-					configured = true
+					if rec.Failed != "" {
+						if err := rs.fail(i, arm, pattern, rec.Failed); err != nil {
+							return nil, nil, err
+						}
+						continue
+					}
+					if !configured {
+						for _, l := range rec.Config {
+							fmt.Fprintln(&b, l)
+						}
+						configured = len(rec.Config) > 0
+					}
+					lines := rec.Lines
 					if len(lines) == 0 && arm == armBase {
 						// The unit is newer than base: its rows are head's and control's alone, and the
 						// analysis marks them as not in base.
 						continue
-					}
-					if len(lines) == 0 {
-						return nil, nil, fmt.Errorf("%s in %s, round %d: no results of %s", u.name, arm, round, pattern)
 					}
 					fmt.Fprintf(&b, "pkg: %s\narm: %s\nround: %d\n", u.suite.importPath(), arm, round)
 					for _, l := range lines {

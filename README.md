@@ -78,14 +78,38 @@ part runs the benchmarks whose rows the board shows: `BenchmarkParse`, `Benchmar
 allocations of every Go row of the board's leaderboard (the `go` and `wedge` parts), untimed: each row
 in a process of its own with the collector off (`GOGC=off`), over 20 operations after the first, as
 `go test -benchmem` reports them per operation, rounded down, and fails when the runtime's trace
-shows a collection that go test did not force. Without a collection the counts do not depend on the
+shows a collection that go test did not force; a row whose count fails, or whose two counts do not
+agree, is counted once more, and when that fails too its line says why and the board shows its
+allocations as failed. Without a collection the counts do not depend on the
 machine, but they are counted, not exact: about one parse in a hundred counts otherwise than
 another process of the same build and input, typically by 1 to 3 allocations and tens to hundreds of
 bytes, as a library fills a cache in one and not in the other or a map grows differently under its
 per-process random seed; the largest difference observed was 6 allocations and 43 KB (0.6%). A
-tenth of the rows, chosen by a hash, run twice, and the part fails when the two counts do not agree:
-allocations within max(16, 1%) and bytes within max(64 KiB, 1%) (`freshproc.CountsAgree`). `go doc ./cmd/timed` describes every file of a
-capture.
+tenth of the rows, chosen by a hash, run twice, and the two counts agree with allocations within
+max(16, 1%) and bytes within max(64 KiB, 1%), 1% of the larger count (`freshproc.CountsAgree`).
+`go doc ./cmd/timed` describes every file of a capture.
+
+### Failures and resuming
+
+A capture goes on past a failure. A process or run that fails (a crash, a cap, an end other than
+its sweep run's, no results) is run once more; when the retry fails too, the value ends there
+without a time: a leaderboard row shows its time as failed, unranked, and says why (the part's
+header has a `failed: ROW WHY` line), and a timed rung is shown as its sweep's single run with the
+reason `timed-failed`. Five failures in a row stop the capture, as do a lost window or lock, a
+power state that the window refuses, pins that drifted (the checkout's commit or state, the
+harness's commit), a journal that cannot be written and a runner that does not build.
+
+A capture that stops is run again with the same arguments and goes on where it stopped. Each part
+writes a journal into `-dir` (`journal-PART.jsonl`, and the sweep's `-out`), one line per finished
+process or run, written whole and synced to the disk; a line that the stop cut short is dropped.
+The journal's first line is a manifest of what the part measures (the commits of the checkout and
+the harness, the toolchain and the method's parameters), and a part with another manifest refuses
+to mix with it. A resumed part replays its journal, whose samples decide the rounds as they did,
+and measures the rest; a part whose results file carries the same manifest (`capture-manifest:`)
+is kept, a rejected one is measured again, and `-fresh` measures every selected part over. A timed
+part may resume in a later window on the same machine with the same pins and parameters: its header
+lists every window that measured some of it, and its A/A control, interleaved with head in every
+round, judges the part as a whole.
 
 ## Fresh-process parts of the board
 
@@ -97,9 +121,12 @@ entrant and records how it ended (completes, unexpected end, controlled stop, ru
 its time, peak memory and compute units; it times nothing, so it runs beside other work. When a Go
 entrant's run of a rung completes, a count run parses the same input again in a fresh process with
 the collector off (`GOGC=off`, `GOMEMLIMIT` at the memory cap) and records the allocated bytes,
-allocations and collections of the parse call; a tenth of the rungs, chosen by a hash, count twice,
-and the sweep fails if the counts do not agree: one clean and the other not, or both clean and apart
-by more than the rule above. A count is clean when no collection ran during the parse;
+allocations and collections of the parse call; a tenth of the rungs, chosen by a hash, count twice.
+A count is clean when no collection ran during the parse. Near the memory cap one count can collect
+and the other not: the rung's count is then not clean, with both described, and is not taken again.
+Counts that end otherwise than the sweep's run, or two clean counts apart by more than the rule
+above, are taken once more, and when they fail again the count is recorded as a fault, which is not
+clean, and the sweep goes on.
 a scaling ladder's allocated bytes end before its first rung without one, and the hostile corpus
 records its counts without showing them. A run
 completes when it returns the end that its input calls for, a result on a valid input or a syntax
@@ -107,13 +134,16 @@ error on an invalid one; one that rejects a valid input or accepts an invalid on
 unexpectedly, which is a result of its own: the sweep ends the entrant's ladder there, and the hostile
 cell and the scaling ladder show it as a labelled single run, the last, never timed or ranked; a
 scaling fit uses only the completed points before it. The timed part then measures the rungs that
-the sweep completed within 1 s, for the hostile corpus in no less than 10 ms, and for the scaling
+the sweep completed within 1 s, for the hostile corpus in no less than 50 ms, and for the scaling
 ladders, whose runs repeat the parse warm, with a peak of at most half the memory cap: a warm run
 holds the previous parse's garbage while the next parse builds its own, and can reach twice the
 peak of the sweep's single parse. It measures them in rounds of the measured runners and a
-byte-identical control, under the board's continuation rule, and fails if a timed run ends
-otherwise than its sweep run; any other rung is shown as its single run with the reason for it
-(`ended`, `slow`, `fast` or `warm-peak`), and each timed rung carries the sweep time that admitted
+byte-identical control, under the board's continuation rule, except that a hostile rung, whose
+time is shown and never ranked, takes exactly 6 rounds, with the control on a quarter of the rungs
+as elsewhere. A timed run that ends otherwise than its sweep run, on its try and its retry, ends the
+rung's rounds, and the rung is shown as its sweep's single run with the reason `timed-failed`; any
+other rung is shown as its single run with the reason for it (`ended`, `slow`, `fast` or
+`warm-peak`), and each timed rung carries the sweep time that admitted
 it. The hostile part first measures the latency of
 a canceled parse; it runs under the exclusive lock like every timed part. Every input that a sweep
 or a timed part writes is a header line of its file, `input: CASE BYTES sha256:HEX`, so that a

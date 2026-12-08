@@ -91,7 +91,7 @@ func Build(c Capture) (*board.Board, error) {
 	}
 	var parts []Part
 	for _, p := range []string{"go", "ts", "wedge"} {
-		part := Part{Name: p, Rows: ReadBenchfmt(c.Timed[p])}
+		part := Part{Name: p, Rows: ReadBenchfmt(c.Timed[p]), Failed: ReadFailed(ReadHeader(c.Timed[p]))}
 		if p != "ts" {
 			if part.Allocs = allocs[p]; part.Allocs == nil {
 				return nil, fmt.Errorf("the alloc part has no counts of the %s part", p)
@@ -309,6 +309,7 @@ func Method() board.Method {
 		Confidence: stats.Confidence, AALimit: r.AALimit, AASample: r.AASample, Bounds: bounds, EditBound: EditBound,
 		ComplexityBand: math.Round(math.Pow(2, 1.15)*1e4) / 1e4, PromiseHolds: PromiseHolds, PeakMemory: PeakMemory,
 		Rounds: Rounds(r), SingleAboveNs: freshproc.TimedLimit.Nanoseconds(), SingleBelowNs: stats.BoardSingleBelow.Nanoseconds(),
+		HostileRounds: stats.BoardHostile.MaxRounds,
 		WarmPeakBytes: freshproc.WarmPeakLimit(freshproc.DefaultCaps, time.Second), Runs: Runs}
 }
 
@@ -325,6 +326,7 @@ func Rounds(r stats.Continuation) string {
 	}
 	s += fmt.Sprintf("At %d rounds a value stops whatever holds. A value that stops before its interval is %g%% wide is "+
 		"shown as measured, with its interval and the rounds it took. ", r.MaxRounds, r.MaxWidth*100)
+	s += fmt.Sprintf("A timed hostile rung, whose time is shown and never ranked, takes exactly %d rounds instead. ", stats.BoardHostile.MaxRounds)
 	if r.AASample > 0 && r.AASample < 1 {
 		s += fmt.Sprintf("Each round runs head and, for every ranked value and for %g%% of the other values of each "+
 			"benchmark or entrant, spread evenly over them, a byte-identical A/A control; a value without the control "+

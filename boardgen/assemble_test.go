@@ -141,14 +141,14 @@ func TestBuild(t *testing.T) {
 		}
 		u := uint64(rung * 3)
 		hsweep = append(hsweep,
-			freshproc.Run{Case: deep.ID, Entrant: "syntaxir/go/closure", InputBytes: rung, Outcome: out, ParseNs: []int64{2e7, 2e9, 3e9}[i], WallNs: 4e9, PeakBytes: int64(rung) * 100, Units: &u, Message: msg},
+			freshproc.Run{Case: deep.ID, Entrant: "syntaxir/go/closure", InputBytes: rung, Outcome: out, ParseNs: []int64{6e7, 2e9, 3e9}[i], WallNs: 4e9, PeakBytes: int64(rung) * 100, Units: &u, Message: msg},
 			freshproc.Run{Case: deep.ID, Entrant: "go-stdlib/encoding-json", InputBytes: rung, Outcome: freshproc.Completes, ParseNs: int64(rung) * 20, WallNs: 1e7, PeakBytes: int64(rung) * 80})
 	}
 	ns := int64(300000)
 	for round := 1; round <= 6; round++ {
 		for _, arm := range []string{freshproc.ArmHead, freshproc.ArmControl} {
 			htimed = append(htimed,
-				freshproc.Run{Case: deep.ID, Entrant: "syntaxir/go/closure", InputBytes: 1024, Arm: arm, Round: round, Outcome: freshproc.Completes, ParseNs: 2e7 + int64(round), PeakBytes: 102400},
+				freshproc.Run{Case: deep.ID, Entrant: "syntaxir/go/closure", InputBytes: 1024, Arm: arm, Round: round, Outcome: freshproc.Completes, ParseNs: 6e7 + int64(round), PeakBytes: 102400},
 				freshproc.Run{Case: hostile.DefaultCancellation.Case.ID, Entrant: "syntaxir/go/closure", Arm: arm, Round: round, Outcome: freshproc.Completes,
 					End: "canceled", CancelAfterNs: 1e8, CancelNs: &ns})
 		}
@@ -339,11 +339,12 @@ func TestBuild(t *testing.T) {
 func TestMethodPinsTheRule(t *testing.T) {
 	m := Method()
 	if m.MinRounds != 6 || m.MaxRounds != 20 || m.MaxWidth != 0.01 || m.FutileWidth != 0.03 || m.AALimit != 0.015 || m.AASample != 0.25 ||
-		m.Confidence != 0.95 || m.SingleAboveNs != 1e9 || m.SingleBelowNs != 1e7 {
+		m.Confidence != 0.95 || m.SingleAboveNs != 1e9 || m.SingleBelowNs != 5e7 || m.HostileRounds != 6 {
 		t.Errorf("method: %+v", m)
 	}
 	for _, s := range []string{"at least 6 rounds and at most 20", "wider than 1% of the median", "more than 1.5% from 1", "95% interval",
-		"wider than 3% of its median after 6 rounds stops there", "for 25% of the other values", "a value without the control has no A/A ratio"} {
+		"wider than 3% of its median after 6 rounds stops there", "for 25% of the other values", "a value without the control has no A/A ratio",
+		"A timed hostile rung, whose time is shown and never ranked, takes exactly 6 rounds instead"} {
 		if !strings.Contains(m.Rounds, s) {
 			t.Errorf("the rounds text does not state %q: %s", s, m.Rounds)
 		}
@@ -352,11 +353,13 @@ func TestMethodPinsTheRule(t *testing.T) {
 		t.Errorf("warm peak limit %d, want half of the 4 GiB memory cap", m.WarmPeakBytes)
 	}
 	for _, s := range []string{"empty input with the case's options, untimed", "the process's second parse", "prepareNs",
-		"first-parse latency", "at most 1 s", "at least 10 ms", "at most half the memory cap", "ended without completing",
+		"first-parse latency", "at most 1 s", "at least 50 ms", "at most half the memory cap", "ended without completing",
 		"too slow or too fast", "too large for a warm run", "counted once with the collector off (GOGC=off)", "B/op and allocs/op",
 		"GOMEMLIMIT at the memory cap", "first rung without a clean count", "recorded in the sweep's raw results but not shown",
 		"counted, not exact", "about one parse in a hundred", "1 to 3 allocations", "6 allocations and 43 KB (0.6%)",
-		"per-process random seed", "A tenth of the rows and rungs", "allocations are within max(16, 1%)", "bytes within max(64 KiB, 1%)",
+		"per-process random seed", "A tenth of the rows and rungs", "allocations are within max(16, 1%)", "bytes within max(64 KiB, 1%), 1% of the larger count",
+		"is taken once more", "recorded as a fault in the sweep's raw results", "one count of a rung can collect and the other not",
+		"timed-failed", "shows its time as failed, unranked", "stops after 5 failures in a row",
 		"Compute units and sizes are exact"} {
 		if !strings.Contains(m.Runs, s) {
 			t.Errorf("the runs text does not state %q: %s", s, m.Runs)

@@ -42,6 +42,8 @@ type rowState struct {
 	done    bool
 	taken   int
 	why     string
+	// failed says why the row ends without a value: its process failed on a try and on its retry.
+	failed string
 }
 
 func newRounds(c *timedConfig, part string, names []string) *rounds {
@@ -188,6 +190,23 @@ func (r *rounds) record(i int, arm string, lines []string) error {
 	return nil
 }
 
+// fail ends the rows of unit i that a process of the arm this round ran (the open rows that
+// pattern selects) without a value: the process failed on its try and its retry, for why.
+func (r *rounds) fail(i int, arm, pattern, why string) error {
+	if r.rule == nil {
+		return fmt.Errorf("%s in %s, round %d: %s", r.names[i], arm, r.round, why)
+	}
+	for _, name := range r.open(i, arm) {
+		if ok, err := matchLevels(pattern, name); err != nil {
+			return err
+		} else if ok {
+			s := r.row[name]
+			s.done, s.failed, s.taken, s.why = true, fmt.Sprintf("round %d, %s arm: %s", r.round, arm, why), r.round, "failed"
+		}
+	}
+	return nil
+}
+
 // endRound closes a round: under the continuation rule every row that ran takes it, and a row that
 // the rule stops ends its rounds. It reports whether another round follows, and fails when a row
 // that ran has no sample of the round in an arm it runs in.
@@ -283,6 +302,9 @@ func (r *rounds) annotate(p *provenance) {
 				arms = "head only"
 			}
 			p.extra = append(p.extra, fmt.Sprintf("rounds-taken: %s %d (%s; %s)", name, s.taken, s.why, arms))
+			if s.failed != "" {
+				p.extra = append(p.extra, fmt.Sprintf("failed: %s %s", name, s.failed))
+			}
 		}
 	}
 }

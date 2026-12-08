@@ -76,7 +76,7 @@ var Runs = "A fresh-process run of one parse (a sweep run, a hostile run, a sing
 	"parser builds the program of its backend on its first parse, and the run records the time of that build as " +
 	"prepareNs in the capture's raw files. A timed scaling run parses once and then repeats the parse warm; its time is " +
 	"the mean of the repeats, and its first parse, the first of the process, build included, is the first-parse latency. " +
-	"A rung is timed when its sweep run completed with a parse of at most 1 s, for a hostile rung of at least 10 ms, and " +
+	"A rung is timed when its sweep run completed with a parse of at most 1 s, for a hostile rung of at least 50 ms, and " +
 	"for a scaling rung with a sweep peak of at most half the memory cap: a warm run holds the previous parse's garbage " +
 	"while the next parse builds its own, and can reach twice the sweep's peak. Any other rung is its sweep's single " +
 	"run, and says why: it ended without completing, its parse was too slow or too fast, or its peak too large for a " +
@@ -94,8 +94,14 @@ var Runs = "A fresh-process run of one parse (a sweep run, a hostile run, a sing
 	"seed; the largest difference observed was 6 allocations and 43 KB (0.6%). This spread does not move the " +
 	"verdicts, whose bound on the slope of allocated bytes is 1.05. A tenth of the rows and rungs, chosen by a hash, " +
 	"count twice, and two counts agree when their allocations are within " + freshproc.CountAllocBound() +
-	" and their bytes within " + freshproc.CountByteBound() + "; counts that do not agree fail the capture, which keeps the first. Compute units and sizes are " +
-	"exact."
+	" and their bytes within " + freshproc.CountByteBound() + ", " + freshproc.CountPercentOf() + ". A count that does not " +
+	"agree, or whose run fails, is taken once more; when that fails too, a row shows its allocations as failed and " +
+	"says why, and a rung's count is recorded as a fault in the sweep's raw results, which is not clean. A count during " +
+	"which a collection ran is not clean, and is not taken again: near the memory cap one count of a rung can collect " +
+	"and the other not. Compute units and sizes are exact. A run that fails (a crash, a cap, an end other than its " +
+	"sweep run's) is run once more; a timed rung whose timed run fails twice is shown as its sweep's single run, " +
+	"timed-failed, and a leaderboard row whose process fails twice shows its time as failed, unranked, with why. The " +
+	"capture goes on past a failure, and stops after " + strconv.Itoa(freshproc.MaxFailures) + " failures in a row."
 
 // PromiseHolds is the board's definition of a control that holds its predicted class, the text of
 // Method.PromiseHolds.

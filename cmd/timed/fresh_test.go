@@ -35,11 +35,13 @@ func TestAnalyzeFresh(t *testing.T) {
 	for round := 1; round <= 7; round++ {
 		for _, arm := range []string{armHead, armControl} {
 			runs = append(runs,
-				freshproc.Run{Case: "c", Entrant: "e", InputBytes: 1024, Arm: arm, Round: round, ParseNs: 1000 + int64(round)},
+				freshproc.Run{Case: "c", Entrant: "e", InputBytes: 1024, Arm: arm, Round: round, ParseNs: 1000 + int64(round), Outcome: freshproc.Completes},
 				freshproc.Run{Case: "c", Entrant: "e", Arm: arm, Round: round, CancelAfterNs: 1e8, CancelNs: &ns},
 				freshproc.Run{Case: "c", Entrant: "n", Arm: arm, Round: round, CancelAfterNs: 1e8})
 		}
 	}
+	// A rung whose timed run failed has no row: its sweep's single run stands.
+	runs = append(runs, freshproc.Run{Case: "c", Entrant: "f", InputBytes: 1024, Arm: armHead, Round: 1, Outcome: freshproc.Crash})
 	a, most, err := analyzeFresh(runs)
 	if err != nil {
 		t.Fatal(err)

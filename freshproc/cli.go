@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/syntaxir/bench/internal/journal"
 	"github.com/syntaxir/bench/stats"
 )
 
@@ -23,6 +24,8 @@ type Corpus struct {
 	Cancellation *Cancellation
 	// Warm is the default of -warm: 0 times one parse per run, above 0 the parse repeated warm.
 	Warm time.Duration
+	// Rule is the continuation rule of the corpus's timed part.
+	Rule stats.Continuation
 	// SingleBelow is the floor of a timed rung: a rung whose sweep parse took less stays its single
 	// run (0: none).
 	SingleBelow time.Duration
@@ -43,6 +46,7 @@ func Main(corpus Corpus, args []string) error {
 	node := fl.String("node", "node", "the node command that runs the TypeScript entrant")
 	warm := fl.Duration("warm", corpus.Warm, "for -part timed, repeat each parse warm for this long after the first and time the repeats (0: one parse per run)")
 	maxBytes := fl.Int("max", DefaultCaps.InputBytes, "the largest input of a ladder, at most the input cap")
+	fresh := fl.Bool("fresh", false, "start -out over instead of resuming it")
 	fl.Parse(args)
 	if *root == "" || *out == "" {
 		fl.Usage()
@@ -122,19 +126,41 @@ func Main(corpus Corpus, args []string) error {
 	if err != nil {
 		return err
 	}
-	f, err := os.Create(*out)
+	// -out is the part's journal: a run is written whole and synced as it ends, so that a part that
+	// stops resumes from its runs (Sweep.Done). Its manifest names what the runs measured; a
+	// rerun with another refuses to mix with them, unless -fresh.
+	commit, harnessCommit := gitHead(absRoot), gitHead(harness)
+	manifest := fmt.Sprintf("corpus=%s part=%s commit-sha=%s harness-sha=%s max=%d warm=%s cases=%s entrants=%s",
+		corpus.Name, *part, commit, harnessCommit, caps.InputBytes, *warm, *cases, *entrants)
+	j, atoms, notes, err := journal.Open(*out, manifest, *fresh)
 	if err != nil {
 		return err
 	}
-	defer f.Close()
+	defer j.Close()
+	done, err := ReadRuns([]byte(strings.Join(atoms, "\n")))
+	if err != nil {
+		return fmt.Errorf("%s: %w", *out, err)
+	}
+	for _, n := range notes {
+		if strings.HasPrefix(n, "# ended: ") {
+			fmt.Fprintf(os.Stderr, "%s has ended; -fresh runs it again\n", *out)
+			return nil
+		}
+	}
 	// The header names what the runs measured, so that a board can check that a sweep belongs to
 	// the capture that times its rungs.
-	fmt.Fprintf(f, "# corpus: %s\n# part: %s\n# commit-sha: %s\n# harness-sha: %s\n# started: %s\n",
-		corpus.Name, *part, gitHead(absRoot), gitHead(harness), time.Now().Format(time.RFC3339))
-	enc := json.NewEncoder(f)
-	s := Sweep{Runner: rn, Root: absRoot, Harness: harness, Caps: caps, Dir: dir, RecordInput: func(line string) error {
-		_, err := fmt.Fprintf(f, "# input: %s\n", line)
-		return err
+	if len(notes) == 0 {
+		for _, l := range []string{"# corpus: " + corpus.Name, "# part: " + *part, "# commit-sha: " + commit,
+			"# harness-sha: " + harnessCommit, "# started: " + time.Now().Format(time.RFC3339)} {
+			if err := j.Append(l); err != nil {
+				return err
+			}
+		}
+	} else {
+		fmt.Fprintf(os.Stderr, "resuming %s after %d runs\n", *out, len(done))
+	}
+	s := Sweep{Runner: rn, Root: absRoot, Harness: harness, Caps: caps, Dir: dir, Done: map[string]Run{}, RecordInput: func(line string) error {
+		return j.Append("# input: " + line)
 	}, Emit: func(r Run) error {
 		cancel := ""
 		if r.CancelNs != nil {
@@ -142,8 +168,15 @@ func Main(corpus Corpus, args []string) error {
 		}
 		fmt.Fprintf(os.Stderr, "%s %s %d: %s %s %.3fs %d MB%s %s\n", r.Case, r.Entrant, r.InputBytes, r.Outcome, r.End,
 			float64(r.WallNs)/1e9, r.PeakBytes>>20, cancel, r.Message)
-		return enc.Encode(r)
+		line, err := json.Marshal(r)
+		if err != nil {
+			return err
+		}
+		return j.Append(string(line))
 	}}
+	for _, r := range done {
+		s.Done[RunKey(r)] = r
+	}
 	switch *part {
 	case "cancel":
 		control, cerr := Control(rn, dir)
@@ -157,16 +190,18 @@ func Main(corpus Corpus, args []string) error {
 			return cerr
 		}
 		units = selectUnits(units, cs, es)
-		fmt.Fprintf(os.Stderr, "timing %d rungs by %+v\n", len(units), stats.BoardContinuation)
-		err = s.Timed(control, stats.BoardContinuation, units, *warm)
+		fmt.Fprintf(os.Stderr, "timing %d rungs by %+v\n", len(units), corpus.Rule)
+		err = s.Timed(control, corpus.Rule, units, *warm)
 	default:
 		err = s.Run(cs, es)
 	}
 	if err != nil {
 		return err
 	}
-	fmt.Fprintf(f, "# ended: %s\n", time.Now().Format(time.RFC3339))
-	return f.Close()
+	if err := j.Append("# ended: " + time.Now().Format(time.RFC3339)); err != nil {
+		return err
+	}
+	return j.Close()
 }
 
 // gitHead returns the full commit of the checkout at dir, with " (with uncommitted changes)" when
@@ -228,9 +263,11 @@ func ReadRuns(data []byte) ([]Run, error) {
 // Capture runs the timed parts of a corpus against the SyntaxIR checkout at root, with the
 // runners built into work: its cancellation runs, if it has any, and the timed runs of the rungs
 // that CorpusUnits admits from the sweep, a parse repeated warm for warm after the first above 0.
-// Each run goes to emit, and the InputLine of each input that the runs parse to input. It is how a
-// capture of the board times a corpus.
-func Capture(corpus Corpus, harness, root, work, node string, sweep []Run, warm time.Duration, emit func(Run) error, input func(string) error) error {
+// Each run goes to emit, and the InputLine of each input that the runs parse to input. The runs of
+// done, of a part that stopped, are not run again (Sweep.Done), and check is called before every
+// round (Sweep.Check). It is how a capture of the board times a corpus.
+func Capture(corpus Corpus, harness, root, work, node string, sweep []Run, warm time.Duration, emit func(Run) error, input func(string) error,
+	done []Run, check func() error) error {
 	return capture(corpus, sweep, warm, func() (Sweep, Runner, error) {
 		rn, err := Prepare(harness, root, work, node)
 		if err != nil {
@@ -240,12 +277,20 @@ func Capture(corpus Corpus, harness, root, work, node string, sweep []Run, warm 
 		if err != nil {
 			return Sweep{}, Runner{}, err
 		}
-		return Sweep{Runner: rn, Root: root, Harness: harness, Caps: DefaultCaps, Dir: work, Emit: emit, RecordInput: input}, control, nil
+		s := Sweep{Runner: rn, Root: root, Harness: harness, Caps: DefaultCaps, Dir: work, Emit: emit, RecordInput: input,
+			Done: map[string]Run{}, Check: check}
+		for _, r := range done {
+			s.Done[RunKey(r)] = r
+		}
+		return s, control, nil
 	})
 }
 
 // capture is Capture with the runners from prepare: the head's sweep and the control runner.
 func capture(corpus Corpus, sweep []Run, warm time.Duration, prepare func() (Sweep, Runner, error)) error {
+	if corpus.Rule.MaxRounds < 1 {
+		return fmt.Errorf("the %s corpus has no continuation rule", corpus.Name)
+	}
 	units, err := CorpusUnits(corpus, sweep, DefaultCaps, warm)
 	if err != nil {
 		return err
@@ -259,7 +304,7 @@ func capture(corpus Corpus, sweep []Run, warm time.Duration, prepare func() (Swe
 			return err
 		}
 	}
-	return s.Timed(control, stats.BoardContinuation, units, warm)
+	return s.Timed(control, corpus.Rule, units, warm)
 }
 
 // selectUnits keeps the units of the cases and entrants.

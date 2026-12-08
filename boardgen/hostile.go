@@ -62,9 +62,6 @@ func indexRuns(l Ladder) (map[ladderKey]freshproc.Run, map[ladderKey]map[string]
 		if r.Arm != "head" && r.Arm != "control" {
 			return nil, nil, fmt.Errorf("%s %s %d: a timed run of arm %q", r.Case, r.Entrant, r.InputBytes, r.Arm)
 		}
-		if r.Outcome != freshproc.Completes {
-			return nil, nil, fmt.Errorf("%s %s %d: a timed run that did not complete (%s)", r.Case, r.Entrant, r.InputBytes, r.Outcome)
-		}
 		k := ladderKey{r.Case, r.Entrant, r.InputBytes}
 		if _, ok := sweep[k]; !ok {
 			return nil, nil, fmt.Errorf("%s %s %d: timed runs of a rung that the sweep did not run", k.cas, k.entrant, k.rung)
@@ -73,6 +70,25 @@ func indexRuns(l Ladder) (map[ladderKey]freshproc.Run, map[ladderKey]map[string]
 			timed[k] = map[string][]freshproc.Run{}
 		}
 		timed[k][r.Arm] = append(timed[k][r.Arm], r)
+	}
+	// A timed run that did not complete failed on its try and its retry, and the timed part ended
+	// its rung there: it is the rung's one such run, and no run of a later round follows it.
+	for k, arms := range timed {
+		f := timedFailure(arms)
+		if f == nil {
+			continue
+		}
+		failed := 0
+		for _, runs := range arms {
+			for _, r := range runs {
+				if r.Outcome != freshproc.Completes {
+					failed++
+				}
+				if failed > 1 || r.Round > f.Round {
+					return nil, nil, fmt.Errorf("%s %s %d: a timed run that did not complete (%s) before the rung's last round", k.cas, k.entrant, k.rung, f.Outcome)
+				}
+			}
+		}
 	}
 	return sweep, timed, nil
 }
@@ -127,6 +143,17 @@ func ladderRungs(c freshproc.Case, e freshproc.Entrant, rungs []int, sweep map[l
 			g.time, g.peak, g.single = single(run.WallNs), single(run.PeakBytes), board.SingleEnded
 		case timed[k] != nil && run.Outcome != freshproc.Completes:
 			return nil, fmt.Errorf("%s %s %d: timed runs of a rung that ended %s in the sweep", c.ID, e.ID, r, run.Outcome)
+		case timedFailure(timed[k]) != nil:
+			// A timed run failed on its try and its retry: the sweep's single run stands, with why.
+			if why := freshproc.SingleReason(run, l.Floor, l.PeakLimit); why != "" {
+				return nil, fmt.Errorf("%s %s %d: timed runs of a rung that the sweep makes a single run (%s)", c.ID, e.ID, r, why)
+			}
+			f := timedFailure(timed[k])
+			g.time, g.peak, g.single = single(run.ParseNs), single(run.PeakBytes), board.SingleTimedFailed
+			g.message = fmt.Sprintf("a timed run (%s arm, round %d) ended %s", f.Arm, f.Round, f.Outcome)
+			if f.Message != "" {
+				g.message += ": " + f.Message
+			}
 		case timed[k] != nil:
 			if why := freshproc.SingleReason(run, l.Floor, l.PeakLimit); why != "" {
 				return nil, fmt.Errorf("%s %s %d: timed runs of a rung that the sweep makes a single run (%s)", c.ID, e.ID, r, why)
@@ -155,6 +182,19 @@ func ladderRungs(c freshproc.Case, e freshproc.Entrant, rungs []int, sweep map[l
 		}
 	}
 	return out, nil
+}
+
+// timedFailure returns the timed run of a rung that did not complete, if any: the last run of its
+// rounds, which the timed part ended there.
+func timedFailure(arms map[string][]freshproc.Run) *freshproc.Run {
+	for _, runs := range arms {
+		for i := range runs {
+			if runs[i].Outcome != freshproc.Completes {
+				return &runs[i]
+			}
+		}
+	}
+	return nil
 }
 
 // unexpectedMessage labels an unexpected end by what the parse did with its input: accepted an

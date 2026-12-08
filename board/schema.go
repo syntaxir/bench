@@ -252,6 +252,9 @@ const (
 	MarkerNotReproducible  Marker = "not-reproducible"
 	MarkerNotHonoured      Marker = "not-honoured"      // cancellation not honoured before the cap
 	MarkerGeneratesNothing Marker = "generates-nothing" // a size of a tool that generates no code
+	// MarkerFailed: the value's measurement failed on its try and on its retry (a crash, a cap, a
+	// wrong end, counts that do not agree); the row's Failure says why. The capture went on.
+	MarkerFailed Marker = "failed"
 )
 
 // ValueKind is how a value was measured.
@@ -288,6 +291,9 @@ const (
 	// SingleWarmPeak: a scaling rung, whose timed runs repeat the parse warm, with a sweep peak above
 	// Method.WarmPeakBytes.
 	SingleWarmPeak SingleReason = "warm-peak"
+	// SingleTimedFailed: a rung that the timed part measured, whose timed run failed on its try and
+	// on its retry although the sweep's run completed; the rung's message gives the outcome.
+	SingleTimedFailed SingleReason = "timed-failed"
 )
 
 // Value is one measured quantity. Exactly one of Value and Marker is set, and Kind is set exactly
@@ -342,6 +348,9 @@ type Row struct {
 	// "tied with the fastest", "1.84× the fastest's time"; set for ranked rows and for labelled
 	// variants, compared with the fastest ranked row; empty otherwise.
 	VersusFastest string `json:"versusFastest,omitempty"`
+	// Failure says why a measurement of the row failed: set exactly when its time or its allocation
+	// counts carry MarkerFailed.
+	Failure string `json:"failure,omitempty"`
 }
 
 // Unranked is why a leaderboard row has no rank.
@@ -693,8 +702,11 @@ type Method struct {
 	// rung whose sweep parse took longer is shown as its single run, never timed (1 s).
 	SingleAboveNs int64 `json:"singleAboveNs"`
 	// SingleBelowNs is the shortest parse of a hostile rung's sweep run that the timed part measures
-	// again: a hostile rung whose sweep parse took less is shown as its single run (10 ms).
+	// again: a hostile rung whose sweep parse took less is shown as its single run (50 ms).
 	SingleBelowNs int64 `json:"singleBelowNs"`
+	// HostileRounds is the fixed number of rounds of a timed hostile rung (6): hostile times are
+	// shown, never ranked, so their rounds do not go on to narrow the interval.
+	HostileRounds int `json:"hostileRounds"`
 	// WarmPeakBytes is the largest sweep peak of a scaling rung that the timed part measures again,
 	// half the memory cap: a warm run holds the previous parse's garbage while the next parse builds
 	// its own, and can reach twice the peak of the sweep's single parse.

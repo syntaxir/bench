@@ -144,13 +144,23 @@ func controlled(rule stats.Continuation, units []Unit) []bool {
 	return out
 }
 
+// MaxFailures is the number of atoms in a row, timed runs or processes, that may fail even on
+// their retry before a capture stops: failures of one case or rung are outcomes, but that many in
+// a row point at the machine or the build, not at the cases.
+const MaxFailures = 5
+
 // Timed measures the units by the timed method: rounds in which every unit still measured runs
 // once in the head arm and, if the rule gives it the A/A control (controlled), once in the control
 // arm, the units and the arms in an order that rotates every round, until the continuation rule ends
 // each unit's rounds. The time of a run is that of its one parse in a fresh process, or with warm
-// above 0, the mean of the parse repeated warm for that long after the first. A run that does not
-// complete, which the sweep did, fails the part: a stop, a cap, a crash, or an end that its input
-// does not call for.
+// above 0, the mean of the parse repeated warm for that long after the first.
+//
+// A run that does not complete, which the sweep's run did (a stop, a cap, a crash, or an end that
+// its input does not call for), is run once more; when the retry does not complete either, it is
+// emitted as the unit's last run, and the unit takes no more rounds: the board shows the rung as
+// its sweep's single run, with that run's outcome as the reason. MaxFailures such units in a row
+// stop the part. The runs that Done holds are not run again: a resumed part replays them, so
+// that its rounds go on as they would have.
 func (s Sweep) Timed(control Runner, rule stats.Continuation, units []Unit, warm time.Duration) error {
 	type state struct {
 		head, control []float64
@@ -175,7 +185,13 @@ func (s Sweep) Timed(control Runner, rule stats.Continuation, units []Unit, warm
 		name string
 		rn   Runner
 	}{{ArmHead, s.Runner}, {ArmControl, control}}
+	failures := 0
 	for round := 1; round <= rule.MaxRounds; round++ {
+		if s.Check != nil {
+			if err := s.Check(); err != nil {
+				return err
+			}
+		}
 		active := 0
 		for k := range units {
 			i := (round + k) % len(units)
@@ -185,37 +201,46 @@ func (s Sweep) Timed(control Runner, rule stats.Continuation, units []Unit, warm
 			active++
 			u := units[i]
 			path := filepath.Join(inputs, fmt.Sprint(i))
-			in, err := os.ReadFile(path)
-			if err != nil {
-				return err
-			}
 			grammarPath := Grammars[u.Case.Grammar].Path(s.Root, s.Harness)
 			for a := range arms {
 				arm := arms[(round+i+a)%2]
 				if arm.name == ArmControl && !st[i].withControl {
 					continue
 				}
-				var r Run
-				if warm > 0 {
-					r, err = RunWarm(arm.rn, s.Caps, u.Case, u.Entrant, grammarPath, path, in, warm)
-				} else {
-					r, err = RunOnce(arm.rn, s.Caps, u.Case, u.Entrant, grammarPath, path, in)
+				r, ok := s.done(Run{Case: u.Case.ID, Entrant: u.Entrant.ID, InputBytes: u.InputBytes, Arm: arm.name, Round: round})
+				if !ok {
+					in, err := os.ReadFile(path)
+					if err != nil {
+						return err
+					}
+					for try := 0; try < 2 && (try == 0 || r.Outcome != Completes); try++ {
+						if warm > 0 {
+							r, err = RunWarm(arm.rn, s.Caps, u.Case, u.Entrant, grammarPath, path, in, warm)
+						} else {
+							r, err = RunOnce(arm.rn, s.Caps, u.Case, u.Entrant, grammarPath, path, in)
+						}
+						if err != nil {
+							return err
+						}
+					}
+					r.Arm, r.Round = arm.name, round
+					if err := s.Emit(r); err != nil {
+						return err
+					}
 				}
-				if err != nil {
-					return err
-				}
-				r.Arm, r.Round = arm.name, round
 				if r.Outcome != Completes {
-					return fmt.Errorf("%s on %s at %d bytes, %s arm, round %d: %s (%s), which completed in the sweep",
-						u.Entrant.ID, u.Case.ID, u.InputBytes, arm.name, round, r.Outcome, r.Message)
+					st[i].done = true
+					if failures++; failures >= MaxFailures {
+						return fmt.Errorf("%d timed rungs in a row failed, the last %s on %s at %d bytes, %s arm, round %d: %s (%s)",
+							failures, u.Entrant.ID, u.Case.ID, u.InputBytes, arm.name, round, r.Outcome, r.Message)
+					}
+					break
 				}
+				failures = 0
 				if arm.name == ArmHead {
 					st[i].head = append(st[i].head, float64(r.ParseNs))
 				} else {
 					st[i].control = append(st[i].control, float64(r.ParseNs))
-				}
-				if err := s.Emit(r); err != nil {
-					return err
 				}
 			}
 		}

@@ -165,8 +165,13 @@ func TestHostileCellsUnexpectedEnd(t *testing.T) {
 	if _, err := HostileCells(l); err == nil {
 		t.Error("timed runs of a rung that ended unexpectedly were accepted")
 	}
-	// A timed run that itself ended unexpectedly.
+	// A timed run that itself ended unexpectedly, on a rung that the sweep makes a single run, and
+	// one that more rounds follow.
 	l.Timed = []freshproc.Run{{Case: deep.ID, Entrant: std.ID, InputBytes: 1024, Arm: freshproc.ArmHead, Round: 1, Outcome: freshproc.UnexpectedEnd}}
+	if _, err := HostileCells(l); err == nil || !strings.Contains(err.Error(), "the sweep makes a single run (fast)") {
+		t.Errorf("a timed run that ended unexpectedly: %v", err)
+	}
+	l.Timed = append(l.Timed, freshproc.Run{Case: deep.ID, Entrant: std.ID, InputBytes: 1024, Arm: freshproc.ArmHead, Round: 2, Outcome: freshproc.Completes, ParseNs: 3000})
 	if _, err := HostileCells(l); err == nil || !strings.Contains(err.Error(), "did not complete") {
 		t.Errorf("a timed run that ended unexpectedly: %v", err)
 	}
@@ -225,5 +230,45 @@ func TestCancellations(t *testing.T) {
 	early[0].CancelNs = nil
 	if _, err := Cancellations(early, cc, es); err == nil {
 		t.Error("a parse that returned before its cancel was accepted")
+	}
+}
+
+// TestHostileCellsTimedFailed checks a rung whose timed run failed on its try and its retry: the
+// timed part ended the rung there, and the cell shows the sweep's single run, timed-failed, with the
+// failed run's outcome; the rungs before and after it are unchanged.
+func TestHostileCellsTimedFailed(t *testing.T) {
+	deep := freshproc.Case{ID: "json-deep", Family: "nesting", Grammar: "json"}
+	sxir, _ := freshproc.EntrantByID("syntaxir/go/closure")
+	var sweep, timed []freshproc.Run
+	for _, rung := range []int{1024, 2048} {
+		sweep = append(sweep, freshproc.Run{Case: deep.ID, Entrant: sxir.ID, InputBytes: rung, Outcome: freshproc.Completes,
+			ParseNs: 6e7 * int64(rung/1024), WallNs: 1e8, PeakBytes: int64(rung) * 10})
+	}
+	for round := 1; round <= 6; round++ {
+		for _, arm := range []string{"head", "control"} {
+			timed = append(timed, freshproc.Run{Case: deep.ID, Entrant: sxir.ID, InputBytes: 1024, Arm: arm, Round: round,
+				Outcome: freshproc.Completes, ParseNs: 6e7 + int64(round), PeakBytes: 10240})
+		}
+	}
+	for round := 1; round <= 2; round++ {
+		r := freshproc.Run{Case: deep.ID, Entrant: sxir.ID, InputBytes: 2048, Arm: "head", Round: round, Outcome: freshproc.Completes, ParseNs: 12e7, PeakBytes: 20480}
+		if round == 2 {
+			r.Outcome, r.ParseNs, r.Message = freshproc.Crash, 0, "signal: segmentation fault"
+		}
+		timed = append(timed, r)
+	}
+	cells, err := HostileCells(Ladder{Cases: []freshproc.Case{deep}, Entrants: []freshproc.Entrant{sxir},
+		Sweep: sweep, Timed: timed, Floor: 50 * time.Millisecond, Size: func(_ freshproc.Case, rung int) int64 { return int64(rung) }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	runs := cells[0].Runs
+	if len(runs) != 2 || runs[0].TimeNs.Kind != board.KindTimed || runs[0].Single != "" {
+		t.Fatalf("runs: %+v", runs)
+	}
+	f := runs[1]
+	if f.Single != board.SingleTimedFailed || f.TimeNs.Kind != board.KindSingle || *f.TimeNs.Value != 12e7 || f.SweepNs != 0 ||
+		f.Message != "a timed run (head arm, round 2) ended crash: signal: segmentation fault" || f.Outcome != board.OutcomeCompletes {
+		t.Errorf("the failed rung: %+v", f)
 	}
 }

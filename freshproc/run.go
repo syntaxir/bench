@@ -109,14 +109,24 @@ type Count struct {
 	Message string `json:"message,omitempty"`
 	// Repeated marks a count that the sweep's sample ran twice, with counts that agree.
 	Repeated bool `json:"repeated,omitempty"`
+	// Unclean says why the count does not stand for the parse although its run may have completed,
+	// with both counts of a sampled rung described: one count ran a collection and the other did
+	// not, the regime near the memory cap where the collector can run in one process and not in
+	// another; or, with Fault, a fault of the measurement that persisted on the count's retry: a
+	// run that ended otherwise than the sweep's, or two clean counts apart by more than
+	// CountsAgree allows.
+	Unclean string `json:"unclean,omitempty"`
+	Fault   bool   `json:"fault,omitempty"`
 	// WallNs is the wall time of the count's runs, both of a repeated count: what counting adds
 	// to the sweep.
 	WallNs int64 `json:"wallNs"`
 }
 
-// Clean reports whether the count stands for the parse: its run completed and no collection ran
-// during the parse.
-func (c *Count) Clean() bool { return c != nil && c.Outcome == Completes && c.Collections == 0 }
+// Clean reports whether the count stands for the parse: its run completed, no collection ran
+// during the parse, and nothing else makes it stand apart (Unclean).
+func (c *Count) Clean() bool {
+	return c != nil && c.Outcome == Completes && c.Collections == 0 && c.Unclean == ""
+}
 
 // describe states how a count ended, for an error: its counts when it is clean, or why it is not.
 func (c *Count) describe() string {
@@ -125,6 +135,8 @@ func (c *Count) describe() string {
 		return fmt.Sprintf("%d B in %d allocations", c.Bytes, c.Allocs)
 	case c.Outcome != Completes:
 		return fmt.Sprintf("a run that ended %s", c.Outcome)
+	case c.Unclean != "":
+		return c.Unclean
 	case c.Collections == 1:
 		return "1 collection"
 	default:
@@ -161,6 +173,10 @@ func CountsAgree(bytesA, allocsA, bytesB, allocsB uint64) bool {
 func CountAllocBound() string {
 	return fmt.Sprintf("max(%d, %s)", CountAllocSlack, countPercent())
 }
+
+// CountPercentOf states what the percentage of CountAllocBound and CountByteBound is taken of, for
+// the texts that describe them: "1% of the larger count".
+func CountPercentOf() string { return countPercent() + " of the larger count" }
 
 // CountByteBound states the bound of CountsAgree on the bytes, for the texts that describe it:
 // "max(64 KiB, 1%)".

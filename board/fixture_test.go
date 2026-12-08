@@ -35,7 +35,7 @@ func exact(x float64) Value   { return Value{Value: f(x), Kind: KindExact} }
 func counted(x float64) Value { return Value{Value: f(x), Kind: KindCounted} }
 func single(x float64) Value  { return Value{Value: f(x), Kind: KindSingle} }
 
-// rung is a hostile run: timed when it completed within the 10 ms to 1 s of a timed rung, a
+// rung is a hostile run: timed when it completed within the 50 ms to 1 s of a timed rung, a
 // single run otherwise, with the reason.
 func rung(bytes int64, o Outcome, ns, peak float64, units *int64, msg string) HostileRun {
 	r := HostileRun{InputBytes: bytes, Outcome: o, Units: units, Message: msg}
@@ -44,7 +44,7 @@ func rung(bytes int64, o Outcome, ns, peak float64, units *int64, msg string) Ho
 		r.Single = SingleEnded
 	case ns > 1e9:
 		r.Single = SingleSlow
-	case ns < 1e7:
+	case ns < 5e7:
 		r.Single = SingleFast
 	default:
 		r.TimeNs, r.PeakBytes = timed(ns, ns*0.98, ns*1.02, 1.0), timed(peak, peak*0.99, peak*1.01, 1.0)
@@ -52,6 +52,14 @@ func rung(bytes int64, o Outcome, ns, peak float64, units *int64, msg string) Ho
 		return r
 	}
 	r.TimeNs, r.PeakBytes = single(ns), single(peak)
+	return r
+}
+
+// timedFailed is a rung whose sweep run completed within the limits of a timed rung and whose timed
+// runs failed: shown as its single run.
+func timedFailed(r HostileRun) HostileRun {
+	r.TimeNs, r.PeakBytes, r.SweepNs = single(*r.TimeNs.Value), single(*r.PeakBytes.Value), 0
+	r.Single, r.Message = SingleTimedFailed, "a timed run (head arm, round 2) ended crash: signal: segmentation fault"
 	return r
 }
 
@@ -166,6 +174,10 @@ func fixture() *Board {
 				{Entrant: "go-stdlib/go-parser", TimeNs: timed(2.10e6, 2.08e6, 2.12e6, 1.000), BytesPerSecond: timed(31.2e6, 30.9e6, 31.5e6, 1.000), AllocBytes: counted(3.4e6), Allocs: counted(41000), Unranked: UnrankedReference,
 					LeavesOut: "a Go expression's syntax tree, not the calculator's values"},
 			}},
+			{Grammar: "calc", InputBytes: 65536, InputName: "64 KB", OutputClass: ClassMatching, Rows: []Row{
+				{Entrant: "syntaxir/go/vm-recursive/recognize", TimeNs: marked(MarkerFailed), BytesPerSecond: marked(MarkerFailed), AllocBytes: counted(4096), Allocs: counted(3), Unranked: UnrankedMarked,
+					Failure: "time: BenchmarkParse/Calc/vm-recursive/recognize (round 3, head arm): signal: killed"},
+			}},
 		},
 		Scaling: []ScalingCard{{Grammar: "json", Series: []ScalingSeries{
 			{Entrant: gen, Fits: []Fit{
@@ -207,13 +219,13 @@ func fixture() *Board {
 			},
 			Cells: []Cell{
 				{Case: "json-deep", Entrant: gen, Outcome: OutcomeControlledStop, TimeGrowth: GrowthClass{Class: "linear", Slope: f(1.0)}, MemoryGrowth: GrowthClass{Class: "linear", Slope: f(1.0)}, UnitsGrowth: &GrowthClass{Class: "linear", Slope: f(1.0)},
-					Runs: []HostileRun{rung(1024, OutcomeCompletes, 20e6, 8e6, i64(4100), ""), rung(2048, OutcomeControlledStop, 35000, 8e6, i64(8200), "1:1025: nesting limit 1000 exceeded")}},
+					Runs: []HostileRun{rung(1024, OutcomeCompletes, 60e6, 8e6, i64(4100), ""), rung(2048, OutcomeControlledStop, 35000, 8e6, i64(8200), "1:1025: nesting limit 1000 exceeded")}},
 				{Case: "json-deep", Entrant: gen + "/limits-off", Outcome: OutcomeCrash, TimeGrowth: GrowthClass{Class: "undetermined"}, MemoryGrowth: GrowthClass{Class: "undetermined"},
 					Runs: []HostileRun{rung(1024, OutcomeCrash, 900000, 1.1e9, nil, "goroutine stack exceeds 1000000000-byte limit")}},
 				{Case: "json-deep", Entrant: "go-stdlib/encoding-json", Outcome: OutcomeCompletes, TimeGrowth: GrowthClass{Class: "linear", Slope: f(1.02), FromSingleRuns: true}, MemoryGrowth: GrowthClass{Class: "linear", Slope: f(1.0), FromSingleRuns: true},
 					Runs: []HostileRun{rung(1024, OutcomeCompletes, 9000, 6e6, nil, "invalid character"), rung(2048, OutcomeCompletes, 18000, 6e6, nil, ""), rung(4096, OutcomeCompletes, 36000, 6e6, nil, "")}},
-				{Case: "calc-restart", Entrant: gen, Outcome: OutcomeCompletes, TimeGrowth: GrowthClass{Class: "polynomial", Degree: f(2.0), Slope: f(1.98)}, MemoryGrowth: GrowthClass{Class: "linear", Slope: f(1.0)}, UnitsGrowth: &GrowthClass{Class: "polynomial", Degree: f(2.0), Slope: f(2.0)},
-					Runs: []HostileRun{rung(1024, OutcomeCompletes, 1e7, 8e6, i64(270000), ""), unsampled(rung(2048, OutcomeCompletes, 4e7, 8e6, i64(1080000), "")), rung(4096, OutcomeCompletes, 16e7, 8e6, i64(4320000), "")}},
+				{Case: "calc-restart", Entrant: gen, Outcome: OutcomeCompletes, TimeGrowth: GrowthClass{Class: "polynomial", Degree: f(2.0), Slope: f(1.98), FromSingleRuns: true}, MemoryGrowth: GrowthClass{Class: "linear", Slope: f(1.0), FromSingleRuns: true}, UnitsGrowth: &GrowthClass{Class: "polynomial", Degree: f(2.0), Slope: f(2.0)},
+					Runs: []HostileRun{rung(1024, OutcomeCompletes, 6e7, 8e6, i64(270000), ""), unsampled(rung(2048, OutcomeCompletes, 24e7, 8e6, i64(1080000), "")), timedFailed(rung(4096, OutcomeCompletes, 96e7, 8e6, i64(4320000), ""))}},
 				{Case: "calc-restart", Entrant: gen + "/limits-off", Outcome: OutcomeRunaway, TimeGrowth: GrowthClass{Class: "exponential", FromSingleRuns: true}, MemoryGrowth: GrowthClass{Class: "linear", Slope: f(1.0), FromSingleRuns: true},
 					Runs: []HostileRun{rung(1024, OutcomeCompletes, 2e9, 8e6, nil, ""), rung(2048, OutcomeRunaway, 10e9, 9e6, nil, "")}},
 				{Case: "calc-restart", Entrant: "go-stdlib/encoding-json", Marker: MarkerNoEquivalent},
@@ -288,7 +300,7 @@ func fixture() *Board {
 			{Grammar: "calc", Entrant: "pigeon/go", GeneratedSourceBytes: marked(MarkerNotYetMeasured), ProgramBytes: marked(MarkerNotYetMeasured), GzipBytes: marked(MarkerNotYetMeasured)},
 		},
 		Method: Method{MinRounds: 6, MaxRounds: 20, MaxWidth: 0.01, FutileWidth: 0.03, Confidence: 0.95, AALimit: 0.015, AASample: 0.25, EditBound: 0.10, ComplexityBand: 2.2191, PromiseHolds: "A control holds its predicted class when its growth stays within the predicted bound.",
-			Rounds: "Every timed value takes at least 6 rounds and at most 20.", SingleAboveNs: 1e9, SingleBelowNs: 1e7, WarmPeakBytes: 2e9,
+			Rounds: "Every timed value takes at least 6 rounds and at most 20.", SingleAboveNs: 1e9, SingleBelowNs: 5e7, HostileRounds: 6, WarmPeakBytes: 2e9,
 			Runs:       "A single run times the process's second parse; the first builds the parser and is recorded as its preparation.",
 			PeakMemory: "Peak memory is the peak resident set of the measuring process, over the first parse and its warm repeats for a timed scaling rung.",
 			Bounds:     map[Measure]float64{MeasureTime: 1.10, MeasureThroughput: 1.10, MeasurePeakMemory: 1.10, MeasureAllocBytes: 1.05, MeasureUnits: 1.05}},
@@ -350,7 +362,7 @@ func TestFixtureCoversEveryState(t *testing.T) {
 	want := map[string][]string{
 		"state": strs(coverageStates), "verdict": verdicts, "class": growthClasses, "marker": strs(markers),
 		"unranked": strs(slices.DeleteFunc(slices.Clone(unrankedWhy), func(u Unranked) bool { return u == UnrankedUnchecked })), "outcome": strs(outcomes), "outputClass": strs(outputClasses),
-		"measure": strs(measures), "kind": latencyKinds, "single": strs([]SingleReason{SingleEnded, SingleSlow, SingleFast, SingleWarmPeak}),
+		"measure": strs(measures), "kind": latencyKinds, "single": strs([]SingleReason{SingleEnded, SingleSlow, SingleFast, SingleWarmPeak, SingleTimedFailed}),
 	}
 	for key, values := range want {
 		for _, v := range values {

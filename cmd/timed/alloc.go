@@ -115,27 +115,51 @@ func allocRows(part string, units []goUnit, listRows func(goUnit) ([]string, err
 
 // measureAllocs runs every row once by run, and the rows in the sample (freshproc.InSample of the
 // part and the row) twice, and returns the first counts in benchfmt, one line per row
-// ("NAME 20 B B/op A allocs/op"). Two runs of a row whose counts do not agree fail it.
+// ("NAME 20 B B/op A allocs/op"). A row whose run fails, or whose two runs do not agree, is
+// measured once more; when that fails too, its line says why ("NAME failed: WHY") and the part goes
+// on. freshproc.MaxFailures such rows in a row fail the part.
 func measureAllocs(part string, rows []string, run func(row string) (allocCount, error)) ([]byte, error) {
 	var b bytes.Buffer
+	failures := 0
 	for _, row := range rows {
-		first, err := run(row)
-		if err != nil {
-			return nil, err
-		}
-		if freshproc.InSample(part + "\x00" + row) {
-			second, err := run(row)
-			if err != nil {
-				return nil, err
-			}
-			if !freshproc.CountsAgree(uint64(first.bytes), uint64(first.allocs), uint64(second.bytes), uint64(second.allocs)) {
-				return nil, fmt.Errorf("%s: two allocation runs counted %d B in %d allocations and %d B in %d, which do not agree",
-					row, first.bytes, first.allocs, second.bytes, second.allocs)
+		var first allocCount
+		var why string
+		for try := 0; try < 2 && (try == 0 || why != ""); try++ {
+			first, why = measureAlloc(part, row, run)
+			if why != "" {
+				fmt.Fprintf(os.Stderr, "alloc %s, try %d: %s\n", row, try+1, why)
 			}
 		}
+		if why != "" {
+			if failures++; failures >= freshproc.MaxFailures {
+				return nil, fmt.Errorf("%d rows in a row failed, the last %s: %s", failures, row, why)
+			}
+			fmt.Fprintf(&b, "%s failed: %s\n", row, firstLine(why))
+			continue
+		}
+		failures = 0
 		fmt.Fprintf(&b, "%s %d %d B/op %d allocs/op\n", row, allocIterations, first.bytes, first.allocs)
 	}
 	return b.Bytes(), nil
+}
+
+// measureAlloc is one try of a row: its first count, and why it fails, or "".
+func measureAlloc(part, row string, run func(row string) (allocCount, error)) (allocCount, string) {
+	first, err := run(row)
+	if err != nil {
+		return first, err.Error()
+	}
+	if freshproc.InSample(part + "\x00" + row) {
+		second, err := run(row)
+		if err != nil {
+			return first, "the second run: " + err.Error()
+		}
+		if !freshproc.CountsAgree(uint64(first.bytes), uint64(first.allocs), uint64(second.bytes), uint64(second.allocs)) {
+			return first, fmt.Sprintf("two allocation runs counted %d B in %d allocations and %d B in %d, which do not agree",
+				first.bytes, first.allocs, second.bytes, second.allocs)
+		}
+	}
+	return first, ""
 }
 
 // captureAllocs measures the allocations of the board's Go rows of a part's suites in head's

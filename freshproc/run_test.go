@@ -37,6 +37,10 @@ case "$*" in *-count-allocs*)
 esac
 case "$2" in
 drift|near|gc|gcsecond|flip|bare|hangcount) echo '{"ns":1500,"end":"ok"}' ;;
+tally) echo x >> "$0.tally"; echo '{"ns":1500,"end":"ok"}' ;;
+flaky) n=$(cat "$0.flaky" 2>/dev/null || echo 0); echo $((n + 1)) > "$0.flaky"
+	[ $((n % 2)) -eq 0 ] && kill -SEGV $$
+	echo '{"ns":1500,"end":"ok"}' ;;
 ok) echo '{"ns":1500,"end":"ok","units":42,"prepareNs":90000}' ;;
 warm) echo "{\"ns\":800,\"end\":\"ok\",\"iterations\":1234,\"firstNs\":5000,\"p50Ns\":790,\"p99Ns\":1500,\"message\":\"$*\"}" ;;
 jitter) echo "{\"ns\":$(( $$ % 997 + 1000 )),\"end\":\"ok\"}" ;;
@@ -353,8 +357,20 @@ func TestSweepCounts(t *testing.T) {
 			t.Errorf("gc %d: a count with collections is clean", r.InputBytes)
 		}
 	}
-	if _, err := sweep(Case{ID: id, Grammar: "json", Valid: true, Make: mk}, Entrant{ID: "drift"}); err == nil || !strings.Contains(err.Error(), "do not agree") {
-		t.Errorf("counts 100 allocations apart on a sampled rung: %v", err)
+	// countAt returns the count of the run at 1 KB.
+	countAt := func(runs []Run) *Count {
+		for _, r := range runs {
+			if r.InputBytes == 1024 {
+				return r.Count
+			}
+		}
+		return nil
+	}
+	// Counts 100 allocations apart on a sampled rung, on the try and the retry, are a fault: the
+	// count is kept, not clean, and the sweep goes on.
+	runs, err = sweep(Case{ID: id, Grammar: "json", Valid: true, Make: mk}, Entrant{ID: "drift"})
+	if c := countAt(runs); err != nil || c == nil || c.Clean() || !c.Fault || !strings.Contains(c.Unclean, "do not agree") || c.Allocs != 207 {
+		t.Errorf("counts 100 allocations apart on a sampled rung: %v, %+v; want the retry's first count with a fault", err, c)
 	}
 	// Counts an allocation and 160 B apart agree, and the sweep keeps the first.
 	near := Entrant{ID: "near"}
@@ -365,16 +381,20 @@ func TestSweepCounts(t *testing.T) {
 	if err != nil || runs[0].Count == nil || !runs[0].Count.Repeated || runs[0].Count.Allocs != 7 {
 		t.Errorf("counts that agree: %v, %+v", err, runs[0].Count)
 	}
-	// A sampled rung whose second count is not clean, here for a collection, does not agree.
+	// A sampled rung whose second count ran a collection is near the memory cap, not a fault: the
+	// count is kept, not clean, without a retry.
 	second := Entrant{ID: "gcsecond"}
 	for i := 0; !Sampled(id, second.ID, 1024); i++ {
 		id = fmt.Sprint("g", i)
 	}
-	if _, err := sweep(Case{ID: id, Grammar: "json", Valid: true, Make: mk}, second); err == nil || !strings.Contains(err.Error(), "4096 B in 7 allocations, then 1 collection") {
-		t.Errorf("a clean count, then one with a collection, on a sampled rung: %v", err)
+	runs, err = sweep(Case{ID: id, Grammar: "json", Valid: true, Make: mk}, second)
+	if c := countAt(runs); err != nil || c == nil || c.Clean() || c.Fault || c.Unclean != "one count ran a collection: 4096 B in 7 allocations, then 1 collection" {
+		t.Errorf("a clean count, then one with a collection, on a sampled rung: %v, %+v", err, c)
 	}
-	if _, err := sweep(Case{ID: "c", Grammar: "json", Valid: true, Make: mk}, Entrant{ID: "flip"}); err == nil || !strings.Contains(err.Error(), "the count run ended syntax-error") {
-		t.Errorf("a count run that ended otherwise: %v", err)
+	// A count run that ends otherwise than the sweep's, on the try and the retry, is a fault.
+	runs, err = sweep(Case{ID: "c", Grammar: "json", Valid: true, Make: mk}, Entrant{ID: "flip"})
+	if c := countAt(runs); err != nil || c == nil || c.Clean() || !c.Fault || !strings.Contains(c.Unclean, "the count run ended syntax-error") {
+		t.Errorf("a count run that ended otherwise: %v, %+v", err, c)
 	}
 	if runs, err := sweep(Case{ID: "c", Grammar: "json", Valid: true, Make: mk}, Entrant{ID: "ok", TS: true}); err != nil || len(runs) != 4 || runs[0].Outcome != Completes || runs[0].Count != nil {
 		t.Errorf("a TypeScript entrant: %v, %+v; want no count", err, runs)
@@ -425,6 +445,9 @@ func TestCountBounds(t *testing.T) {
 	}
 	if got := CountByteBound(); got != "max(64 KiB, 1%)" {
 		t.Errorf("CountByteBound() = %q, want max(64 KiB, 1%%)", got)
+	}
+	if got := CountPercentOf(); got != "1% of the larger count" {
+		t.Errorf("CountPercentOf() = %q, want 1%% of the larger count", got)
 	}
 }
 

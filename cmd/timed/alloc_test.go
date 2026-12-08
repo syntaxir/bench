@@ -129,12 +129,61 @@ func TestMeasureAllocs(t *testing.T) {
 		{allocCount{1000, 10}, allocCount{1000, 40}, false},
 	} {
 		for _, pair := range [][]allocCount{{tc.a, tc.b}, {tc.b, tc.a}} {
-			runs = map[string][]allocCount{in: pair}
-			_, err := measureAllocs("go", []string{in}, run)
-			if tc.agree && err != nil || !tc.agree && (err == nil || !strings.Contains(err.Error(), "do not agree")) {
-				t.Errorf("runs %v: %v; agree %v", pair, err, tc.agree)
+			// A row that does not agree is measured once more, and fails when that does not either.
+			runs = map[string][]allocCount{in: append(slices.Clone(pair), pair...)}
+			got, err := measureAllocs("go", []string{in}, run)
+			if err != nil {
+				t.Fatal(err)
+			}
+			failed := strings.HasPrefix(string(got), in+" failed: ") && strings.Contains(string(got), "do not agree")
+			if tc.agree == failed || tc.agree && len(runs[in]) != 2 || !tc.agree && len(runs[in]) != 0 {
+				t.Errorf("runs %v: %q, %d runs left; agree %v", pair, got, len(runs[in]), tc.agree)
 			}
 		}
+	}
+}
+
+// TestMeasureAllocsToleratesFailures checks that a row that fails is measured once more, that a row
+// that fails twice is a failed line and the part goes on, and that freshproc.MaxFailures failed rows
+// in a row fail the part.
+func TestMeasureAllocsToleratesFailures(t *testing.T) {
+	fails := map[string]int{}
+	run := func(row string) (allocCount, error) {
+		if fails[row] > 0 {
+			fails[row]--
+			return allocCount{}, fmt.Errorf("the collector ran during an allocation run of %s\nmore", row)
+		}
+		return allocCount{100, 1}, nil
+	}
+	rows := []string{"BenchmarkX/a", "BenchmarkX/b", "BenchmarkX/c"}
+	// a fails once and passes on its second try; b fails twice; c passes.
+	fails["BenchmarkX/a"], fails["BenchmarkX/b"] = 1, 2
+	got, err := measureAllocs("none", rows, run)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "BenchmarkX/a 20 100 B/op 1 allocs/op\n" +
+		"BenchmarkX/b failed: the collector ran during an allocation run of BenchmarkX/b\n" +
+		"BenchmarkX/c 20 100 B/op 1 allocs/op\n"
+	if string(got) != want {
+		t.Errorf("measureAllocs =\n%s\nwant\n%s", got, want)
+	}
+	// MaxFailures rows that fail in a row fail the part; one fewer does not.
+	var many []string
+	for i := range freshproc.MaxFailures {
+		many = append(many, fmt.Sprintf("BenchmarkY/%d", i))
+	}
+	for _, r := range many[:len(many)-1] {
+		fails[r] = 2
+	}
+	if _, err := measureAllocs("none", many, run); err != nil {
+		t.Errorf("%d failed rows in a row: %v", len(many)-1, err)
+	}
+	for _, r := range many {
+		fails[r] = 2
+	}
+	if _, err := measureAllocs("none", many, run); err == nil || !strings.Contains(err.Error(), "rows in a row failed") {
+		t.Errorf("%d failed rows in a row: %v", len(many), err)
 	}
 }
 

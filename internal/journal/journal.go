@@ -1,0 +1,123 @@
+// Package journal keeps the finished atoms of a part of a capture durable, so that a capture that
+// stops, by a crash, a kill or a lost window, resumes where it stopped instead of starting over.
+//
+// A journal is a file of lines: a manifest line first ("# manifest: ..."), which names what the
+// atoms were measured with (the pins of the checkouts and the method's parameters), then one line
+// per atom, each written whole and synced to the disk before the atom counts as done. A line that a
+// stop cut short has no newline and is dropped when the journal is opened again, so its atom runs
+// again. Lines that start with "#" are notes (an input, a window) and are kept apart from the atoms.
+package journal
+
+import (
+	"bytes"
+	"errors"
+	"fmt"
+	"os"
+	"strings"
+)
+
+// ErrMismatch is returned by Open for a journal that was written with another manifest: its atoms
+// measured something else, and a capture must not mix them with new ones.
+var ErrMismatch = errors.New("the journal was written with another manifest")
+
+// Journal is an open journal, appended to atom by atom.
+type Journal struct {
+	f    *os.File
+	path string
+}
+
+// Open opens the journal at path for the manifest, creating it if it does not exist, and returns
+// the atoms and the notes that it already holds, in their order. A journal of another manifest is
+// refused (ErrMismatch) unless fresh, which starts it over, as does fresh for a journal of the same
+// manifest.
+func Open(path, manifest string, fresh bool) (j *Journal, atoms, notes []string, err error) {
+	if strings.Contains(manifest, "\n") {
+		return nil, nil, nil, fmt.Errorf("%s: a manifest of more than one line", path)
+	}
+	head := "# manifest: " + manifest + "\n"
+	data, err := os.ReadFile(path)
+	switch {
+	case errors.Is(err, os.ErrNotExist) || fresh:
+		data = nil
+	case err != nil:
+		return nil, nil, nil, err
+	}
+	if data != nil {
+		if !bytes.HasPrefix(data, []byte(head)) {
+			first, _, _ := strings.Cut(string(data), "\n")
+			return nil, nil, nil, fmt.Errorf("%s: %w: it has %q, the capture %q; start it fresh to measure again",
+				path, ErrMismatch, strings.TrimPrefix(first, "# manifest: "), manifest)
+		}
+		// Drop a last line that a stop cut short.
+		data = data[:bytes.LastIndexByte(data, '\n')+1]
+		for _, l := range strings.Split(strings.TrimSuffix(string(data[len(head):]), "\n"), "\n") {
+			switch {
+			case l == "":
+			case strings.HasPrefix(l, "#"):
+				notes = append(notes, l)
+			default:
+				atoms = append(atoms, l)
+			}
+		}
+	} else {
+		data = []byte(head)
+	}
+	// Rewrite the kept lines, so that a cut line is gone before new atoms follow it.
+	tmp := path + ".tmp"
+	if err := os.WriteFile(tmp, data, 0o644); err != nil {
+		return nil, nil, nil, err
+	}
+	if err := os.Rename(tmp, path); err != nil {
+		return nil, nil, nil, err
+	}
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_APPEND, 0)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	if err := f.Sync(); err != nil {
+		f.Close()
+		return nil, nil, nil, err
+	}
+	return &Journal{f: f, path: path}, atoms, notes, nil
+}
+
+// Append writes one atom, or a note when it starts with "#", and syncs it to the disk.
+func (j *Journal) Append(line string) error {
+	if line == "" || strings.Contains(line, "\n") {
+		return fmt.Errorf("%s: a journal line must be one non-empty line", j.path)
+	}
+	if _, err := j.f.WriteString(line + "\n"); err != nil {
+		return err
+	}
+	return j.f.Sync()
+}
+
+// Close closes the journal.
+func (j *Journal) Close() error { return j.f.Close() }
+
+// Remove closes the journal and removes its file, once its atoms are saved elsewhere.
+func (j *Journal) Remove() error {
+	j.f.Close()
+	return os.Remove(j.path)
+}
+
+// WriteFile writes data to path whole or not at all: to a temporary file first, then renamed.
+func WriteFile(path string, data []byte) error {
+	tmp := path + ".tmp"
+	f, err := os.Create(tmp)
+	if err != nil {
+		return err
+	}
+	if _, err := f.Write(data); err != nil {
+		f.Close()
+		return err
+	}
+	if err := f.Sync(); err != nil {
+		f.Close()
+		return err
+	}
+	if err := f.Close(); err != nil {
+		return err
+	}
+	return os.Rename(tmp, path)
+}

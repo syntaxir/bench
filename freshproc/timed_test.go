@@ -5,7 +5,6 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"strings"
 	"testing"
 	"time"
 
@@ -123,7 +122,7 @@ func TestCaptureAdmitsByTheWarmPeak(t *testing.T) {
 	prepare := func() (Sweep, Runner, error) {
 		return Sweep{Runner: Runner{Bin: bin}, Caps: DefaultCaps, Dir: t.TempDir(), Emit: func(r Run) error { runs = append(runs, r); return nil }}, Runner{Bin: bin}, nil
 	}
-	if err := capture(Corpus{Cases: []Case{c}, Warm: time.Second}, sweep, time.Second, prepare); err != nil {
+	if err := capture(Corpus{Cases: []Case{c}, Rule: stats.BoardContinuation, Warm: time.Second}, sweep, time.Second, prepare); err != nil {
 		t.Fatal(err)
 	}
 	if len(runs) == 0 {
@@ -136,7 +135,7 @@ func TestCaptureAdmitsByTheWarmPeak(t *testing.T) {
 	}
 	// A single parse has no peak limit: both rungs run.
 	runs = nil
-	if err := capture(Corpus{Cases: []Case{c}}, sweep, 0, prepare); err != nil {
+	if err := capture(Corpus{Cases: []Case{c}, Rule: stats.BoardContinuation}, sweep, 0, prepare); err != nil {
 		t.Fatal(err)
 	}
 	sizes := map[int]bool{}
@@ -260,25 +259,40 @@ func TestTimedFutileAndSampled(t *testing.T) {
 	}
 }
 
-func TestTimedFailsOnAStop(t *testing.T) {
-	bin := fakeRunner(t)
-	s := Sweep{Runner: Runner{Bin: bin}, Caps: Caps{Wall: 5 * time.Second, MemoryBytes: 4 << 30}, Dir: t.TempDir(), Emit: func(Run) error { return nil }}
-	c := Case{ID: "c", Grammar: "json", Valid: true, Make: func(n int) []byte { return make([]byte, n) }}
-	err := s.Timed(Runner{Bin: bin}, stats.BoardContinuation, []Unit{{c, Entrant{ID: "limit"}, 16}}, 0)
-	if err == nil || !strings.Contains(err.Error(), "completed in the sweep") {
-		t.Errorf("err %v", err)
-	}
+// TestTimedRecordsAStop checks that a rung that completed in the sweep but stops in a timed round,
+// on its try and its retry, ends its rounds with that run as an outcome, and the part goes on.
+func TestTimedRecordsAStop(t *testing.T) {
+	timedFails(t, "limit", ControlledStop)
 }
 
-// TestTimedFailsOnAnUnexpectedEnd checks that a rung that ended as its input calls for in the
-// sweep, but rejects its valid input in a timed round, fails the part instead of being timed.
-func TestTimedFailsOnAnUnexpectedEnd(t *testing.T) {
+// TestTimedRecordsAnUnexpectedEnd checks that a rung that ended as its input calls for in the
+// sweep, but rejects its valid input in a timed round, ends its rounds with that run instead of
+// being timed, and the part goes on.
+func TestTimedRecordsAnUnexpectedEnd(t *testing.T) {
+	timedFails(t, "syntax", UnexpectedEnd)
+}
+
+// timedFails times a unit of an entrant that fails beside one that completes, and checks that the
+// failing unit's one emitted run has the outcome, while the other takes its rounds.
+func timedFails(t *testing.T, entrant, outcome string) {
+	t.Helper()
 	bin := fakeRunner(t)
-	s := Sweep{Runner: Runner{Bin: bin}, Caps: Caps{Wall: 5 * time.Second, MemoryBytes: 4 << 30}, Dir: t.TempDir(), Emit: func(Run) error { return nil }}
+	var runs []Run
+	s := Sweep{Runner: Runner{Bin: bin}, Caps: Caps{Wall: 5 * time.Second, MemoryBytes: 4 << 30}, Dir: t.TempDir(),
+		Emit: func(r Run) error { runs = append(runs, r); return nil }}
 	c := Case{ID: "c", Grammar: "json", Valid: true, Make: func(n int) []byte { return make([]byte, n) }}
-	err := s.Timed(Runner{Bin: bin}, stats.BoardContinuation, []Unit{{c, Entrant{ID: "syntax"}, 16}}, 0)
-	if err == nil || !strings.Contains(err.Error(), UnexpectedEnd) || !strings.Contains(err.Error(), "completed in the sweep") {
-		t.Errorf("err %v", err)
+	if err := s.Timed(Runner{Bin: bin}, stats.BoardHostile, []Unit{{c, Entrant{ID: entrant}, 16}, {c, Entrant{ID: "ok"}, 16}}, 0); err != nil {
+		t.Fatal(err)
+	}
+	byEntrant := map[string][]Run{}
+	for _, r := range runs {
+		byEntrant[r.Entrant] = append(byEntrant[r.Entrant], r)
+	}
+	if f := byEntrant[entrant]; len(f) != 1 || f[0].Outcome != outcome || f[0].Round != 1 || f[0].Arm == "" {
+		t.Errorf("the failing unit's runs: %+v", f)
+	}
+	if n := len(byEntrant["ok"]); n < stats.BoardHostile.MinRounds {
+		t.Errorf("the other unit took %d runs", n)
 	}
 }
 

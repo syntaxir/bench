@@ -191,8 +191,8 @@ func TestScalingCards(t *testing.T) {
 		t.Errorf("a completed rung without a count: %v", err)
 	}
 
-	// A rung in the timed runs that the sweep does not have, and a timed run that did not complete,
-	// are refused.
+	// A rung in the timed runs that the sweep does not have, and a timed run that did not complete
+	// before its rung's last round, are refused.
 	bad := append([]freshproc.Run{}, timed...)
 	bad[0].InputBytes = 65536
 	if _, err := ScalingCards(Ladder{Cases: []freshproc.Case{c}, Entrants: []freshproc.Entrant{sxir}, Sweep: sweep, Timed: bad,

@@ -6,13 +6,13 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
 	"github.com/syntaxir/bench/freshproc"
 	"github.com/syntaxir/bench/hostile"
 	"github.com/syntaxir/bench/scaling"
-	"github.com/syntaxir/bench/stats"
 )
 
 // freshParts are the board's fresh-process parts: each times the rungs of its corpus that a sweep
@@ -30,10 +30,11 @@ func freshCorpus(part string) freshproc.Corpus {
 }
 
 // captureFresh times a fresh-process part on head's checkout from the runs of its sweep, which
-// must have run the same commits of SyntaxIR and of this harness. It records the continuation rule
-// and the most rounds that a rung took, and returns the runs with the A/A analysis of the rungs'
-// parse times and of the cancellation latencies.
-func captureFresh(c *timedConfig, prov *provenance, part, sweepPath, node string, warm time.Duration) ([]byte, *analysis, error) {
+// must have run the same commits of SyntaxIR and of this harness, through the part's journal
+// (resume.go): the runs that it holds are not run again. It records the continuation rule and the
+// most rounds that a rung took, and returns the runs with the A/A analysis of the rungs' parse
+// times and of the cancellation latencies.
+func captureFresh(c *timedConfig, prov *provenance, part, sweepPath, node, manifest string, warm time.Duration) ([]byte, *analysis, error) {
 	corpus := freshCorpus(part)
 	data, err := os.ReadFile(sweepPath)
 	if err != nil {
@@ -46,11 +47,25 @@ func captureFresh(c *timedConfig, prov *provenance, part, sweepPath, node string
 	if err != nil {
 		return nil, nil, fmt.Errorf("%s: %w", sweepPath, err)
 	}
-	var b bytes.Buffer
-	enc := json.NewEncoder(&b)
+	j, atoms, windows, err := c.openJournal(part, manifest)
+	if err != nil {
+		return nil, nil, err
+	}
+	defer j.Close()
+	noteWindows(prov, windows)
+	done, err := freshproc.ReadRuns([]byte(strings.Join(atoms, "\n")))
+	if err != nil {
+		return nil, nil, fmt.Errorf("the journal of the %s part: %w", part, err)
+	}
+	runs := slices.Clone(done)
 	emit := func(r freshproc.Run) error {
-		fmt.Fprintf(os.Stderr, "%s %s %s %d %s round %d\n", part, r.Case, r.Entrant, r.InputBytes, r.Arm, r.Round)
-		return enc.Encode(r)
+		fmt.Fprintf(os.Stderr, "%s %s %s %d %s round %d %s\n", part, r.Case, r.Entrant, r.InputBytes, r.Arm, r.Round, r.Outcome)
+		line, err := json.Marshal(r)
+		if err != nil {
+			return err
+		}
+		runs = append(runs, r)
+		return j.Append(string(line))
 	}
 	if corpus.Warm > 0 {
 		corpus.Warm = warm
@@ -61,18 +76,22 @@ func captureFresh(c *timedConfig, prov *provenance, part, sweepPath, node string
 		prov.extra = append(prov.extra, "input: "+line)
 		return nil
 	}
-	if err := freshproc.Capture(corpus, c.harness, c.root, filepath.Join(c.work, "fresh-"+part), node, sweep, corpus.Warm, emit, input); err != nil {
+	if err := freshproc.Capture(corpus, c.harness, c.root, filepath.Join(c.work, "fresh-"+part), node, sweep, corpus.Warm, emit, input,
+		done, c.check); err != nil {
 		return nil, nil, err
 	}
-	runs, err := freshproc.ReadRuns(b.Bytes())
-	if err != nil {
-		return nil, nil, err
+	var b bytes.Buffer
+	enc := json.NewEncoder(&b)
+	for _, r := range runs {
+		if err := enc.Encode(r); err != nil {
+			return nil, nil, err
+		}
 	}
 	a, most, err := analyzeFresh(runs)
 	if err != nil {
 		return nil, nil, err
 	}
-	prov.extra = append(prov.extra, stats.BoardContinuation.String(), fmt.Sprintf("rounds-taken: runs %d (the most rounds of a rung or a cancellation)", most))
+	prov.extra = append(prov.extra, corpus.Rule.String(), fmt.Sprintf("rounds-taken: runs %d (the most rounds of a rung or a cancellation)", most))
 	return b.Bytes(), a, nil
 }
 
@@ -112,6 +131,8 @@ func analyzeFresh(runs []freshproc.Run) (*analysis, int, error) {
 				continue // not honoured: no latency
 			}
 			name, v = "cancel/"+r.Case+"/"+r.Entrant, float64(*r.CancelNs)
+		case r.Outcome != freshproc.Completes:
+			continue // a rung whose timed run failed: its sweep's single run stands
 		default:
 			name, v = fmt.Sprintf("%s/%s/%d", r.Case, r.Entrant, r.InputBytes), float64(r.ParseNs)
 		}

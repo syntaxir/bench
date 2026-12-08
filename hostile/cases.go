@@ -186,7 +186,7 @@ var DefaultCancellation = freshproc.Cancellation{Case: mustCase("go-selector-cha
 // single runs.
 func Corpus() freshproc.Corpus {
 	cancel := DefaultCancellation
-	return freshproc.Corpus{Name: "hostile", Cases: Cases, Cancellation: &cancel, SingleBelow: stats.BoardSingleBelow}
+	return freshproc.Corpus{Name: "hostile", Cases: Cases, Cancellation: &cancel, Rule: stats.BoardHostile, SingleBelow: stats.BoardSingleBelow}
 }
 
 func mustCase(id string) freshproc.Case {

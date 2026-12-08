@@ -24,6 +24,12 @@ type Sweep struct {
 	// RecordInput, when set, receives the InputLine of every input as it is written, before the
 	// runs that parse it, so that a reader can check the bytes that a rung measured.
 	RecordInput func(line string) error
+	// Done holds the runs that a resumed part already ran, by RunKey: they are not run again nor
+	// emitted, and the part goes on from them.
+	Done map[string]Run
+	// Check, when set, is called before every round of the timed and cancellation runs, and its
+	// error stops the part: the lock or the measurement window lost, or bad power.
+	Check func() error
 }
 
 // InputLine returns how a part's header records an input of a case: "CASE BYTES sha256:HEX", the
@@ -44,10 +50,23 @@ func (s Sweep) writeInput(c Case, path string, data []byte) error {
 	return s.RecordInput(InputLine(c.ID, data))
 }
 
+// RunKey identifies a run within a part: its case, entrant and input, and for a timed or a
+// cancellation run its arm, round and cancellation time. A resumed part skips the runs whose keys
+// it already holds (Sweep.Done).
+func RunKey(r Run) string {
+	return fmt.Sprintf("%s\x00%s\x00%d\x00%s\x00%d\x00%d", r.Case, r.Entrant, r.InputBytes, r.Arm, r.Round, r.CancelAfterNs)
+}
+
+// done returns the run of the key that the part already holds (Done), if any.
+func (s Sweep) done(key Run) (Run, bool) {
+	r, ok := s.Done[RunKey(key)]
+	return r, ok
+}
+
 // Run sweeps the cases with the entrants. The ladder of a case runs from 1 KB in doublings up to
 // the input cap; an entrant's ladder ends at its first runaway or crash, since a larger input of
 // the same shape only takes it further past the cap, and at its first unexpected end, past which
-// the board shows no rung.
+// the board shows no rung. A run that Done holds is not run again.
 func (s Sweep) Run(cases []Case, entrants []Entrant) error {
 	for _, c := range cases {
 		g, ok := Grammars[c.Grammar]
@@ -68,27 +87,34 @@ func (s Sweep) Run(cases []Case, entrants []Entrant) error {
 			}
 			in := c.Make(size)
 			path := filepath.Join(s.Dir, "input")
-			if err := s.writeInput(c, path, in); err != nil {
-				return err
-			}
+			written := false
 			for _, e := range active {
 				if stopped[e.ID] {
 					continue
 				}
-				r, err := RunOnce(s.Runner, s.Caps, c, e, grammarPath, path, in)
-				if err != nil {
-					return err
-				}
-				if r.Outcome == Completes && !e.TS {
-					if r.Count, err = s.count(c, e, grammarPath, path, in, r.End); err != nil {
+				r, ok := s.done(Run{Case: c.ID, Entrant: e.ID, InputBytes: len(in)})
+				if !ok {
+					if !written {
+						if err := s.writeInput(c, path, in); err != nil {
+							return err
+						}
+						written = true
+					}
+					var err error
+					if r, err = RunOnce(s.Runner, s.Caps, c, e, grammarPath, path, in); err != nil {
+						return err
+					}
+					if r.Outcome == Completes && !e.TS {
+						if r.Count, err = s.count(c, e, grammarPath, path, in, r.End); err != nil {
+							return err
+						}
+					}
+					if err := s.Emit(r); err != nil {
 						return err
 					}
 				}
 				if r.Outcome == Runaway || r.Outcome == Crash || r.Outcome == UnexpectedEnd {
 					stopped[e.ID] = true
-				}
-				if err := s.Emit(r); err != nil {
-					return err
 				}
 			}
 		}
@@ -97,38 +123,65 @@ func (s Sweep) Run(cases []Case, entrants []Entrant) error {
 }
 
 // count counts the allocations of a completed run of a Go entrant (RunCount), which must end as
-// the sweep's run did (end). A deterministic tenth of the rungs (Sampled) count twice, and two
-// counts that do not agree refuse the sweep: one clean and the other not (Clean), or both clean
-// with counts apart (CountsAgree). The count kept is the first.
+// the sweep's run did (end). A deterministic tenth of the rungs (Sampled) count twice. When one of
+// the two ran a collection and the other did not, the rung is near the memory cap, where the
+// collector runs in one process and not in another: the count kept is marked Unclean with both
+// described, and the board shows no allocations from it. A fault of the measurement, a run that
+// ended otherwise than the sweep's or two clean counts that do not agree (CountsAgree), is tried
+// once more, and when it persists the count is kept with Unclean and Fault set. Either way the
+// sweep goes on. The count kept is the first of its try.
 func (s Sweep) count(c Case, e Entrant, grammarPath, path string, in []byte, end string) (*Count, error) {
-	r, err := s.countOnce(c, e, grammarPath, path, in, end)
-	if err != nil || !Sampled(c.ID, e.ID, len(in)) {
-		return r, err
+	var r *Count
+	for try := 0; try < 2; try++ {
+		var fault bool
+		var err error
+		r, fault, err = s.countTry(c, e, grammarPath, path, in, end)
+		if err != nil || !fault {
+			return r, err
+		}
 	}
-	again, err := s.countOnce(c, e, grammarPath, path, in, end)
-	if err != nil {
-		return nil, err
-	}
-	if r.Clean() != again.Clean() {
-		return nil, fmt.Errorf("%s %s %d: allocation counts that do not agree: %s, then %s",
-			c.ID, e.ID, len(in), r.describe(), again.describe())
-	}
-	if r.Clean() && !CountsAgree(r.Bytes, r.Allocs, again.Bytes, again.Allocs) {
-		return nil, fmt.Errorf("%s %s %d: allocation counts that do not agree: %d B in %d allocations, then %d B in %d",
-			c.ID, e.ID, len(in), r.Bytes, r.Allocs, again.Bytes, again.Allocs)
-	}
-	r.Repeated = r.Clean()
-	r.WallNs += again.WallNs
+	r.Fault = true
 	return r, nil
 }
 
+// countTry is one try of count: the count, and whether it is a fault.
+func (s Sweep) countTry(c Case, e Entrant, grammarPath, path string, in []byte, end string) (*Count, bool, error) {
+	r, err := s.countOnce(c, e, grammarPath, path, in, end)
+	if err != nil || r.Unclean != "" || !Sampled(c.ID, e.ID, len(in)) {
+		return r, r != nil && r.Unclean != "", err
+	}
+	again, err := s.countOnce(c, e, grammarPath, path, in, end)
+	if err != nil {
+		return nil, false, err
+	}
+	r.WallNs += again.WallNs
+	both := fmt.Sprintf("%s, then %s", r.describe(), again.describe())
+	switch {
+	case again.Unclean != "":
+		r.Unclean = "the second count: " + again.Unclean
+		return r, true, nil
+	case r.Outcome != again.Outcome:
+		r.Unclean = "counts that ended otherwise: " + both
+		return r, true, nil
+	case r.Clean() != again.Clean():
+		r.Unclean = "one count ran a collection: " + both
+		return r, false, nil
+	case r.Clean() && !CountsAgree(r.Bytes, r.Allocs, again.Bytes, again.Allocs):
+		r.Unclean = "allocation counts that do not agree: " + both
+		return r, true, nil
+	}
+	r.Repeated = r.Clean()
+	return r, false, nil
+}
+
+// countOnce runs one count. A run that ended otherwise than the sweep's (end) leaves it Unclean.
 func (s Sweep) countOnce(c Case, e Entrant, grammarPath, path string, in []byte, end string) (*Count, error) {
 	r, err := RunCount(s.Runner, s.Caps, c, e, grammarPath, path, in)
 	if err != nil {
 		return nil, err
 	}
 	if r.Outcome != Runaway && r.Outcome != Crash && r.End != end {
-		return nil, fmt.Errorf("%s %s %d: the count run ended %s, the sweep's run %s", c.ID, e.ID, len(in), r.End, end)
+		r.Count.Unclean = fmt.Sprintf("the count run ended %s, the sweep's run %s", r.End, end)
 	}
 	return r.Count, nil
 }
@@ -173,6 +226,11 @@ func (s Sweep) Cancel(control Runner, cc Cancellation, entrants []Entrant) error
 	}
 	grammarPath := Grammars[c.Grammar].Path(s.Root, s.Harness)
 	for i := range cc.Runs {
+		if s.Check != nil {
+			if err := s.Check(); err != nil {
+				return err
+			}
+		}
 		for k := range entrants {
 			// Rotate the order every round, so that drift of the machine falls on every entrant
 			// alike.
@@ -186,6 +244,10 @@ func (s Sweep) Cancel(control Runner, cc Cancellation, entrants []Entrant) error
 			}{{ArmHead, s.Runner}, {ArmControl, control}}
 			for a := range arms {
 				arm := arms[(i+k+a)%2]
+				if _, ok := s.done(Run{Case: c.ID, Entrant: e.ID, InputBytes: len(in), Arm: arm.name, Round: i + 1,
+					CancelAfterNs: cc.After.Nanoseconds()}); ok {
+					continue
+				}
 				r, err := RunCancel(arm.rn, s.Caps, c, e, grammarPath, path, in, cc.After)
 				if err != nil {
 					return err

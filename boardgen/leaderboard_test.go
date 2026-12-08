@@ -160,14 +160,53 @@ func TestLeaderboardRows(t *testing.T) {
 	}
 }
 
+// TestLeaderboardFailedRows checks rows whose measurement failed on its try and its retry: a row
+// whose process failed shows its time as failed, unranked, with why, whether runs of earlier rounds
+// ended or none did; a row whose counting failed shows its allocations as failed; and the other rows
+// rank as before.
+func TestLeaderboardFailedRows(t *testing.T) {
+	gen, std, tree := "BenchmarkParse/JSON/generated_ast", "BenchmarkParse/JSON/encoding_json", "BenchmarkParse/JSON/closure/codepoints"
+	data := benchfmt([]string{gen, std}, func(string, string, int) float64 { return 100 })
+	allocs := allocsOf(gen, std, tree)
+	allocs[std] = Alloc{Failed: "the collector ran during an allocation run"}
+	part := Part{Name: "go", Rows: ReadBenchfmt(data), Allocs: allocs,
+		Failed: ReadFailed(Header{"failed": {gen + " round 3, head arm: signal: killed", tree + " round 1, head arm: exit status 2"}})}
+	contests, err := Leaderboard([]Part{part}, func(board.ContestKey) (int64, error) { return 1, nil }, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows := map[string]board.Row{}
+	for _, c := range contests {
+		for _, r := range c.Rows {
+			rows[r.Entrant] = r
+		}
+	}
+	g := rows["syntaxir/go/generated"]
+	if g.TimeNs.Marker != board.MarkerFailed || g.BytesPerSecond.Marker != board.MarkerFailed || g.Rank != nil ||
+		g.Unranked != board.UnrankedMarked || g.Failure != "time: round 3, head arm: signal: killed" || g.AllocBytes.Kind != board.KindCounted {
+		t.Errorf("a row whose process failed: %+v", g)
+	}
+	if tr, ok := rows["syntaxir/go/closure"]; !ok || tr.TimeNs.Marker != board.MarkerFailed || tr.Failure != "time: round 1, head arm: exit status 2" {
+		t.Errorf("a row that failed before any run ended: %+v (in %v)", tr, ok)
+	}
+	s := rows["go-stdlib/encoding-json"]
+	if s.TimeNs.Value == nil || s.AllocBytes.Marker != board.MarkerFailed || s.Allocs.Marker != board.MarkerFailed ||
+		s.Failure != "allocations: the collector ran during an allocation run" {
+		t.Errorf("a row whose counting failed: %+v", s)
+	}
+}
+
 // TestReadAllocs reads the alloc part's file and refuses malformed lines.
 func TestReadAllocs(t *testing.T) {
-	data := "# commit-sha: abc\npart: go\nBenchmarkParse/JSON/closure/codepoints 20 2048 B/op 12 allocs/op\npart: wedge\nBenchmarkWedge/json/short/sxir 20 0 B/op 0 allocs/op\n"
+	data := "# commit-sha: abc\npart: go\nBenchmarkParse/JSON/closure/codepoints 20 2048 B/op 12 allocs/op\n" +
+		"BenchmarkParse/XML/closure/codepoints failed: a collection that the heap triggered\n" +
+		"part: wedge\nBenchmarkWedge/json/short/sxir 20 0 B/op 0 allocs/op\n"
 	got, err := ReadAllocs([]byte(data))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got["go"]["BenchmarkParse/JSON/closure/codepoints"] != (Alloc{2048, 12}) || got["wedge"]["BenchmarkWedge/json/short/sxir"] != (Alloc{0, 0}) {
+	if got["go"]["BenchmarkParse/JSON/closure/codepoints"] != (Alloc{Bytes: 2048, Allocs: 12}) || got["wedge"]["BenchmarkWedge/json/short/sxir"] != (Alloc{}) ||
+		got["go"]["BenchmarkParse/XML/closure/codepoints"] != (Alloc{Failed: "a collection that the heap triggered"}) {
 		t.Errorf("ReadAllocs = %+v", got)
 	}
 	for _, bad := range []string{

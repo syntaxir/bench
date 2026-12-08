@@ -33,15 +33,21 @@ type Continuation struct {
 // ranked value and a quarter of the unranked values of each stratum run the A/A control arm.
 var BoardContinuation = Continuation{MinRounds: 6, MaxRounds: 20, MaxWidth: 0.01, FutileWidth: 0.03, AALimit: 0.015, AASample: 0.25}
 
+// BoardHostile is the rule of the board's hostile part: every timed rung takes exactly 6
+// interleaved rounds, and a quarter of each entrant's rungs run the A/A control arm. A hostile
+// rung's time is shown, never ranked, and its verdicts rest on compute units, so its rounds do not
+// go on to narrow the interval.
+var BoardHostile = Continuation{MinRounds: 6, MaxRounds: 6, MaxWidth: 0.01, AALimit: 0.015, AASample: 0.25}
+
 // BoardSingleAbove is the performance board's limit of a timed rung: a rung of a size ladder whose
 // sweep parse took longer is shown as that single run and never measured in rounds.
 const BoardSingleAbove = time.Second
 
 // BoardSingleBelow is the performance board's floor of a timed hostile rung: a rung whose sweep
 // parse took less is shown as that single run. One parse that short in a fresh process varies by
-// several percent from run to run, so its rounds would end at the futility limit without saying
-// more than the single run does.
-const BoardSingleBelow = 10 * time.Millisecond
+// several percent from run to run, and most of such a run's wall time is the process's start, so
+// its rounds would cost much and say little more than the single run does.
+const BoardSingleBelow = 50 * time.Millisecond
 
 // String is the rule as the provenance records it.
 func (c Continuation) String() string {

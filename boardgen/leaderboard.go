@@ -19,6 +19,19 @@ type Part struct {
 	Name   string
 	Rows   map[string]map[string]*Series
 	Allocs map[string]Alloc
+	// Failed holds why a row's process failed on its try and its retry, by row (the "failed:"
+	// lines of the part's header): the row has no time.
+	Failed map[string]string
+}
+
+// ReadFailed reads the "failed: ROW WHY" lines of a part's header.
+func ReadFailed(h Header) map[string]string {
+	out := map[string]string{}
+	for _, l := range h["failed"] {
+		row, why, _ := strings.Cut(l, " ")
+		out[row] = why
+	}
+	return out
 }
 
 // Timed returns the timed value of a row's head series against its control: the median with its
@@ -56,8 +69,12 @@ func throughput(t board.Value, inputBytes int64) board.Value {
 }
 
 // Alloc is the allocated bytes and allocations of one operation of a row, as the alloc part counts
-// them with the collector off: counted values (board.KindCounted).
-type Alloc struct{ Bytes, Allocs int64 }
+// them with the collector off: counted values (board.KindCounted); or, with Failed, why the row's
+// counting failed on its try and its retry.
+type Alloc struct {
+	Bytes, Allocs int64
+	Failed        string
+}
 
 // ReadAllocs reads the alloc part's results (results-alloc.txt): after each "part: NAME" line, a line
 // per row in benchfmt with its B/op and allocs/op. It returns the counts by part and row.
@@ -76,6 +93,13 @@ func ReadAllocs(data []byte) (map[string]map[string]Alloc, error) {
 			out[part] = map[string]Alloc{}
 			continue
 		}
+		if name, why, ok := strings.Cut(line, " failed: "); ok && part != "" && !strings.Contains(name, " ") {
+			if _, dup := out[part][name]; dup {
+				return nil, fmt.Errorf("alloc: %s %s twice", part, name)
+			}
+			out[part][name] = Alloc{Failed: why}
+			continue
+		}
 		f := strings.Fields(line)
 		if part == "" || len(f) != 6 || f[3] != "B/op" || f[5] != "allocs/op" {
 			return nil, fmt.Errorf("alloc: line %q: want NAME N BYTES B/op ALLOCS allocs/op after a part line", line)
@@ -89,24 +113,29 @@ func ReadAllocs(data []byte) (map[string]map[string]Alloc, error) {
 		if _, dup := out[part][name]; dup {
 			return nil, fmt.Errorf("alloc: %s %s twice", part, name)
 		}
-		out[part][name] = Alloc{bytes, allocs}
+		out[part][name] = Alloc{Bytes: bytes, Allocs: allocs}
 	}
 	return out, nil
 }
 
 // allocValues returns a row's allocated bytes and allocations from its part's counts: counted values,
-// or the marker not-yet-measured for a part that has no counts (the TypeScript part).
-func allocValues(part Part, name string) (bytes, allocs board.Value, err error) {
+// the marker failed with why, or the marker not-yet-measured for a part that has no counts (the
+// TypeScript part).
+func allocValues(part Part, name string) (bytes, allocs board.Value, failed string, err error) {
 	if part.Allocs == nil {
 		m := board.Value{Marker: board.MarkerNotYetMeasured}
-		return m, m, nil
+		return m, m, "", nil
 	}
 	a, ok := part.Allocs[name]
 	if !ok {
-		return board.Value{}, board.Value{}, fmt.Errorf("%s %s: no allocation counts", part.Name, name)
+		return board.Value{}, board.Value{}, "", fmt.Errorf("%s %s: no allocation counts", part.Name, name)
+	}
+	if a.Failed != "" {
+		m := board.Value{Marker: board.MarkerFailed}
+		return m, m, a.Failed, nil
 	}
 	b, n := float64(a.Bytes), float64(a.Allocs)
-	return board.Value{Value: &b, Kind: board.KindCounted}, board.Value{Value: &n, Kind: board.KindCounted}, nil
+	return board.Value{Value: &b, Kind: board.KindCounted}, board.Value{Value: &n, Kind: board.KindCounted}, "", nil
 }
 
 // Leaderboard builds the contests from the timed parts: every row that board.PlaceRow places, in
@@ -119,11 +148,20 @@ func Leaderboard(parts []Part, inputBytes func(board.ContestKey) (int64, error),
 		p             board.Placement
 		time          board.Value
 		bytes, allocs board.Value
+		failure       string
 	}
 	byContest := map[board.ContestKey][]row{}
 	var keys []board.ContestKey
 	for _, part := range parts {
-		for _, name := range slices.Sorted(maps.Keys(part.Rows)) {
+		// A row that failed before any run of it ended is in Failed alone.
+		names := slices.Collect(maps.Keys(part.Rows))
+		for name := range part.Failed {
+			if part.Rows[name] == nil {
+				names = append(names, name)
+			}
+		}
+		slices.Sort(names)
+		for _, name := range names {
 			p, ok := board.PlaceRow(part.Name, name)
 			if !ok {
 				continue
@@ -139,14 +177,15 @@ func Leaderboard(parts []Part, inputBytes func(board.ContestKey) (int64, error),
 			}
 			arms := part.Rows[name]
 			head, control := arms["head"], arms["control"]
-			if head == nil {
+			why, failed := part.Failed[name]
+			if head == nil && !failed {
 				return nil, fmt.Errorf("%s %s: no head runs", part.Name, name)
 			}
 			var cs []float64
 			if control != nil {
 				cs = control.Ns
 			}
-			if p.Ranked() && len(cs) == 0 {
+			if p.Ranked() && len(cs) == 0 && !failed {
 				return nil, fmt.Errorf("%s %s: a ranked row without A/A control runs", part.Name, name)
 			}
 			if _, seen := byContest[p.Contest]; !seen {
@@ -157,11 +196,23 @@ func Leaderboard(parts []Part, inputBytes func(board.ContestKey) (int64, error),
 					return nil, fmt.Errorf("%s: two rows of %s in %+v", name, p.Entrant, p.Contest)
 				}
 			}
-			bytes, allocs, err := allocValues(part, name)
+			bytes, allocs, allocFailed, err := allocValues(part, name)
 			if err != nil {
 				return nil, err
 			}
-			byContest[p.Contest] = append(byContest[p.Contest], row{p, Timed(head.Ns, cs), bytes, allocs})
+			r := row{p: p, bytes: bytes, allocs: allocs}
+			var whys []string
+			if failed {
+				r.time = board.Value{Marker: board.MarkerFailed}
+				whys = append(whys, "time: "+why)
+			} else {
+				r.time = Timed(head.Ns, cs)
+			}
+			if allocFailed != "" {
+				whys = append(whys, "allocations: "+allocFailed)
+			}
+			r.failure = strings.Join(whys, "; ")
+			byContest[p.Contest] = append(byContest[p.Contest], r)
 		}
 	}
 	var out []board.Contest
@@ -190,7 +241,8 @@ func Leaderboard(parts []Part, inputBytes func(board.ContestKey) (int64, error),
 		rank := 0
 		for i := range rows {
 			r := rows[i]
-			out := board.Row{Entrant: r.p.Entrant, TimeNs: r.time, BytesPerSecond: throughput(r.time, n), AllocBytes: r.bytes, Allocs: r.allocs}
+			out := board.Row{Entrant: r.p.Entrant, TimeNs: r.time, BytesPerSecond: throughput(r.time, n), AllocBytes: r.bytes, Allocs: r.allocs,
+				Failure: r.failure}
 			switch {
 			case ranked(r):
 				// A row tied with the next better-ranked row shares its rank.

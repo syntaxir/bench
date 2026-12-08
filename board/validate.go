@@ -55,7 +55,7 @@ var sha1Hex = regexp.MustCompile(`^[0-9a-f]{40}$`)
 var (
 	outputClasses  = []OutputClass{ClassMatching, ClassSyntaxTree, ClassTypedValues}
 	coverageStates = []CoverageState{CoverageEquivalent, CoverageUnchecked, CoverageReference, CoverageNotYetMeasured, CoverageNotWritten, CoverageNoEquivalent}
-	markers        = []Marker{MarkerNotYetMeasured, MarkerNotMeasured, MarkerNoEquivalent, MarkerNotWritten, MarkerNotReproducible, MarkerNotHonoured, MarkerGeneratesNothing}
+	markers        = []Marker{MarkerNotYetMeasured, MarkerNotMeasured, MarkerNoEquivalent, MarkerNotWritten, MarkerNotReproducible, MarkerNotHonoured, MarkerGeneratesNothing, MarkerFailed}
 	unrankedWhy    = []Unranked{UnrankedVariant, UnrankedReference, UnrankedNoisy, UnrankedUnchecked, UnrankedMarked}
 	measures       = []Measure{MeasureTime, MeasureThroughput, MeasurePeakMemory, MeasureAllocBytes, MeasureUnits}
 	// countKinds are the kinds of the points of the measures that count rather than time.
@@ -244,6 +244,8 @@ func (v *validator) single(where string, hostile bool, inputBytes int64, outcome
 		} else if t, ok := timeNs(); ok && t >= float64(v.method.SingleBelowNs)*(1+eps) {
 			v.fail("%s: fast, but its parse took %g ns, not under the %d ns floor", where, t, v.method.SingleBelowNs)
 		}
+	case SingleTimedFailed:
+		// The sweep's run completed within the limits of a timed rung; a timed run of it failed.
 	case SingleWarmPeak:
 		if hostile {
 			v.fail("%s: warm-peak on a hostile rung, which is not timed warm", where)
@@ -373,6 +375,7 @@ func (v *validator) board(b *Board) {
 				}
 			}
 			v.rank(w, r, e, &last)
+			v.failure(w, r)
 			// A reference row is an entrant that parses a related language or gives another output on
 			// this grammar, or whose own check decides a case otherwise: it says what it leaves out,
 			// and its cell is in the reference state.
@@ -470,12 +473,13 @@ func (v *validator) board(b *Board) {
 	r := stats.BoardContinuation
 	if m := b.Method; m.MinRounds != r.MinRounds || m.MaxRounds != r.MaxRounds || m.MaxWidth != r.MaxWidth || m.FutileWidth != r.FutileWidth ||
 		m.AALimit != r.AALimit || m.AASample != r.AASample || m.Confidence != stats.Confidence ||
-		m.SingleAboveNs != stats.BoardSingleAbove.Nanoseconds() || m.SingleBelowNs != stats.BoardSingleBelow.Nanoseconds() {
-		v.fail("method: rounds %d to %d, width %g, futile width %g, A/A %g, A/A sample %g, confidence %g, timed rungs %d to %d ns; "+
-			"the board's rule is %d to %d, %g, %g, %g, %g, %g, %d to %d ns",
-			m.MinRounds, m.MaxRounds, m.MaxWidth, m.FutileWidth, m.AALimit, m.AASample, m.Confidence, m.SingleBelowNs, m.SingleAboveNs,
+		m.SingleAboveNs != stats.BoardSingleAbove.Nanoseconds() || m.SingleBelowNs != stats.BoardSingleBelow.Nanoseconds() ||
+		m.HostileRounds != stats.BoardHostile.MaxRounds {
+		v.fail("method: rounds %d to %d, width %g, futile width %g, A/A %g, A/A sample %g, confidence %g, timed rungs %d to %d ns, hostile rounds %d; "+
+			"the board's rule is %d to %d, %g, %g, %g, %g, %g, %d to %d ns, %d",
+			m.MinRounds, m.MaxRounds, m.MaxWidth, m.FutileWidth, m.AALimit, m.AASample, m.Confidence, m.SingleBelowNs, m.SingleAboveNs, m.HostileRounds,
 			r.MinRounds, r.MaxRounds, r.MaxWidth, r.FutileWidth, r.AALimit, r.AASample, stats.Confidence,
-			stats.BoardSingleBelow.Nanoseconds(), stats.BoardSingleAbove.Nanoseconds())
+			stats.BoardSingleBelow.Nanoseconds(), stats.BoardSingleAbove.Nanoseconds(), stats.BoardHostile.MaxRounds)
 	}
 	if b.Method.Rounds == "" {
 		v.fail("method: no statement of the continuation rule")
@@ -581,6 +585,14 @@ func (v *validator) rank(w string, r Row, e Entrant, last *int) {
 	}
 	if r.Unranked == UnrankedMarked && r.TimeNs.Marker == "" {
 		v.fail("%s: marked as unmeasured but has a time", w)
+	}
+}
+
+// failure checks that a row says why exactly when a value of it failed.
+func (v *validator) failure(w string, r Row) {
+	failed := r.TimeNs.Marker == MarkerFailed || r.AllocBytes.Marker == MarkerFailed || r.Allocs.Marker == MarkerFailed
+	if failed != (r.Failure != "") {
+		v.fail("%s: failure %q with time marker %q and allocation markers %q, %q", w, r.Failure, r.TimeNs.Marker, r.AllocBytes.Marker, r.Allocs.Marker)
 	}
 }
 

@@ -674,6 +674,33 @@
           "leavesOut": "a Go expression's syntax tree, not the calculator's values"
         }
       ]
+    },
+    {
+      "grammar": "calc",
+      "inputBytes": 65536,
+      "inputName": "64 KB",
+      "outputClass": "matching",
+      "rows": [
+        {
+          "entrant": "syntaxir/go/vm-recursive/recognize",
+          "timeNs": {
+            "marker": "failed"
+          },
+          "bytesPerSecond": {
+            "marker": "failed"
+          },
+          "allocBytes": {
+            "value": 4096,
+            "kind": "counted"
+          },
+          "allocs": {
+            "value": 3,
+            "kind": "counted"
+          },
+          "unranked": "marked",
+          "failure": "time: BenchmarkParse/Calc/vm-recursive/recognize (round 3, head arm): signal: killed"
+        }
+      ]
     }
   ],
   "scaling": [
@@ -1062,10 +1089,10 @@
             "inputBytes": 1024,
             "outcome": "completes",
             "timeNs": {
-              "value": 20000000,
+              "value": 60000000,
               "kind": "timed",
-              "lo": 19600000,
-              "hi": 20400000,
+              "lo": 58800000,
+              "hi": 61200000,
               "aa": 1,
               "rounds": 6
             },
@@ -1078,7 +1105,7 @@
               "rounds": 6
             },
             "units": 4100,
-            "sweepNs": 20000000
+            "sweepNs": 60000000
           },
           {
             "inputBytes": 2048,
@@ -1202,10 +1229,10 @@
             "inputBytes": 1024,
             "outcome": "completes",
             "timeNs": {
-              "value": 10000000,
+              "value": 60000000,
               "kind": "timed",
-              "lo": 9800000,
-              "hi": 10200000,
+              "lo": 58800000,
+              "hi": 61200000,
               "aa": 1,
               "rounds": 6
             },
@@ -1218,16 +1245,16 @@
               "rounds": 6
             },
             "units": 270000,
-            "sweepNs": 10000000
+            "sweepNs": 60000000
           },
           {
             "inputBytes": 2048,
             "outcome": "completes",
             "timeNs": {
-              "value": 40000000,
+              "value": 240000000,
               "kind": "timed",
-              "lo": 39200000,
-              "hi": 40800000,
+              "lo": 235200000,
+              "hi": 244800000,
               "rounds": 6
             },
             "peakBytes": {
@@ -1238,40 +1265,35 @@
               "rounds": 6
             },
             "units": 1080000,
-            "sweepNs": 40000000
+            "sweepNs": 240000000
           },
           {
             "inputBytes": 4096,
             "outcome": "completes",
             "timeNs": {
-              "value": 160000000,
-              "kind": "timed",
-              "lo": 156800000,
-              "hi": 163200000,
-              "aa": 1,
-              "rounds": 6
+              "value": 960000000,
+              "kind": "single"
             },
             "peakBytes": {
               "value": 8000000,
-              "kind": "timed",
-              "lo": 7920000,
-              "hi": 8080000,
-              "aa": 1,
-              "rounds": 6
+              "kind": "single"
             },
             "units": 4320000,
-            "sweepNs": 160000000
+            "message": "a timed run (head arm, round 2) ended crash: signal: segmentation fault",
+            "single": "timed-failed"
           }
         ],
         "outcome": "completes",
         "timeGrowth": {
           "class": "polynomial",
           "degree": 2,
-          "slope": 1.98
+          "slope": 1.98,
+          "fromSingleRuns": true
         },
         "memoryGrowth": {
           "class": "linear",
-          "slope": 1
+          "slope": 1,
+          "fromSingleRuns": true
         },
         "unitsGrowth": {
           "class": "polynomial",
@@ -2021,7 +2043,8 @@
     "promiseHolds": "A control holds its predicted class when its growth stays within the predicted bound.",
     "peakMemory": "Peak memory is the peak resident set of the measuring process, over the first parse and its warm repeats for a timed scaling rung.",
     "singleAboveNs": 1000000000,
-    "singleBelowNs": 10000000,
+    "singleBelowNs": 50000000,
+    "hostileRounds": 6,
     "warmPeakBytes": 2000000000,
     "runs": "A single run times the process's second parse; the first builds the parser and is recorded as its preparation.",
     "rounds": "Every timed value takes at least 6 rounds and at most 20."
