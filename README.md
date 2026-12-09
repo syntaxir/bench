@@ -33,9 +33,10 @@ Every measurement runs in arms: head (the checkout), control (a byte-identical c
 binaries, whose difference from head is the noise of the machine) and, with `-base`, base (the same
 measurement built from another revision). Each round runs every benchmark once in every arm, each
 run a fresh process, with the order of the arms rotated. A part whose geomean A/A ratio is further
-than 1.5% from 1 is rejected; a row whose own A/A ratio is further is noisy and is not cited. A claim
-against base needs a 95% interval of the ratio that excludes 1 and an effect larger than the row's
-A/A spread.
+than 1.5% from 1 is rejected; a row whose own A/A ratio is further is noisy and is not cited. The
+geomean of the hostile part is over its parse times: a cancellation latency is judged alone, noisy
+when its own ratio is further. A claim against base needs a 95% interval of the ratio that excludes
+1 and an effect larger than the row's A/A spread.
 
 The performance board's parts (`-continuation`, and always for `hostile` and `scaling`) take as many
 rounds as each value needs instead of a fixed `-rounds`. A value is one row of a part: a Go
@@ -111,7 +112,11 @@ has one outcome and a board refuses a part with two runs of one. The lock, windo
 are checked before every process or run, and the pins (the counts depend on the build) before every
 row of the untimed alloc part. A resumed part replays its journal, whose samples decide the rounds as they did,
 and measures the rest; a part whose results file carries the same manifest (`capture-manifest:`)
-is kept, a rejected one is measured again, and `-fresh` measures every selected part over. A timed
+is kept, a rejected one is measured again, and `-fresh` measures every selected part over.
+`timed rejudge -dir CAPTURE -part hostile` judges a saved fresh-process part again by the harness's
+current A/A rule without measuring: its runs and pins stay as measured, its header takes the new
+judgment and a `judged-by:` line naming the judging harness, and an accepted part becomes its
+results file. A timed
 part may resume in a later window on the same machine with the same pins and parameters: its header
 lists every window that measured some of it, and its A/A control, interleaved with head in every
 round, judges the part as a whole.

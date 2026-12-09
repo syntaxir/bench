@@ -520,12 +520,16 @@ type row struct {
 	ratioCI         bool
 	p               float64 // Mann-Whitney p-value of head against base
 	verdict         verdict
+	// alone is set for a row judged by its own A/A ratio only, outside the part's geomean: a
+	// cancellation latency, whose sub-millisecond times say how the parse returns, not how fast it
+	// parses.
+	alone bool
 }
 
 // analysis is the A/A judgment of a timed capture and, with a base, the A/B rows.
 type analysis struct {
 	rows     []row
-	geomean  float64 // geomean of the A/A ratios
+	geomean  float64 // geomean of the A/A ratios of the rows not judged alone
 	rejected bool
 	// distribution is set for the analysis of a percentile unit, which judges its rows but never
 	// rejects the capture: the capture stands or falls by its mean times.
@@ -562,6 +566,12 @@ func analyzeDistributions(body []byte) ([]*analysis, []string, error) {
 // noisy, an interval of the ratio that does not hold 1, and an effect larger than the row's own A/A
 // spread.
 func analyze(samples map[string]map[string][]float64, order []string) (*analysis, error) {
+	return analyzeAlone(samples, order, nil)
+}
+
+// analyzeAlone is analyze with the rows that alone names judged by their own A/A ratio only:
+// marked noisy beyond the limit, and left out of the part's geomean.
+func analyzeAlone(samples map[string]map[string][]float64, order []string, alone func(name string) bool) (*analysis, error) {
 	head, control, base := samples[armHead], samples[armControl], samples[armBase]
 	if len(control) == 0 {
 		return nil, fmt.Errorf("the results hold no control arm")
@@ -579,8 +589,12 @@ func analyze(samples map[string]map[string][]float64, order []string) (*analysis
 			r.hasAA = true
 			r.aa = stats.Median(c) / r.head
 			r.noisy = math.Abs(r.aa-1) > aaLimit
-			logSum += math.Log(r.aa)
-			n++
+			if alone != nil && alone(name) {
+				r.alone = true
+			} else {
+				logSum += math.Log(r.aa)
+				n++
+			}
 		}
 		if b := base[name]; len(base) > 0 && len(b) == 0 {
 			r.verdict = verdictNotInBase
@@ -595,7 +609,7 @@ func analyze(samples map[string]map[string][]float64, order []string) (*analysis
 		a.rows = append(a.rows, r)
 	}
 	if n == 0 {
-		return nil, fmt.Errorf("no row ran the control arm")
+		return nil, fmt.Errorf("no row that the geomean takes ran the control arm")
 	}
 	a.geomean = math.Exp(logSum / float64(n))
 	a.rejected = math.Abs(a.geomean-1) > aaLimit
@@ -623,13 +637,19 @@ func judge(aa, ratio, lo, hi float64, ok bool) verdict {
 
 // summary returns the lines that the header of the results records about the analysis.
 func (a *analysis) summary() []string {
-	noisy, withAA := 0, 0
+	noisy, withAA, alone, aloneNoisy := 0, 0, 0, 0
 	for _, r := range a.rows {
 		if r.noisy {
 			noisy++
 		}
 		if r.hasAA {
 			withAA++
+		}
+		if r.alone && r.hasAA {
+			alone++
+			if r.noisy {
+				aloneNoisy++
+			}
 		}
 	}
 	state := "accepted"
@@ -638,10 +658,14 @@ func (a *analysis) summary() []string {
 	} else if a.distribution {
 		state = "rows judged alone: a percentile does not reject the capture"
 	}
-	return []string{
+	lines := []string{
 		fmt.Sprintf("aa-geomean: %.4f (%+.2f%%, limit ±%.1f%%, %s)", a.geomean, (a.geomean-1)*100, aaLimit*100, state),
 		fmt.Sprintf("aa-noisy: %d of %d rows with the control (%d rows)", noisy, withAA, len(a.rows)),
 	}
+	if alone > 0 {
+		lines = append(lines, fmt.Sprintf("aa-alone: %d of the rows with the control judged alone, outside the geomean (cancellation latencies), %d of them noisy", alone, aloneNoisy))
+	}
+	return lines
 }
 
 // write prints the analysis as a table: per row head's median and interval, the A/A ratio and, with

@@ -121,7 +121,8 @@ func sweepMatches(data []byte, corpus, commit, harness string) error {
 }
 
 // analyzeFresh judges the A/A ratios of a fresh-process part: per rung its parse times, per
-// entrant its cancellation latencies, head against control. It returns the analysis and the most
+// entrant its cancellation latencies, head against control. The part's A/A geomean is over the
+// parse times; a cancellation latency is judged alone, noisy when its ratio is beyond the limit. It returns the analysis and the most
 // rounds of a rung or a cancellation.
 func analyzeFresh(runs []freshproc.Run) (*analysis, int, error) {
 	samples := map[string]map[string][]float64{armHead: {}, armControl: {}}
@@ -155,6 +156,8 @@ func analyzeFresh(runs []freshproc.Run) (*analysis, int, error) {
 	if len(order) == 0 {
 		return nil, 0, fmt.Errorf("no timed runs")
 	}
-	a, err := analyze(samples, order)
+	// A cancellation latency is judged by its own A/A ratio; the part's geomean is over the parse
+	// times.
+	a, err := analyzeAlone(samples, order, func(name string) bool { return strings.HasPrefix(name, "cancel/") })
 	return a, most, err
 }
