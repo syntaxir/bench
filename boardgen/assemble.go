@@ -214,8 +214,17 @@ func ladder(sweepData, timedData []byte, corpus freshproc.Corpus) (Ladder, error
 			return Ladder{}, fmt.Errorf("warm %q: %w", w, err)
 		}
 	}
+	// The runs record the bytes they parsed; the input lines record their digests. Both must be
+	// the inputs that the corpus's generators make at ladder sizes.
+	steps := NewSteps()
+	if err := steps.CheckInputs(corpus.Name+" sweep", sweepData, corpus.Cases); err != nil {
+		return Ladder{}, err
+	}
+	if err := steps.CheckInputs(corpus.Name+" timed", timedData, corpus.Cases); err != nil {
+		return Ladder{}, err
+	}
 	return Ladder{Cases: corpus.Cases, Entrants: freshproc.Entrants, Sweep: sweep, Timed: timed,
-		Size:  func(c freshproc.Case, rung int) int64 { return int64(len(c.Make(rung))) },
+		Step:  steps.Step,
 		Floor: corpus.SingleBelow, PeakLimit: freshproc.WarmPeakLimit(freshproc.DefaultCaps, warm)}, nil
 }
 

@@ -127,13 +127,19 @@ type rung struct {
 func ladderRungs(c freshproc.Case, e freshproc.Entrant, rungs []int, sweep map[ladderKey]freshproc.Run,
 	timed map[ladderKey]map[string][]freshproc.Run, l Ladder) ([]rung, error) {
 	var out []rung
+	prev := 0
 	for i, r := range rungs {
-		if i > 0 && r != 2*rungs[i-1] {
-			return nil, fmt.Errorf("%s %s: rung %d after %d is not a doubling", c.ID, e.ID, r, rungs[i-1])
+		step, err := l.Step(c, r)
+		if err != nil {
+			return nil, fmt.Errorf("%s %s: %w", c.ID, e.ID, err)
 		}
+		if i > 0 && step != 2*prev {
+			return nil, fmt.Errorf("%s %s: rung %d (ladder size %d) after ladder size %d is not the next doubling", c.ID, e.ID, r, step, prev)
+		}
+		prev = step
 		k := ladderKey{c.ID, e.ID, r}
 		run := sweep[k]
-		g := rung{n: l.Size(c, r), outcome: board.Outcome(run.Outcome), units: run.Units, count: run.Count, message: run.Message}
+		g := rung{n: int64(r), outcome: board.Outcome(run.Outcome), units: run.Units, count: run.Count, message: run.Message}
 		if run.Outcome == freshproc.UnexpectedEnd {
 			g.message = unexpectedMessage(run)
 		}

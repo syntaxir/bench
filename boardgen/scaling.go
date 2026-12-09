@@ -26,9 +26,11 @@ type Ladder struct {
 	Entrants []freshproc.Entrant
 	Sweep    []freshproc.Run
 	Timed    []freshproc.Run
-	// Size returns the size of a case's input at a rung, which is at most the rung and at least
-	// half of it (the corpus generators' contract): the throughput and the slopes use it.
-	Size func(c freshproc.Case, rung int) int64
+	// Step returns the ladder size whose input of a case has inputBytes bytes: a run records the
+	// bytes it parsed (freshproc.Run.InputBytes), which a case's generator makes from a ladder size
+	// (freshproc.Ladder) and which are at most that size and at least half of it. Consecutive rungs
+	// are consecutive doublings of the ladder size, not of the bytes.
+	Step func(c freshproc.Case, inputBytes int) (int, error)
 	// Floor and PeakLimit are the admission of the corpus's timed part (freshproc.SingleReason):
 	// its floor, and the peak limit of its warm runs, 0 for none.
 	Floor     time.Duration

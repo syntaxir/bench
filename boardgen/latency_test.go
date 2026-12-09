@@ -49,18 +49,20 @@ func TestWarmLatencies(t *testing.T) {
 	c := freshproc.Case{ID: "json-records", Grammar: "json", Valid: true}
 	e, _ := freshproc.EntrantByID("syntaxir/go/closure")
 	var sweep, timed []freshproc.Run
+	// The runs record the bytes they parsed, which are not the ladder sizes.
+	made := map[int]int{1024: 1023, 2048: 1979}
 	for _, rung := range []int{1024, 2048} {
-		sweep = append(sweep, freshproc.Run{Case: c.ID, Entrant: e.ID, InputBytes: rung, Outcome: freshproc.Completes, ParseNs: 10})
+		sweep = append(sweep, freshproc.Run{Case: c.ID, Entrant: e.ID, InputBytes: made[rung], Outcome: freshproc.Completes, ParseNs: 10})
 		for round := 1; round <= 6; round++ {
 			for _, arm := range []string{"head", "control"} {
 				x := int64(rung + round)
-				timed = append(timed, freshproc.Run{Case: c.ID, Entrant: e.ID, InputBytes: rung, Arm: arm, Round: round, Outcome: freshproc.Completes,
+				timed = append(timed, freshproc.Run{Case: c.ID, Entrant: e.ID, InputBytes: made[rung], Arm: arm, Round: round, Outcome: freshproc.Completes,
 					ParseNs: x, FirstNs: 50 * x, P50Ns: x, P99Ns: 3 * x})
 			}
 		}
 	}
 	ls, err := WarmLatencies(Ladder{Cases: []freshproc.Case{c}, Entrants: []freshproc.Entrant{e}, Sweep: sweep, Timed: timed,
-		Size: func(_ freshproc.Case, rung int) int64 { return int64(rung - 1) }})
+		Step: stepOf(made)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -75,7 +77,7 @@ func TestWarmLatencies(t *testing.T) {
 	}
 	timed[0].FirstNs = 0
 	if _, err := WarmLatencies(Ladder{Cases: []freshproc.Case{c}, Entrants: []freshproc.Entrant{e}, Sweep: sweep, Timed: timed,
-		Size: func(_ freshproc.Case, rung int) int64 { return int64(rung) }}); err == nil {
+		Step: stepOf(made)}); err == nil {
 		t.Error("a cold timed run was accepted")
 	}
 }

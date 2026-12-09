@@ -103,15 +103,17 @@ func TestScalingCards(t *testing.T) {
 	std, _ := freshproc.EntrantByID("go-stdlib/encoding-json")
 	csv, _ := freshproc.EntrantByID("go-stdlib/encoding-csv")
 	var sweep, timed []freshproc.Run
+	// The runs record the bytes they parsed: the corpus's own, which are not doublings.
+	made := map[int]int{1024: 814, 2048: 1979, 4096: 3939, 8192: 8053}
 	for i, rung := range []int{1024, 2048, 4096, 8192} {
 		ns := int64(1000 + 100*rung)
-		sweep = append(sweep, freshproc.Run{Case: c.ID, Entrant: sxir.ID, InputBytes: rung, Outcome: freshproc.Completes,
+		sweep = append(sweep, freshproc.Run{Case: c.ID, Entrant: sxir.ID, InputBytes: made[rung], Outcome: freshproc.Completes,
 			End: "ok", ParseNs: ns, WallNs: ns * 10, PeakBytes: int64(8<<20 + 40*rung), Units: units(uint64(7 * rung)),
 			Count: counted(uint64(5000+30*rung), rung < 8192)})
 		if i < 3 {
 			for round := 1; round <= 6; round++ {
 				for _, arm := range []string{"head", "control"} {
-					timed = append(timed, freshproc.Run{Case: c.ID, Entrant: sxir.ID, InputBytes: rung, Arm: arm, Round: round,
+					timed = append(timed, freshproc.Run{Case: c.ID, Entrant: sxir.ID, InputBytes: made[rung], Arm: arm, Round: round,
 						Outcome: freshproc.Completes, End: "ok", ParseNs: ns + int64(round), PeakBytes: int64(8<<20 + 40*rung + round)})
 				}
 			}
@@ -121,7 +123,7 @@ func TestScalingCards(t *testing.T) {
 			out, wall = freshproc.Runaway, 10e9
 		}
 		if rung <= 4096 {
-			r := freshproc.Run{Case: c.ID, Entrant: std.ID, InputBytes: rung, Outcome: out,
+			r := freshproc.Run{Case: c.ID, Entrant: std.ID, InputBytes: made[rung], Outcome: out,
 				End: "ok", ParseNs: ns, WallNs: wall, PeakBytes: int64(9 << 20)}
 			if out == freshproc.Completes {
 				r.Count = counted(uint64(100*rung), true)
@@ -133,7 +135,7 @@ func TestScalingCards(t *testing.T) {
 	// so those rungs are single runs.
 	limit := int64(8<<20 + 40*6000)
 	cards, err := ScalingCards(Ladder{Cases: []freshproc.Case{c, x}, Entrants: []freshproc.Entrant{sxir, std, csv},
-		Sweep: sweep, Timed: timed, PeakLimit: limit, Size: func(_ freshproc.Case, rung int) int64 { return int64(rung - 10) }})
+		Sweep: sweep, Timed: timed, PeakLimit: limit, Step: stepOf(made)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -149,11 +151,11 @@ func TestScalingCards(t *testing.T) {
 		t.Fatalf("SyntaxIR fits: %+v", ss[0].Fits)
 	}
 	thr := ss[0].Fits[0]
-	if len(thr.Points) != 4 || thr.Points[0].InputBytes != 1014 || thr.Points[0].Value.Kind != board.KindTimed || thr.Points[3].Value.Kind != board.KindSingle || !thr.FromSingleRuns ||
+	if len(thr.Points) != 4 || thr.Points[0].InputBytes != 814 || thr.Points[0].Value.Kind != board.KindTimed || thr.Points[3].Value.Kind != board.KindSingle || !thr.FromSingleRuns ||
 		thr.Points[2].Single != "" || thr.Points[3].Single != board.SingleWarmPeak {
 		t.Errorf("throughput points: %+v", thr.Points)
 	}
-	if v := thr.Points[3].Value; math.Abs(*v.Value-float64(8182)/float64(1000+100*8192)*1e9) > 1e-6 {
+	if v := thr.Points[3].Value; math.Abs(*v.Value-float64(8053)/float64(1000+100*8192)*1e9) > 1e-6 {
 		t.Errorf("throughput of a single run: %v", *v.Value)
 	}
 	if thr.Slope == nil || thr.Verdict != "proportional" {
@@ -164,7 +166,7 @@ func TestScalingCards(t *testing.T) {
 	}
 	// The allocated bytes end before the rung whose count is not exact.
 	if a := ss[0].Fits[2]; len(a.Points) != 3 || a.Points[1].Value.Kind != board.KindCounted || *a.Points[1].Value.Value != 5000+30*2048 ||
-		a.Points[2].InputBytes != 4086 || a.Bound != 1.05 || a.Slope == nil || a.Verdict != "proportional" {
+		a.Points[2].InputBytes != 3939 || a.Bound != 1.05 || a.Slope == nil || a.Verdict != "proportional" {
 		t.Errorf("allocated bytes: %+v", a)
 	}
 	// The stdlib's series ends at its runaway, whose throughput is its input over its wall time, and
@@ -173,7 +175,7 @@ func TestScalingCards(t *testing.T) {
 	if len(st) != 3 || len(st[0].Points) != 3 || st[2].Measure != board.MeasureAllocBytes || len(st[2].Points) != 2 {
 		t.Fatalf("stdlib fits: %+v", st)
 	}
-	if p := st[0].Points[2]; p.Outcome != board.OutcomeRunaway || p.Value.Kind != board.KindSingle || math.Abs(*p.Value.Value-408.6) > 1e-9 || p.Single != board.SingleEnded {
+	if p := st[0].Points[2]; p.Outcome != board.OutcomeRunaway || p.Value.Kind != board.KindSingle || math.Abs(*p.Value.Value-393.9) > 1e-9 || p.Single != board.SingleEnded {
 		t.Errorf("stdlib runaway point: %+v (%v)", p, *p.Value.Value)
 	}
 
@@ -187,7 +189,7 @@ func TestScalingCards(t *testing.T) {
 	uncounted := append([]freshproc.Run{}, sweep...)
 	uncounted[0].Count = nil
 	if _, err := ScalingCards(Ladder{Cases: []freshproc.Case{c}, Entrants: []freshproc.Entrant{sxir}, Sweep: uncounted, Timed: timed, PeakLimit: limit,
-		Size: func(_ freshproc.Case, rung int) int64 { return int64(rung) }}); err == nil || !strings.Contains(err.Error(), "no allocation count") {
+		Step: stepOf(made)}); err == nil || !strings.Contains(err.Error(), "no allocation count") {
 		t.Errorf("a completed rung without a count: %v", err)
 	}
 
@@ -196,13 +198,13 @@ func TestScalingCards(t *testing.T) {
 	bad := append([]freshproc.Run{}, timed...)
 	bad[0].InputBytes = 65536
 	if _, err := ScalingCards(Ladder{Cases: []freshproc.Case{c}, Entrants: []freshproc.Entrant{sxir}, Sweep: sweep, Timed: bad,
-		Size: func(_ freshproc.Case, rung int) int64 { return int64(rung) }}); err == nil {
+		Step: stepOf(made)}); err == nil {
 		t.Error("a timed rung outside the sweep was accepted")
 	}
 	bad = append([]freshproc.Run{}, timed...)
 	bad[0].Outcome = freshproc.Crash
 	if _, err := ScalingCards(Ladder{Cases: []freshproc.Case{c}, Entrants: []freshproc.Entrant{sxir}, Sweep: sweep, Timed: bad,
-		Size: func(_ freshproc.Case, rung int) int64 { return int64(rung) }}); err == nil {
+		Step: stepOf(made)}); err == nil {
 		t.Error("a timed run that crashed was accepted")
 	}
 
@@ -212,7 +214,7 @@ func TestScalingCards(t *testing.T) {
 	last := &unexpected[len(unexpected)-1] // SyntaxIR at 8192, after three timed rungs
 	last.Outcome, last.End, last.Message = freshproc.UnexpectedEnd, "syntax-error", "1:5: unexpected token"
 	cards, err = ScalingCards(Ladder{Cases: []freshproc.Case{c}, Entrants: []freshproc.Entrant{sxir, std}, Sweep: unexpected, Timed: timed, PeakLimit: limit,
-		Size: func(_ freshproc.Case, rung int) int64 { return int64(rung) }})
+		Step: stepOf(made)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -236,11 +238,11 @@ func TestScalingCards(t *testing.T) {
 	// A completed rung within the limits with no timed runs, and timed runs of a rung over the
 	// limit, are refused.
 	if _, err := ScalingCards(Ladder{Cases: []freshproc.Case{c}, Entrants: []freshproc.Entrant{sxir}, Sweep: sweep, Timed: timed,
-		Size: func(_ freshproc.Case, rung int) int64 { return int64(rung) }}); err == nil || !strings.Contains(err.Error(), "no timed runs") {
+		Step: stepOf(made)}); err == nil || !strings.Contains(err.Error(), "no timed runs") {
 		t.Errorf("an untimed rung within the limits: %v", err)
 	}
 	if _, err := ScalingCards(Ladder{Cases: []freshproc.Case{c}, Entrants: []freshproc.Entrant{sxir}, Sweep: sweep, Timed: timed, PeakLimit: 1,
-		Size: func(_ freshproc.Case, rung int) int64 { return int64(rung) }}); err == nil || !strings.Contains(err.Error(), "makes a single run (warm-peak)") {
+		Step: stepOf(made)}); err == nil || !strings.Contains(err.Error(), "makes a single run (warm-peak)") {
 		t.Errorf("timed runs of a rung over the limit: %v", err)
 	}
 	// With one completed point before it, the fit is undetermined by the existing rule.
@@ -249,7 +251,7 @@ func TestScalingCards(t *testing.T) {
 	// With no timed runs, a completed rung is a single run only for a reason: here every peak is
 	// over the limit.
 	cards, err = ScalingCards(Ladder{Cases: []freshproc.Case{c}, Entrants: []freshproc.Entrant{sxir}, Sweep: short, PeakLimit: 1,
-		Size: func(_ freshproc.Case, rung int) int64 { return int64(rung) }})
+		Step: stepOf(made)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -274,7 +276,7 @@ func TestScalingCountFault(t *testing.T) {
 		sweep = append(sweep, r)
 	}
 	cards, err := ScalingCards(Ladder{Cases: []freshproc.Case{c}, Entrants: []freshproc.Entrant{sxir}, Sweep: sweep,
-		Size: func(_ freshproc.Case, rung int) int64 { return int64(rung) }})
+		Step: sameStep})
 	if err != nil {
 		t.Fatal(err)
 	}

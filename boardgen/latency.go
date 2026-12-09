@@ -102,7 +102,7 @@ func WarmLatencies(l Ladder) ([]board.Latency, error) {
 			for _, r := range arms["control"] {
 				cf, c50, c99 = append(cf, float64(r.FirstNs)), append(c50, float64(r.P50Ns)), append(c99, float64(r.P99Ns))
 			}
-			n := l.Size(c, smallest)
+			n := int64(smallest)
 			out = append(out,
 				board.Latency{Kind: "short", Grammar: c.Grammar, InputBytes: n, Entrant: e.ID, MedianNs: Timed(h50, c50), P99Ns: Timed(h99, c99)},
 				board.Latency{Kind: "first-parse", Grammar: c.Grammar, InputBytes: n, Entrant: e.ID, MedianNs: Timed(hf, cf),

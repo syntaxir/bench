@@ -74,7 +74,7 @@ func TestHostileCells(t *testing.T) {
 		}
 	}
 	cells, err := HostileCells(Ladder{Cases: []freshproc.Case{deep, golang}, Entrants: []freshproc.Entrant{sxir, std},
-		Sweep: sweep, Timed: timed, Floor: 10 * time.Millisecond, Size: func(_ freshproc.Case, rung int) int64 { return int64(rung) }})
+		Sweep: sweep, Timed: timed, Floor: 10 * time.Millisecond, Step: sameStep})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -129,7 +129,7 @@ func TestHostileCellsUnexpectedEnd(t *testing.T) {
 		{Case: deep.ID, Entrant: std.ID, InputBytes: 4096, Outcome: freshproc.UnexpectedEnd, End: "syntax-error", ParseNs: 4100, WallNs: 1e6, PeakBytes: 5e6},
 	}
 	l := Ladder{Cases: []freshproc.Case{deep}, Entrants: []freshproc.Entrant{std}, Sweep: sweep, Floor: 10 * time.Millisecond,
-		Size: func(_ freshproc.Case, rung int) int64 { return int64(rung) }}
+		Step: sameStep}
 	cells, err := HostileCells(l)
 	if err != nil {
 		t.Fatal(err)
@@ -259,7 +259,7 @@ func TestHostileCellsTimedFailed(t *testing.T) {
 		timed = append(timed, r)
 	}
 	cells, err := HostileCells(Ladder{Cases: []freshproc.Case{deep}, Entrants: []freshproc.Entrant{sxir},
-		Sweep: sweep, Timed: timed, Floor: 50 * time.Millisecond, Size: func(_ freshproc.Case, rung int) int64 { return int64(rung) }})
+		Sweep: sweep, Timed: timed, Floor: 50 * time.Millisecond, Step: sameStep})
 	if err != nil {
 		t.Fatal(err)
 	}
