@@ -1,0 +1,85 @@
+{
+  "schema": 1,
+  "checks": [
+    {
+      "grammar": "csv",
+      "entrant": "go-stdlib/encoding-csv",
+      "against": "syntaxir/go/generated",
+      "corpus": "RFC 4180 edge set",
+      "source": "https://github.com/syntaxir/bench/blob/0cad5076bbda4c2134e6ee56c40351079d527aef/conformance/csv.go",
+      "revision": "0cad5076bbda4c2134e6ee56c40351079d527aef",
+      "licence": "Apache-2.0 (the harness's)",
+      "cases": 41,
+      "agree": 40,
+      "differences": [
+        {
+          "case": "bom_quoted",
+          "expect": "either",
+          "entrant": "reject",
+          "against": "accept",
+          "entrantMessage": "parse error on line 1, column 4: bare \" in non-quoted-field"
+        }
+      ]
+    },
+    {
+      "grammar": "json",
+      "entrant": "go-stdlib/encoding-json",
+      "against": "syntaxir/go/generated",
+      "corpus": "JSONTestSuite (test_parsing)",
+      "source": "https://github.com/nst/JSONTestSuite",
+      "revision": "1ef36fa01286573e846ac449e8683f8833c5b26a",
+      "licence": "MIT (jsontestsuite/LICENSE)",
+      "cases": 318,
+      "agree": 313,
+      "differences": [
+        {
+          "case": "i_number_huge_exp",
+          "expect": "either",
+          "entrant": "reject",
+          "against": "accept",
+          "entrantMessage": "json: cannot unmarshal number 0.4e00669999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999969999999006 into .0 of type float64"
+        },
+        {
+          "case": "i_number_neg_int_huge_exp",
+          "expect": "either",
+          "entrant": "reject",
+          "against": "accept",
+          "entrantMessage": "json: cannot unmarshal number -1e+9999 into .0 of type float64"
+        },
+        {
+          "case": "i_number_pos_double_huge_exp",
+          "expect": "either",
+          "entrant": "reject",
+          "against": "accept",
+          "entrantMessage": "json: cannot unmarshal number 1.5e+9999 into .0 of type float64"
+        },
+        {
+          "case": "i_number_real_neg_overflow",
+          "expect": "either",
+          "entrant": "reject",
+          "against": "accept",
+          "entrantMessage": "json: cannot unmarshal number -123123e100000 into .0 of type float64"
+        },
+        {
+          "case": "i_number_real_pos_overflow",
+          "expect": "either",
+          "entrant": "reject",
+          "against": "accept",
+          "entrantMessage": "json: cannot unmarshal number 123123e100000 into .0 of type float64"
+        }
+      ]
+    },
+    {
+      "grammar": "json",
+      "entrant": "go-stdlib/json-valid",
+      "against": "syntaxir/go/generated",
+      "corpus": "JSONTestSuite (test_parsing)",
+      "source": "https://github.com/nst/JSONTestSuite",
+      "revision": "1ef36fa01286573e846ac449e8683f8833c5b26a",
+      "licence": "MIT (jsontestsuite/LICENSE)",
+      "cases": 318,
+      "agree": 318,
+      "differences": []
+    }
+  ]
+}

@@ -1,0 +1,1401 @@
+# date: 2026-12-09
+# commit: e76eb420b
+# source: ssh://git@github.com/syntaxir/syntaxir, the working tree
+# harness: 0cad507
+# commit-sha: e76eb420bb0de2fa679f76d8845546e1f699a054
+# harness-sha: 0cad5076bbda4c2134e6ee56c40351079d527aef
+# go: go1.27.4
+# cores: 18
+# memory: 68719476736
+# started: 2026-12-09T10:50:15+09:00
+# ended: 2026-12-09T11:10:10+09:00
+# load: 1.66 1.69 1.77
+# load-after: 1.46 1.57 1.65
+# os: macOS 27.2.1 (26B131)
+# hw: Apple M5 Max
+# gomaxprocs: 14
+# gogc: 100 (default)
+# gomemlimit: off (default)
+# goexperiment: none
+# power: AC Power, lowpowermode 0
+# power-start: source=ac charge=- probe=pmset
+# power-end: source=ac charge=- probe=pmset
+# power-check: ok
+# thermal: No thermal warning level has been recorded; No performance warning level has been recorded
+# benchtime: 1s
+# arms: head, control
+# binary-head: ts=5a94eaf1177074f2
+# binary-control: ts=5a94eaf1177074f2
+# lock: exclusive board-timed 43663; window 20261209T094916-43594 until 2026-12-09T13:49:16+09:00 (board capture e76eb420b timed (WARM=1s BENCHTIME=1s))
+# node: v24.13.0
+# v8: 13.6.233.17-node.37
+# input: JSON 262220 sha256:1f66b46fe4b8009e7932f4f309d073835969cb34002c95a5ab29225254f00ddb
+# input: CSV 211425 sha256:673e9197486246c843d0b65569cce073affc91d23891c901cdde04ce061d4dac
+# input: XML 262163 sha256:78a889cd6cf119b93f448f0ef463d22de9ecd5c7e35cc97911509ae35c4ab56a
+# input: Arith_OperatorsRule 133457 sha256:cb5fe1452f3f605804e5b32e9f20e9a266aafd9472c6c25053b52bcd8a62f0be
+# input: Arith_LeftRec 133457 sha256:cb5fe1452f3f605804e5b32e9f20e9a266aafd9472c6c25053b52bcd8a62f0be
+# input: Minilang 88888 sha256:da47f66e501dbcf84c2cebf4b10b61c083aa3c710e69802a632c7729fca77d8f
+# input: Outline 83368 sha256:c122f26dae48bc8b294b21b57505cbb9132c9be7b321576891ffe66de12d72b8
+# continuation: rounds 6 to 20; continue while interval > 0.01 of median, |A/A - 1| > 0.015, or an untied overlap with a ranked neighbour; stop at round 6 when interval > 0.03 of median; A/A control on every ranked value and 0.25 of the unranked values of each stratum
+# rounds-taken: BenchmarkTS/Parse/JSON 17 (settled; head only)
+# rounds-taken: BenchmarkTS/ParseValue/JSON 6 (interval wider than the futility limit at the minimum rounds; head and control)
+# rounds-taken: BenchmarkTS/Recognize/JSON 20 (maximum reached; interval wider than the limit; head and control)
+# rounds-taken: BenchmarkTS/Parse/CSV 15 (settled; head only)
+# rounds-taken: BenchmarkTS/ParseValue/CSV 6 (settled; head and control)
+# rounds-taken: BenchmarkTS/Recognize/CSV 6 (interval wider than the futility limit at the minimum rounds; head and control)
+# rounds-taken: BenchmarkTS/Parse/XML 12 (settled; head only)
+# rounds-taken: BenchmarkTS/ParseValue/XML 17 (settled; head and control)
+# rounds-taken: BenchmarkTS/Recognize/XML 20 (maximum reached; interval wider than the limit; head and control)
+# rounds-taken: BenchmarkTS/Parse/Arith_OperatorsRule 12 (settled; head only)
+# rounds-taken: BenchmarkTS/ParseValue/Arith_OperatorsRule 15 (settled; head and control)
+# rounds-taken: BenchmarkTS/Recognize/Arith_OperatorsRule 12 (settled; head and control)
+# rounds-taken: BenchmarkTS/Parse/Arith_LeftRec 9 (settled; head and control)
+# rounds-taken: BenchmarkTS/ParseValue/Arith_LeftRec 17 (settled; head and control)
+# rounds-taken: BenchmarkTS/Recognize/Arith_LeftRec 6 (settled; head and control)
+# rounds-taken: BenchmarkTS/Parse/Minilang 20 (maximum reached; interval wider than the limit; head and control)
+# rounds-taken: BenchmarkTS/ParseValue/Minilang 17 (settled; head and control)
+# rounds-taken: BenchmarkTS/Recognize/Minilang 9 (settled; head and control)
+# rounds-taken: BenchmarkTS/Parse/Outline 6 (settled; head only)
+# rounds-taken: BenchmarkTS/ParseValue/Outline 6 (settled; head and control)
+# rounds-taken: BenchmarkTS/Recognize/Outline 6 (interval wider than the futility limit at the minimum rounds; head and control)
+# capture-manifest: part=ts commit-sha=e76eb420bb0de2fa679f76d8845546e1f699a054 harness-sha=0cad5076bbda4c2134e6ee56c40351079d527aef go=go1.27.4 base= rounds=10 rule=continuation: rounds 6 to 20; continue while interval > 0.01 of median, |A/A - 1| > 0.015, or an untied overlap with a ranked neighbour; stop at round 6 when interval > 0.03 of median; A/A control on every ranked value and 0.25 of the unranked values of each stratum benchtime=1s bench=. grammars= machine=Mac17,14 host=6298fa11e8ba cores=18 memory=68719476736 node=v24.13.0
+# aa-geomean: 1.0014 (+0.14%, limit ±1.5%, accepted)
+# aa-noisy: 1 of 16 rows with the control (21 rows)
+arm: head
+round: 1
+BenchmarkTS/Parse/JSON 83 18220938 ns/op 14.39 MB/s
+arm: head
+round: 1
+BenchmarkTS/ParseValue/JSON 62 24523192 ns/op 10.69 MB/s
+arm: control
+round: 1
+BenchmarkTS/ParseValue/JSON 62 24290968 ns/op 10.79 MB/s
+arm: control
+round: 1
+BenchmarkTS/Recognize/JSON 209 7209603 ns/op 36.37 MB/s
+arm: head
+round: 1
+BenchmarkTS/Recognize/JSON 211 7139118 ns/op 36.73 MB/s
+arm: head
+round: 1
+BenchmarkTS/Parse/CSV 195 7711139 ns/op 27.42 MB/s
+arm: control
+round: 1
+BenchmarkTS/ParseValue/CSV 133 11355783 ns/op 18.62 MB/s
+arm: head
+round: 1
+BenchmarkTS/ParseValue/CSV 132 11373802 ns/op 18.59 MB/s
+arm: head
+round: 1
+BenchmarkTS/Recognize/CSV 606 2478535 ns/op 85.30 MB/s
+arm: control
+round: 1
+BenchmarkTS/Recognize/CSV 652 2302253 ns/op 91.83 MB/s
+arm: head
+round: 1
+BenchmarkTS/Parse/XML 78 19326655 ns/op 13.56 MB/s
+arm: head
+round: 1
+BenchmarkTS/ParseValue/XML 58 26201762 ns/op 10.01 MB/s
+arm: control
+round: 1
+BenchmarkTS/ParseValue/XML 58 26296397 ns/op 9.97 MB/s
+arm: control
+round: 1
+BenchmarkTS/Recognize/XML 148 10197930 ns/op 25.71 MB/s
+arm: head
+round: 1
+BenchmarkTS/Recognize/XML 146 10292699 ns/op 25.47 MB/s
+arm: head
+round: 1
+BenchmarkTS/Parse/Arith_OperatorsRule 85 17840123 ns/op 7.48 MB/s
+arm: control
+round: 1
+BenchmarkTS/ParseValue/Arith_OperatorsRule 62 24461634 ns/op 5.46 MB/s
+arm: head
+round: 1
+BenchmarkTS/ParseValue/Arith_OperatorsRule 63 24094382 ns/op 5.54 MB/s
+arm: head
+round: 1
+BenchmarkTS/Recognize/Arith_OperatorsRule 140 10755398 ns/op 12.41 MB/s
+arm: control
+round: 1
+BenchmarkTS/Recognize/Arith_OperatorsRule 141 10707793 ns/op 12.46 MB/s
+arm: control
+round: 1
+BenchmarkTS/Parse/Arith_LeftRec 47 32363923 ns/op 4.12 MB/s
+arm: head
+round: 1
+BenchmarkTS/Parse/Arith_LeftRec 46 32608941 ns/op 4.09 MB/s
+arm: head
+round: 1
+BenchmarkTS/ParseValue/Arith_LeftRec 37 41420115 ns/op 3.22 MB/s
+arm: control
+round: 1
+BenchmarkTS/ParseValue/Arith_LeftRec 36 41823865 ns/op 3.19 MB/s
+arm: control
+round: 1
+BenchmarkTS/Recognize/Arith_LeftRec 83 18259286 ns/op 7.31 MB/s
+arm: head
+round: 1
+BenchmarkTS/Recognize/Arith_LeftRec 82 18403257 ns/op 7.25 MB/s
+arm: head
+round: 1
+BenchmarkTS/Parse/Minilang 64 23547259 ns/op 3.77 MB/s
+arm: control
+round: 1
+BenchmarkTS/Parse/Minilang 64 23462064 ns/op 3.79 MB/s
+arm: control
+round: 1
+BenchmarkTS/ParseValue/Minilang 54 28144532 ns/op 3.16 MB/s
+arm: head
+round: 1
+BenchmarkTS/ParseValue/Minilang 56 26968221 ns/op 3.30 MB/s
+arm: head
+round: 1
+BenchmarkTS/Recognize/Minilang 100 15025726 ns/op 5.92 MB/s
+arm: control
+round: 1
+BenchmarkTS/Recognize/Minilang 100 15023159 ns/op 5.92 MB/s
+arm: head
+round: 1
+BenchmarkTS/Parse/Outline 305 4921453 ns/op 16.94 MB/s
+arm: head
+round: 1
+BenchmarkTS/ParseValue/Outline 248 6065768 ns/op 13.74 MB/s
+arm: control
+round: 1
+BenchmarkTS/ParseValue/Outline 249 6028183 ns/op 13.83 MB/s
+arm: control
+round: 1
+BenchmarkTS/Recognize/Outline 438 3432184 ns/op 24.29 MB/s
+arm: head
+round: 1
+BenchmarkTS/Recognize/Outline 456 3289837 ns/op 25.34 MB/s
+arm: head
+round: 2
+BenchmarkTS/Parse/JSON 84 17967629 ns/op 14.59 MB/s
+arm: control
+round: 2
+BenchmarkTS/ParseValue/JSON 63 24000565 ns/op 10.93 MB/s
+arm: head
+round: 2
+BenchmarkTS/ParseValue/JSON 63 24027690 ns/op 10.91 MB/s
+arm: head
+round: 2
+BenchmarkTS/Recognize/JSON 211 7111485 ns/op 36.87 MB/s
+arm: control
+round: 2
+BenchmarkTS/Recognize/JSON 213 7069351 ns/op 37.09 MB/s
+arm: head
+round: 2
+BenchmarkTS/Parse/CSV 193 7774549 ns/op 27.19 MB/s
+arm: head
+round: 2
+BenchmarkTS/ParseValue/CSV 132 11387022 ns/op 18.57 MB/s
+arm: control
+round: 2
+BenchmarkTS/ParseValue/CSV 132 11403476 ns/op 18.54 MB/s
+arm: control
+round: 2
+BenchmarkTS/Recognize/CSV 661 2270551 ns/op 93.12 MB/s
+arm: head
+round: 2
+BenchmarkTS/Recognize/CSV 657 2284866 ns/op 92.53 MB/s
+arm: head
+round: 2
+BenchmarkTS/Parse/XML 78 19399054 ns/op 13.51 MB/s
+arm: control
+round: 2
+BenchmarkTS/ParseValue/XML 57 26436508 ns/op 9.92 MB/s
+arm: head
+round: 2
+BenchmarkTS/ParseValue/XML 58 26288681 ns/op 9.97 MB/s
+arm: head
+round: 2
+BenchmarkTS/Recognize/XML 145 10367418 ns/op 25.29 MB/s
+arm: control
+round: 2
+BenchmarkTS/Recognize/XML 148 10174624 ns/op 25.77 MB/s
+arm: head
+round: 2
+BenchmarkTS/Parse/Arith_OperatorsRule 84 17962371 ns/op 7.43 MB/s
+arm: head
+round: 2
+BenchmarkTS/ParseValue/Arith_OperatorsRule 63 24171349 ns/op 5.52 MB/s
+arm: control
+round: 2
+BenchmarkTS/ParseValue/Arith_OperatorsRule 62 24456530 ns/op 5.46 MB/s
+arm: control
+round: 2
+BenchmarkTS/Recognize/Arith_OperatorsRule 140 10768563 ns/op 12.39 MB/s
+arm: head
+round: 2
+BenchmarkTS/Recognize/Arith_OperatorsRule 141 10684947 ns/op 12.49 MB/s
+arm: head
+round: 2
+BenchmarkTS/Parse/Arith_LeftRec 47 32089744 ns/op 4.16 MB/s
+arm: control
+round: 2
+BenchmarkTS/Parse/Arith_LeftRec 47 32408051 ns/op 4.12 MB/s
+arm: control
+round: 2
+BenchmarkTS/ParseValue/Arith_LeftRec 36 42142175 ns/op 3.17 MB/s
+arm: head
+round: 2
+BenchmarkTS/ParseValue/Arith_LeftRec 37 41135830 ns/op 3.24 MB/s
+arm: head
+round: 2
+BenchmarkTS/Recognize/Arith_LeftRec 82 18367360 ns/op 7.27 MB/s
+arm: control
+round: 2
+BenchmarkTS/Recognize/Arith_LeftRec 82 18429105 ns/op 7.24 MB/s
+arm: control
+round: 2
+BenchmarkTS/Parse/Minilang 65 23241646 ns/op 3.82 MB/s
+arm: head
+round: 2
+BenchmarkTS/Parse/Minilang 64 23468132 ns/op 3.79 MB/s
+arm: head
+round: 2
+BenchmarkTS/ParseValue/Minilang 55 27321525 ns/op 3.25 MB/s
+arm: control
+round: 2
+BenchmarkTS/ParseValue/Minilang 56 27096485 ns/op 3.28 MB/s
+arm: control
+round: 2
+BenchmarkTS/Recognize/Minilang 101 14979133 ns/op 5.93 MB/s
+arm: head
+round: 2
+BenchmarkTS/Recognize/Minilang 100 15055221 ns/op 5.90 MB/s
+arm: head
+round: 2
+BenchmarkTS/Parse/Outline 306 4909424 ns/op 16.98 MB/s
+arm: control
+round: 2
+BenchmarkTS/ParseValue/Outline 249 6027829 ns/op 13.83 MB/s
+arm: head
+round: 2
+BenchmarkTS/ParseValue/Outline 248 6048834 ns/op 13.78 MB/s
+arm: head
+round: 2
+BenchmarkTS/Recognize/Outline 458 3282048 ns/op 25.40 MB/s
+arm: control
+round: 2
+BenchmarkTS/Recognize/Outline 457 3283768 ns/op 25.39 MB/s
+arm: head
+round: 3
+BenchmarkTS/Parse/JSON 84 17958473 ns/op 14.60 MB/s
+arm: head
+round: 3
+BenchmarkTS/ParseValue/JSON 63 24029800 ns/op 10.91 MB/s
+arm: control
+round: 3
+BenchmarkTS/ParseValue/JSON 63 23822602 ns/op 11.01 MB/s
+arm: control
+round: 3
+BenchmarkTS/Recognize/JSON 211 7114406 ns/op 36.86 MB/s
+arm: head
+round: 3
+BenchmarkTS/Recognize/JSON 205 7324351 ns/op 35.80 MB/s
+arm: head
+round: 3
+BenchmarkTS/Parse/CSV 195 7692498 ns/op 27.48 MB/s
+arm: control
+round: 3
+BenchmarkTS/ParseValue/CSV 132 11390530 ns/op 18.56 MB/s
+arm: head
+round: 3
+BenchmarkTS/ParseValue/CSV 133 11356751 ns/op 18.62 MB/s
+arm: head
+round: 3
+BenchmarkTS/Recognize/CSV 651 2305496 ns/op 91.70 MB/s
+arm: control
+round: 3
+BenchmarkTS/Recognize/CSV 655 2292693 ns/op 92.22 MB/s
+arm: head
+round: 3
+BenchmarkTS/Parse/XML 77 19650534 ns/op 13.34 MB/s
+arm: head
+round: 3
+BenchmarkTS/ParseValue/XML 58 26060009 ns/op 10.06 MB/s
+arm: control
+round: 3
+BenchmarkTS/ParseValue/XML 58 26278162 ns/op 9.98 MB/s
+arm: control
+round: 3
+BenchmarkTS/Recognize/XML 146 10329868 ns/op 25.38 MB/s
+arm: head
+round: 3
+BenchmarkTS/Recognize/XML 146 10319897 ns/op 25.40 MB/s
+arm: head
+round: 3
+BenchmarkTS/Parse/Arith_OperatorsRule 84 17894331 ns/op 7.46 MB/s
+arm: control
+round: 3
+BenchmarkTS/ParseValue/Arith_OperatorsRule 63 24183692 ns/op 5.52 MB/s
+arm: head
+round: 3
+BenchmarkTS/ParseValue/Arith_OperatorsRule 62 24360745 ns/op 5.48 MB/s
+arm: head
+round: 3
+BenchmarkTS/Recognize/Arith_OperatorsRule 139 10799337 ns/op 12.36 MB/s
+arm: control
+round: 3
+BenchmarkTS/Recognize/Arith_OperatorsRule 139 10816722 ns/op 12.34 MB/s
+arm: control
+round: 3
+BenchmarkTS/Parse/Arith_LeftRec 47 32554634 ns/op 4.10 MB/s
+arm: head
+round: 3
+BenchmarkTS/Parse/Arith_LeftRec 47 32478470 ns/op 4.11 MB/s
+arm: head
+round: 3
+BenchmarkTS/ParseValue/Arith_LeftRec 37 41361702 ns/op 3.23 MB/s
+arm: control
+round: 3
+BenchmarkTS/ParseValue/Arith_LeftRec 37 41152520 ns/op 3.24 MB/s
+arm: control
+round: 3
+BenchmarkTS/Recognize/Arith_LeftRec 82 18300519 ns/op 7.29 MB/s
+arm: head
+round: 3
+BenchmarkTS/Recognize/Arith_LeftRec 82 18341716 ns/op 7.28 MB/s
+arm: head
+round: 3
+BenchmarkTS/Parse/Minilang 65 23272937 ns/op 3.82 MB/s
+arm: control
+round: 3
+BenchmarkTS/Parse/Minilang 65 23295774 ns/op 3.82 MB/s
+arm: control
+round: 3
+BenchmarkTS/ParseValue/Minilang 56 27109478 ns/op 3.28 MB/s
+arm: head
+round: 3
+BenchmarkTS/ParseValue/Minilang 56 26956996 ns/op 3.30 MB/s
+arm: head
+round: 3
+BenchmarkTS/Recognize/Minilang 100 15016965 ns/op 5.92 MB/s
+arm: control
+round: 3
+BenchmarkTS/Recognize/Minilang 100 15060799 ns/op 5.90 MB/s
+arm: head
+round: 3
+BenchmarkTS/Parse/Outline 303 4956749 ns/op 16.82 MB/s
+arm: head
+round: 3
+BenchmarkTS/ParseValue/Outline 249 6054770 ns/op 13.77 MB/s
+arm: control
+round: 3
+BenchmarkTS/ParseValue/Outline 250 6021040 ns/op 13.85 MB/s
+arm: control
+round: 3
+BenchmarkTS/Recognize/Outline 458 3280522 ns/op 25.41 MB/s
+arm: head
+round: 3
+BenchmarkTS/Recognize/Outline 456 3292862 ns/op 25.32 MB/s
+arm: head
+round: 4
+BenchmarkTS/Parse/JSON 83 18113453 ns/op 14.48 MB/s
+arm: control
+round: 4
+BenchmarkTS/ParseValue/JSON 64 23841225 ns/op 11.00 MB/s
+arm: head
+round: 4
+BenchmarkTS/ParseValue/JSON 64 23777593 ns/op 11.03 MB/s
+arm: head
+round: 4
+BenchmarkTS/Recognize/JSON 209 7177090 ns/op 36.54 MB/s
+arm: control
+round: 4
+BenchmarkTS/Recognize/JSON 213 7045648 ns/op 37.22 MB/s
+arm: head
+round: 4
+BenchmarkTS/Parse/CSV 194 7742184 ns/op 27.31 MB/s
+arm: head
+round: 4
+BenchmarkTS/ParseValue/CSV 133 11365520 ns/op 18.60 MB/s
+arm: control
+round: 4
+BenchmarkTS/ParseValue/CSV 133 11363516 ns/op 18.61 MB/s
+arm: control
+round: 4
+BenchmarkTS/Recognize/CSV 664 2261802 ns/op 93.48 MB/s
+arm: head
+round: 4
+BenchmarkTS/Recognize/CSV 673 2229679 ns/op 94.82 MB/s
+arm: head
+round: 4
+BenchmarkTS/Parse/XML 78 19409071 ns/op 13.51 MB/s
+arm: control
+round: 4
+BenchmarkTS/ParseValue/XML 57 26608883 ns/op 9.85 MB/s
+arm: head
+round: 4
+BenchmarkTS/ParseValue/XML 58 26113043 ns/op 10.04 MB/s
+arm: head
+round: 4
+BenchmarkTS/Recognize/XML 147 10244988 ns/op 25.59 MB/s
+arm: control
+round: 4
+BenchmarkTS/Recognize/XML 146 10338986 ns/op 25.36 MB/s
+arm: head
+round: 4
+BenchmarkTS/Parse/Arith_OperatorsRule 84 17960177 ns/op 7.43 MB/s
+arm: head
+round: 4
+BenchmarkTS/ParseValue/Arith_OperatorsRule 62 24241508 ns/op 5.51 MB/s
+arm: control
+round: 4
+BenchmarkTS/ParseValue/Arith_OperatorsRule 63 24112843 ns/op 5.53 MB/s
+arm: control
+round: 4
+BenchmarkTS/Recognize/Arith_OperatorsRule 139 10795661 ns/op 12.36 MB/s
+arm: head
+round: 4
+BenchmarkTS/Recognize/Arith_OperatorsRule 141 10704672 ns/op 12.47 MB/s
+arm: head
+round: 4
+BenchmarkTS/Parse/Arith_LeftRec 47 32338228 ns/op 4.13 MB/s
+arm: control
+round: 4
+BenchmarkTS/Parse/Arith_LeftRec 47 32398338 ns/op 4.12 MB/s
+arm: control
+round: 4
+BenchmarkTS/ParseValue/Arith_LeftRec 37 41639432 ns/op 3.21 MB/s
+arm: head
+round: 4
+BenchmarkTS/ParseValue/Arith_LeftRec 37 41301749 ns/op 3.23 MB/s
+arm: head
+round: 4
+BenchmarkTS/Recognize/Arith_LeftRec 83 18296934 ns/op 7.29 MB/s
+arm: control
+round: 4
+BenchmarkTS/Recognize/Arith_LeftRec 82 18462918 ns/op 7.23 MB/s
+arm: control
+round: 4
+BenchmarkTS/Parse/Minilang 64 23501794 ns/op 3.78 MB/s
+arm: head
+round: 4
+BenchmarkTS/Parse/Minilang 65 23349649 ns/op 3.81 MB/s
+arm: head
+round: 4
+BenchmarkTS/ParseValue/Minilang 56 26906585 ns/op 3.30 MB/s
+arm: control
+round: 4
+BenchmarkTS/ParseValue/Minilang 55 27280286 ns/op 3.26 MB/s
+arm: control
+round: 4
+BenchmarkTS/Recognize/Minilang 101 14955219 ns/op 5.94 MB/s
+arm: head
+round: 4
+BenchmarkTS/Recognize/Minilang 101 14971418 ns/op 5.94 MB/s
+arm: head
+round: 4
+BenchmarkTS/Parse/Outline 304 4936834 ns/op 16.89 MB/s
+arm: control
+round: 4
+BenchmarkTS/ParseValue/Outline 248 6051891 ns/op 13.78 MB/s
+arm: head
+round: 4
+BenchmarkTS/ParseValue/Outline 250 6012115 ns/op 13.87 MB/s
+arm: head
+round: 4
+BenchmarkTS/Recognize/Outline 455 3301182 ns/op 25.25 MB/s
+arm: control
+round: 4
+BenchmarkTS/Recognize/Outline 453 3318469 ns/op 25.12 MB/s
+arm: head
+round: 5
+BenchmarkTS/Parse/JSON 82 18346489 ns/op 14.29 MB/s
+arm: head
+round: 5
+BenchmarkTS/ParseValue/JSON 63 24132475 ns/op 10.87 MB/s
+arm: control
+round: 5
+BenchmarkTS/ParseValue/JSON 62 24243857 ns/op 10.82 MB/s
+arm: control
+round: 5
+BenchmarkTS/Recognize/JSON 207 7248191 ns/op 36.18 MB/s
+arm: head
+round: 5
+BenchmarkTS/Recognize/JSON 206 7295188 ns/op 35.94 MB/s
+arm: head
+round: 5
+BenchmarkTS/Parse/CSV 194 7780710 ns/op 27.17 MB/s
+arm: control
+round: 5
+BenchmarkTS/ParseValue/CSV 133 11343385 ns/op 18.64 MB/s
+arm: head
+round: 5
+BenchmarkTS/ParseValue/CSV 132 11398771 ns/op 18.55 MB/s
+arm: head
+round: 5
+BenchmarkTS/Recognize/CSV 668 2245789 ns/op 94.14 MB/s
+arm: control
+round: 5
+BenchmarkTS/Recognize/CSV 674 2228155 ns/op 94.89 MB/s
+arm: head
+round: 5
+BenchmarkTS/Parse/XML 78 19381976 ns/op 13.53 MB/s
+arm: head
+round: 5
+BenchmarkTS/ParseValue/XML 57 26384655 ns/op 9.94 MB/s
+arm: control
+round: 5
+BenchmarkTS/ParseValue/XML 58 26078760 ns/op 10.05 MB/s
+arm: control
+round: 5
+BenchmarkTS/Recognize/XML 148 10142565 ns/op 25.85 MB/s
+arm: head
+round: 5
+BenchmarkTS/Recognize/XML 148 10200948 ns/op 25.70 MB/s
+arm: head
+round: 5
+BenchmarkTS/Parse/Arith_OperatorsRule 83 18096283 ns/op 7.37 MB/s
+arm: control
+round: 5
+BenchmarkTS/ParseValue/Arith_OperatorsRule 63 24138192 ns/op 5.53 MB/s
+arm: head
+round: 5
+BenchmarkTS/ParseValue/Arith_OperatorsRule 62 24263916 ns/op 5.50 MB/s
+arm: head
+round: 5
+BenchmarkTS/Recognize/Arith_OperatorsRule 140 10760912 ns/op 12.40 MB/s
+arm: control
+round: 5
+BenchmarkTS/Recognize/Arith_OperatorsRule 140 10739815 ns/op 12.43 MB/s
+arm: control
+round: 5
+BenchmarkTS/Parse/Arith_LeftRec 47 32583488 ns/op 4.10 MB/s
+arm: head
+round: 5
+BenchmarkTS/Parse/Arith_LeftRec 47 32345701 ns/op 4.13 MB/s
+arm: head
+round: 5
+BenchmarkTS/ParseValue/Arith_LeftRec 37 41931158 ns/op 3.18 MB/s
+arm: control
+round: 5
+BenchmarkTS/ParseValue/Arith_LeftRec 37 41337874 ns/op 3.23 MB/s
+arm: control
+round: 5
+BenchmarkTS/Recognize/Arith_LeftRec 82 18295539 ns/op 7.29 MB/s
+arm: head
+round: 5
+BenchmarkTS/Recognize/Arith_LeftRec 82 18343713 ns/op 7.28 MB/s
+arm: head
+round: 5
+BenchmarkTS/Parse/Minilang 65 23179751 ns/op 3.83 MB/s
+arm: control
+round: 5
+BenchmarkTS/Parse/Minilang 65 23122940 ns/op 3.84 MB/s
+arm: control
+round: 5
+BenchmarkTS/ParseValue/Minilang 56 27185795 ns/op 3.27 MB/s
+arm: head
+round: 5
+BenchmarkTS/ParseValue/Minilang 56 27255051 ns/op 3.26 MB/s
+arm: head
+round: 5
+BenchmarkTS/Recognize/Minilang 100 15034076 ns/op 5.91 MB/s
+arm: control
+round: 5
+BenchmarkTS/Recognize/Minilang 100 15009973 ns/op 5.92 MB/s
+arm: head
+round: 5
+BenchmarkTS/Parse/Outline 305 4931478 ns/op 16.91 MB/s
+arm: head
+round: 5
+BenchmarkTS/ParseValue/Outline 249 6040782 ns/op 13.80 MB/s
+arm: control
+round: 5
+BenchmarkTS/ParseValue/Outline 248 6053873 ns/op 13.77 MB/s
+arm: control
+round: 5
+BenchmarkTS/Recognize/Outline 436 3444225 ns/op 24.21 MB/s
+arm: head
+round: 5
+BenchmarkTS/Recognize/Outline 445 3377840 ns/op 24.68 MB/s
+arm: head
+round: 6
+BenchmarkTS/Parse/JSON 83 18172531 ns/op 14.43 MB/s
+arm: control
+round: 6
+BenchmarkTS/ParseValue/JSON 62 24231324 ns/op 10.82 MB/s
+arm: head
+round: 6
+BenchmarkTS/ParseValue/JSON 64 23560421 ns/op 11.13 MB/s
+arm: head
+round: 6
+BenchmarkTS/Recognize/JSON 209 7197863 ns/op 36.43 MB/s
+arm: control
+round: 6
+BenchmarkTS/Recognize/JSON 212 7111656 ns/op 36.87 MB/s
+arm: head
+round: 6
+BenchmarkTS/Parse/CSV 194 7768700 ns/op 27.21 MB/s
+arm: head
+round: 6
+BenchmarkTS/ParseValue/CSV 132 11406190 ns/op 18.54 MB/s
+arm: control
+round: 6
+BenchmarkTS/ParseValue/CSV 132 11378976 ns/op 18.58 MB/s
+arm: control
+round: 6
+BenchmarkTS/Recognize/CSV 672 2234532 ns/op 94.62 MB/s
+arm: head
+round: 6
+BenchmarkTS/Recognize/CSV 651 2307218 ns/op 91.64 MB/s
+arm: head
+round: 6
+BenchmarkTS/Parse/XML 78 19378951 ns/op 13.53 MB/s
+arm: control
+round: 6
+BenchmarkTS/ParseValue/XML 57 26666139 ns/op 9.83 MB/s
+arm: head
+round: 6
+BenchmarkTS/ParseValue/XML 57 26407795 ns/op 9.93 MB/s
+arm: head
+round: 6
+BenchmarkTS/Recognize/XML 146 10328243 ns/op 25.38 MB/s
+arm: control
+round: 6
+BenchmarkTS/Recognize/XML 146 10335527 ns/op 25.37 MB/s
+arm: head
+round: 6
+BenchmarkTS/Parse/Arith_OperatorsRule 84 17867976 ns/op 7.47 MB/s
+arm: head
+round: 6
+BenchmarkTS/ParseValue/Arith_OperatorsRule 63 24106388 ns/op 5.54 MB/s
+arm: control
+round: 6
+BenchmarkTS/ParseValue/Arith_OperatorsRule 62 24211884 ns/op 5.51 MB/s
+arm: control
+round: 6
+BenchmarkTS/Recognize/Arith_OperatorsRule 140 10762878 ns/op 12.40 MB/s
+arm: head
+round: 6
+BenchmarkTS/Recognize/Arith_OperatorsRule 139 10799678 ns/op 12.36 MB/s
+arm: head
+round: 6
+BenchmarkTS/Parse/Arith_LeftRec 47 32481132 ns/op 4.11 MB/s
+arm: control
+round: 6
+BenchmarkTS/Parse/Arith_LeftRec 47 32391396 ns/op 4.12 MB/s
+arm: control
+round: 6
+BenchmarkTS/ParseValue/Arith_LeftRec 37 41196387 ns/op 3.24 MB/s
+arm: head
+round: 6
+BenchmarkTS/ParseValue/Arith_LeftRec 37 41113825 ns/op 3.25 MB/s
+arm: head
+round: 6
+BenchmarkTS/Recognize/Arith_LeftRec 83 18251356 ns/op 7.31 MB/s
+arm: control
+round: 6
+BenchmarkTS/Recognize/Arith_LeftRec 82 18380198 ns/op 7.26 MB/s
+arm: control
+round: 6
+BenchmarkTS/Parse/Minilang 65 23320590 ns/op 3.81 MB/s
+arm: head
+round: 6
+BenchmarkTS/Parse/Minilang 66 23010420 ns/op 3.86 MB/s
+arm: head
+round: 6
+BenchmarkTS/ParseValue/Minilang 55 27279149 ns/op 3.26 MB/s
+arm: control
+round: 6
+BenchmarkTS/ParseValue/Minilang 56 27069974 ns/op 3.28 MB/s
+arm: control
+round: 6
+BenchmarkTS/Recognize/Minilang 101 14961324 ns/op 5.94 MB/s
+arm: head
+round: 6
+BenchmarkTS/Recognize/Minilang 101 14896443 ns/op 5.97 MB/s
+arm: head
+round: 6
+BenchmarkTS/Parse/Outline 304 4950175 ns/op 16.84 MB/s
+arm: control
+round: 6
+BenchmarkTS/ParseValue/Outline 245 6142126 ns/op 13.57 MB/s
+arm: head
+round: 6
+BenchmarkTS/ParseValue/Outline 248 6067389 ns/op 13.74 MB/s
+arm: head
+round: 6
+BenchmarkTS/Recognize/Outline 442 3399381 ns/op 24.52 MB/s
+arm: control
+round: 6
+BenchmarkTS/Recognize/Outline 432 3474329 ns/op 24.00 MB/s
+arm: head
+round: 7
+BenchmarkTS/Parse/JSON 82 18313980 ns/op 14.32 MB/s
+arm: control
+round: 7
+BenchmarkTS/Recognize/JSON 208 7221478 ns/op 36.31 MB/s
+arm: head
+round: 7
+BenchmarkTS/Recognize/JSON 206 7288265 ns/op 35.98 MB/s
+arm: head
+round: 7
+BenchmarkTS/Parse/CSV 194 7743737 ns/op 27.30 MB/s
+arm: head
+round: 7
+BenchmarkTS/Parse/XML 77 19540928 ns/op 13.42 MB/s
+arm: head
+round: 7
+BenchmarkTS/ParseValue/XML 58 26219990 ns/op 10.00 MB/s
+arm: control
+round: 7
+BenchmarkTS/ParseValue/XML 57 26323558 ns/op 9.96 MB/s
+arm: control
+round: 7
+BenchmarkTS/Recognize/XML 143 10552852 ns/op 24.84 MB/s
+arm: head
+round: 7
+BenchmarkTS/Recognize/XML 147 10227299 ns/op 25.63 MB/s
+arm: head
+round: 7
+BenchmarkTS/Parse/Arith_OperatorsRule 82 18293392 ns/op 7.30 MB/s
+arm: control
+round: 7
+BenchmarkTS/ParseValue/Arith_OperatorsRule 62 24235698 ns/op 5.51 MB/s
+arm: head
+round: 7
+BenchmarkTS/ParseValue/Arith_OperatorsRule 62 24321577 ns/op 5.49 MB/s
+arm: head
+round: 7
+BenchmarkTS/Recognize/Arith_OperatorsRule 140 10763705 ns/op 12.40 MB/s
+arm: control
+round: 7
+BenchmarkTS/Recognize/Arith_OperatorsRule 140 10719123 ns/op 12.45 MB/s
+arm: control
+round: 7
+BenchmarkTS/Parse/Arith_LeftRec 46 32791721 ns/op 4.07 MB/s
+arm: head
+round: 7
+BenchmarkTS/Parse/Arith_LeftRec 47 32552286 ns/op 4.10 MB/s
+arm: head
+round: 7
+BenchmarkTS/ParseValue/Arith_LeftRec 36 42024242 ns/op 3.18 MB/s
+arm: control
+round: 7
+BenchmarkTS/ParseValue/Arith_LeftRec 36 41741792 ns/op 3.20 MB/s
+arm: head
+round: 7
+BenchmarkTS/Parse/Minilang 64 23583365 ns/op 3.77 MB/s
+arm: control
+round: 7
+BenchmarkTS/Parse/Minilang 65 23259247 ns/op 3.82 MB/s
+arm: control
+round: 7
+BenchmarkTS/ParseValue/Minilang 56 27184542 ns/op 3.27 MB/s
+arm: head
+round: 7
+BenchmarkTS/ParseValue/Minilang 56 26908337 ns/op 3.30 MB/s
+arm: head
+round: 7
+BenchmarkTS/Recognize/Minilang 101 14897301 ns/op 5.97 MB/s
+arm: control
+round: 7
+BenchmarkTS/Recognize/Minilang 101 14874672 ns/op 5.98 MB/s
+arm: head
+round: 8
+BenchmarkTS/Parse/JSON 84 18024274 ns/op 14.55 MB/s
+arm: head
+round: 8
+BenchmarkTS/Recognize/JSON 209 7198880 ns/op 36.43 MB/s
+arm: control
+round: 8
+BenchmarkTS/Recognize/JSON 208 7213579 ns/op 36.35 MB/s
+arm: head
+round: 8
+BenchmarkTS/Parse/CSV 194 7744545 ns/op 27.30 MB/s
+arm: head
+round: 8
+BenchmarkTS/Parse/XML 78 19351988 ns/op 13.55 MB/s
+arm: control
+round: 8
+BenchmarkTS/ParseValue/XML 57 26318380 ns/op 9.96 MB/s
+arm: head
+round: 8
+BenchmarkTS/ParseValue/XML 58 26116809 ns/op 10.04 MB/s
+arm: head
+round: 8
+BenchmarkTS/Recognize/XML 147 10270961 ns/op 25.52 MB/s
+arm: control
+round: 8
+BenchmarkTS/Recognize/XML 146 10285679 ns/op 25.49 MB/s
+arm: head
+round: 8
+BenchmarkTS/Parse/Arith_OperatorsRule 85 17846061 ns/op 7.48 MB/s
+arm: head
+round: 8
+BenchmarkTS/ParseValue/Arith_OperatorsRule 62 24417390 ns/op 5.47 MB/s
+arm: control
+round: 8
+BenchmarkTS/ParseValue/Arith_OperatorsRule 62 24285934 ns/op 5.50 MB/s
+arm: control
+round: 8
+BenchmarkTS/Recognize/Arith_OperatorsRule 138 10904943 ns/op 12.24 MB/s
+arm: head
+round: 8
+BenchmarkTS/Recognize/Arith_OperatorsRule 141 10672556 ns/op 12.50 MB/s
+arm: head
+round: 8
+BenchmarkTS/Parse/Arith_LeftRec 47 32374043 ns/op 4.12 MB/s
+arm: control
+round: 8
+BenchmarkTS/Parse/Arith_LeftRec 47 32328923 ns/op 4.13 MB/s
+arm: control
+round: 8
+BenchmarkTS/ParseValue/Arith_LeftRec 37 41305324 ns/op 3.23 MB/s
+arm: head
+round: 8
+BenchmarkTS/ParseValue/Arith_LeftRec 36 41735032 ns/op 3.20 MB/s
+arm: control
+round: 8
+BenchmarkTS/Parse/Minilang 65 23110571 ns/op 3.85 MB/s
+arm: head
+round: 8
+BenchmarkTS/Parse/Minilang 65 23134083 ns/op 3.84 MB/s
+arm: head
+round: 8
+BenchmarkTS/ParseValue/Minilang 56 27066287 ns/op 3.28 MB/s
+arm: control
+round: 8
+BenchmarkTS/ParseValue/Minilang 55 27572100 ns/op 3.22 MB/s
+arm: control
+round: 8
+BenchmarkTS/Recognize/Minilang 100 15113388 ns/op 5.88 MB/s
+arm: head
+round: 8
+BenchmarkTS/Recognize/Minilang 100 15006401 ns/op 5.92 MB/s
+arm: head
+round: 9
+BenchmarkTS/Parse/JSON 83 18185072 ns/op 14.42 MB/s
+arm: control
+round: 9
+BenchmarkTS/Recognize/JSON 205 7343692 ns/op 35.71 MB/s
+arm: head
+round: 9
+BenchmarkTS/Recognize/JSON 211 7110298 ns/op 36.88 MB/s
+arm: head
+round: 9
+BenchmarkTS/Parse/CSV 196 7667847 ns/op 27.57 MB/s
+arm: head
+round: 9
+BenchmarkTS/Parse/XML 79 19165311 ns/op 13.68 MB/s
+arm: head
+round: 9
+BenchmarkTS/ParseValue/XML 58 26164818 ns/op 10.02 MB/s
+arm: control
+round: 9
+BenchmarkTS/ParseValue/XML 57 26342879 ns/op 9.95 MB/s
+arm: control
+round: 9
+BenchmarkTS/Recognize/XML 149 10127367 ns/op 25.89 MB/s
+arm: head
+round: 9
+BenchmarkTS/Recognize/XML 147 10217270 ns/op 25.66 MB/s
+arm: head
+round: 9
+BenchmarkTS/Parse/Arith_OperatorsRule 84 17865059 ns/op 7.47 MB/s
+arm: control
+round: 9
+BenchmarkTS/ParseValue/Arith_OperatorsRule 63 24047751 ns/op 5.55 MB/s
+arm: head
+round: 9
+BenchmarkTS/ParseValue/Arith_OperatorsRule 63 23954286 ns/op 5.57 MB/s
+arm: head
+round: 9
+BenchmarkTS/Recognize/Arith_OperatorsRule 139 10836326 ns/op 12.32 MB/s
+arm: control
+round: 9
+BenchmarkTS/Recognize/Arith_OperatorsRule 139 10833481 ns/op 12.32 MB/s
+arm: control
+round: 9
+BenchmarkTS/Parse/Arith_LeftRec 46 33004123 ns/op 4.04 MB/s
+arm: head
+round: 9
+BenchmarkTS/Parse/Arith_LeftRec 47 32284659 ns/op 4.13 MB/s
+arm: head
+round: 9
+BenchmarkTS/ParseValue/Arith_LeftRec 37 41576322 ns/op 3.21 MB/s
+arm: control
+round: 9
+BenchmarkTS/ParseValue/Arith_LeftRec 37 41223527 ns/op 3.24 MB/s
+arm: head
+round: 9
+BenchmarkTS/Parse/Minilang 64 23477058 ns/op 3.79 MB/s
+arm: control
+round: 9
+BenchmarkTS/Parse/Minilang 65 23165840 ns/op 3.84 MB/s
+arm: control
+round: 9
+BenchmarkTS/ParseValue/Minilang 56 27200881 ns/op 3.27 MB/s
+arm: head
+round: 9
+BenchmarkTS/ParseValue/Minilang 56 26903179 ns/op 3.30 MB/s
+arm: head
+round: 9
+BenchmarkTS/Recognize/Minilang 100 15030256 ns/op 5.91 MB/s
+arm: control
+round: 9
+BenchmarkTS/Recognize/Minilang 101 14963266 ns/op 5.94 MB/s
+arm: head
+round: 10
+BenchmarkTS/Parse/JSON 83 18087316 ns/op 14.50 MB/s
+arm: head
+round: 10
+BenchmarkTS/Recognize/JSON 212 7076198 ns/op 37.06 MB/s
+arm: control
+round: 10
+BenchmarkTS/Recognize/JSON 211 7117754 ns/op 36.84 MB/s
+arm: head
+round: 10
+BenchmarkTS/Parse/CSV 193 7793629 ns/op 27.13 MB/s
+arm: head
+round: 10
+BenchmarkTS/Parse/XML 78 19382210 ns/op 13.53 MB/s
+arm: control
+round: 10
+BenchmarkTS/ParseValue/XML 58 26356006 ns/op 9.95 MB/s
+arm: head
+round: 10
+BenchmarkTS/ParseValue/XML 57 26411662 ns/op 9.93 MB/s
+arm: head
+round: 10
+BenchmarkTS/Recognize/XML 145 10351196 ns/op 25.33 MB/s
+arm: control
+round: 10
+BenchmarkTS/Recognize/XML 147 10257120 ns/op 25.56 MB/s
+arm: head
+round: 10
+BenchmarkTS/Parse/Arith_OperatorsRule 84 17900781 ns/op 7.46 MB/s
+arm: head
+round: 10
+BenchmarkTS/ParseValue/Arith_OperatorsRule 61 24658790 ns/op 5.41 MB/s
+arm: control
+round: 10
+BenchmarkTS/ParseValue/Arith_OperatorsRule 62 24209645 ns/op 5.51 MB/s
+arm: control
+round: 10
+BenchmarkTS/Recognize/Arith_OperatorsRule 140 10714885 ns/op 12.46 MB/s
+arm: head
+round: 10
+BenchmarkTS/Recognize/Arith_OperatorsRule 141 10711346 ns/op 12.46 MB/s
+arm: control
+round: 10
+BenchmarkTS/ParseValue/Arith_LeftRec 36 41804471 ns/op 3.19 MB/s
+arm: head
+round: 10
+BenchmarkTS/ParseValue/Arith_LeftRec 37 41175455 ns/op 3.24 MB/s
+arm: control
+round: 10
+BenchmarkTS/Parse/Minilang 65 23173478 ns/op 3.84 MB/s
+arm: head
+round: 10
+BenchmarkTS/Parse/Minilang 64 23539712 ns/op 3.78 MB/s
+arm: head
+round: 10
+BenchmarkTS/ParseValue/Minilang 56 27083849 ns/op 3.28 MB/s
+arm: control
+round: 10
+BenchmarkTS/ParseValue/Minilang 56 26980609 ns/op 3.29 MB/s
+arm: head
+round: 11
+BenchmarkTS/Parse/JSON 84 17994834 ns/op 14.57 MB/s
+arm: control
+round: 11
+BenchmarkTS/Recognize/JSON 208 7211806 ns/op 36.36 MB/s
+arm: head
+round: 11
+BenchmarkTS/Recognize/JSON 212 7101418 ns/op 36.93 MB/s
+arm: head
+round: 11
+BenchmarkTS/Parse/CSV 193 7805909 ns/op 27.09 MB/s
+arm: head
+round: 11
+BenchmarkTS/Parse/XML 78 19403741 ns/op 13.51 MB/s
+arm: head
+round: 11
+BenchmarkTS/ParseValue/XML 58 26069429 ns/op 10.06 MB/s
+arm: control
+round: 11
+BenchmarkTS/ParseValue/XML 58 26126204 ns/op 10.03 MB/s
+arm: control
+round: 11
+BenchmarkTS/Recognize/XML 145 10346160 ns/op 25.34 MB/s
+arm: head
+round: 11
+BenchmarkTS/Recognize/XML 145 10351170 ns/op 25.33 MB/s
+arm: head
+round: 11
+BenchmarkTS/Parse/Arith_OperatorsRule 84 17969971 ns/op 7.43 MB/s
+arm: control
+round: 11
+BenchmarkTS/ParseValue/Arith_OperatorsRule 62 24352476 ns/op 5.48 MB/s
+arm: head
+round: 11
+BenchmarkTS/ParseValue/Arith_OperatorsRule 62 24316501 ns/op 5.49 MB/s
+arm: head
+round: 11
+BenchmarkTS/Recognize/Arith_OperatorsRule 140 10744417 ns/op 12.42 MB/s
+arm: control
+round: 11
+BenchmarkTS/Recognize/Arith_OperatorsRule 141 10679134 ns/op 12.50 MB/s
+arm: head
+round: 11
+BenchmarkTS/ParseValue/Arith_LeftRec 37 41456291 ns/op 3.22 MB/s
+arm: control
+round: 11
+BenchmarkTS/ParseValue/Arith_LeftRec 37 40823221 ns/op 3.27 MB/s
+arm: head
+round: 11
+BenchmarkTS/Parse/Minilang 66 23123784 ns/op 3.84 MB/s
+arm: control
+round: 11
+BenchmarkTS/Parse/Minilang 64 23799024 ns/op 3.73 MB/s
+arm: control
+round: 11
+BenchmarkTS/ParseValue/Minilang 56 27100694 ns/op 3.28 MB/s
+arm: head
+round: 11
+BenchmarkTS/ParseValue/Minilang 56 27138589 ns/op 3.28 MB/s
+arm: head
+round: 12
+BenchmarkTS/Parse/JSON 84 17976128 ns/op 14.59 MB/s
+arm: head
+round: 12
+BenchmarkTS/Recognize/JSON 212 7088332 ns/op 36.99 MB/s
+arm: control
+round: 12
+BenchmarkTS/Recognize/JSON 209 7194450 ns/op 36.45 MB/s
+arm: head
+round: 12
+BenchmarkTS/Parse/CSV 193 7809291 ns/op 27.07 MB/s
+arm: head
+round: 12
+BenchmarkTS/Parse/XML 78 19378023 ns/op 13.53 MB/s
+arm: control
+round: 12
+BenchmarkTS/ParseValue/XML 58 25998001 ns/op 10.08 MB/s
+arm: head
+round: 12
+BenchmarkTS/ParseValue/XML 58 26123794 ns/op 10.04 MB/s
+arm: head
+round: 12
+BenchmarkTS/Recognize/XML 148 10167517 ns/op 25.78 MB/s
+arm: control
+round: 12
+BenchmarkTS/Recognize/XML 147 10206817 ns/op 25.69 MB/s
+arm: head
+round: 12
+BenchmarkTS/Parse/Arith_OperatorsRule 84 17886216 ns/op 7.46 MB/s
+arm: head
+round: 12
+BenchmarkTS/ParseValue/Arith_OperatorsRule 63 24129860 ns/op 5.53 MB/s
+arm: control
+round: 12
+BenchmarkTS/ParseValue/Arith_OperatorsRule 62 24218618 ns/op 5.51 MB/s
+arm: control
+round: 12
+BenchmarkTS/Recognize/Arith_OperatorsRule 138 10869803 ns/op 12.28 MB/s
+arm: head
+round: 12
+BenchmarkTS/Recognize/Arith_OperatorsRule 140 10745509 ns/op 12.42 MB/s
+arm: control
+round: 12
+BenchmarkTS/ParseValue/Arith_LeftRec 37 41323041 ns/op 3.23 MB/s
+arm: head
+round: 12
+BenchmarkTS/ParseValue/Arith_LeftRec 37 41451038 ns/op 3.22 MB/s
+arm: control
+round: 12
+BenchmarkTS/Parse/Minilang 64 23527908 ns/op 3.78 MB/s
+arm: head
+round: 12
+BenchmarkTS/Parse/Minilang 65 23463310 ns/op 3.79 MB/s
+arm: head
+round: 12
+BenchmarkTS/ParseValue/Minilang 56 26832170 ns/op 3.31 MB/s
+arm: control
+round: 12
+BenchmarkTS/ParseValue/Minilang 56 27209370 ns/op 3.27 MB/s
+arm: head
+round: 13
+BenchmarkTS/Parse/JSON 83 18157657 ns/op 14.44 MB/s
+arm: control
+round: 13
+BenchmarkTS/Recognize/JSON 211 7140071 ns/op 36.73 MB/s
+arm: head
+round: 13
+BenchmarkTS/Recognize/JSON 212 7091797 ns/op 36.98 MB/s
+arm: head
+round: 13
+BenchmarkTS/Parse/CSV 193 7791682 ns/op 27.13 MB/s
+arm: head
+round: 13
+BenchmarkTS/ParseValue/XML 58 26086047 ns/op 10.05 MB/s
+arm: control
+round: 13
+BenchmarkTS/ParseValue/XML 58 26267955 ns/op 9.98 MB/s
+arm: control
+round: 13
+BenchmarkTS/Recognize/XML 147 10214563 ns/op 25.67 MB/s
+arm: head
+round: 13
+BenchmarkTS/Recognize/XML 145 10399070 ns/op 25.21 MB/s
+arm: control
+round: 13
+BenchmarkTS/ParseValue/Arith_OperatorsRule 62 24229188 ns/op 5.51 MB/s
+arm: head
+round: 13
+BenchmarkTS/ParseValue/Arith_OperatorsRule 63 24204183 ns/op 5.51 MB/s
+arm: head
+round: 13
+BenchmarkTS/ParseValue/Arith_LeftRec 37 41352727 ns/op 3.23 MB/s
+arm: control
+round: 13
+BenchmarkTS/ParseValue/Arith_LeftRec 36 42107877 ns/op 3.17 MB/s
+arm: head
+round: 13
+BenchmarkTS/Parse/Minilang 65 23345718 ns/op 3.81 MB/s
+arm: control
+round: 13
+BenchmarkTS/Parse/Minilang 65 23121090 ns/op 3.84 MB/s
+arm: control
+round: 13
+BenchmarkTS/ParseValue/Minilang 55 27381793 ns/op 3.25 MB/s
+arm: head
+round: 13
+BenchmarkTS/ParseValue/Minilang 56 27131166 ns/op 3.28 MB/s
+arm: head
+round: 14
+BenchmarkTS/Parse/JSON 84 18002469 ns/op 14.57 MB/s
+arm: head
+round: 14
+BenchmarkTS/Recognize/JSON 207 7248392 ns/op 36.18 MB/s
+arm: control
+round: 14
+BenchmarkTS/Recognize/JSON 209 7199565 ns/op 36.42 MB/s
+arm: head
+round: 14
+BenchmarkTS/Parse/CSV 194 7745677 ns/op 27.30 MB/s
+arm: control
+round: 14
+BenchmarkTS/ParseValue/XML 57 26373032 ns/op 9.94 MB/s
+arm: head
+round: 14
+BenchmarkTS/ParseValue/XML 58 26146644 ns/op 10.03 MB/s
+arm: head
+round: 14
+BenchmarkTS/Recognize/XML 147 10251881 ns/op 25.57 MB/s
+arm: control
+round: 14
+BenchmarkTS/Recognize/XML 148 10198140 ns/op 25.71 MB/s
+arm: head
+round: 14
+BenchmarkTS/ParseValue/Arith_OperatorsRule 62 24353186 ns/op 5.48 MB/s
+arm: control
+round: 14
+BenchmarkTS/ParseValue/Arith_OperatorsRule 63 24087139 ns/op 5.54 MB/s
+arm: control
+round: 14
+BenchmarkTS/ParseValue/Arith_LeftRec 37 41338413 ns/op 3.23 MB/s
+arm: head
+round: 14
+BenchmarkTS/ParseValue/Arith_LeftRec 37 40740175 ns/op 3.28 MB/s
+arm: control
+round: 14
+BenchmarkTS/Parse/Minilang 64 23471739 ns/op 3.79 MB/s
+arm: head
+round: 14
+BenchmarkTS/Parse/Minilang 63 23872755 ns/op 3.72 MB/s
+arm: head
+round: 14
+BenchmarkTS/ParseValue/Minilang 56 27203971 ns/op 3.27 MB/s
+arm: control
+round: 14
+BenchmarkTS/ParseValue/Minilang 56 27010412 ns/op 3.29 MB/s
+arm: head
+round: 15
+BenchmarkTS/Parse/JSON 84 18027002 ns/op 14.55 MB/s
+arm: control
+round: 15
+BenchmarkTS/Recognize/JSON 208 7220603 ns/op 36.32 MB/s
+arm: head
+round: 15
+BenchmarkTS/Recognize/JSON 209 7189832 ns/op 36.47 MB/s
+arm: head
+round: 15
+BenchmarkTS/Parse/CSV 194 7734359 ns/op 27.34 MB/s
+arm: head
+round: 15
+BenchmarkTS/ParseValue/XML 57 26414440 ns/op 9.92 MB/s
+arm: control
+round: 15
+BenchmarkTS/ParseValue/XML 58 26048309 ns/op 10.06 MB/s
+arm: control
+round: 15
+BenchmarkTS/Recognize/XML 147 10227653 ns/op 25.63 MB/s
+arm: head
+round: 15
+BenchmarkTS/Recognize/XML 147 10204656 ns/op 25.69 MB/s
+arm: control
+round: 15
+BenchmarkTS/ParseValue/Arith_OperatorsRule 62 24350000 ns/op 5.48 MB/s
+arm: head
+round: 15
+BenchmarkTS/ParseValue/Arith_OperatorsRule 62 24369734 ns/op 5.48 MB/s
+arm: head
+round: 15
+BenchmarkTS/ParseValue/Arith_LeftRec 37 41019874 ns/op 3.25 MB/s
+arm: control
+round: 15
+BenchmarkTS/ParseValue/Arith_LeftRec 36 41751468 ns/op 3.20 MB/s
+arm: head
+round: 15
+BenchmarkTS/Parse/Minilang 65 23178773 ns/op 3.83 MB/s
+arm: control
+round: 15
+BenchmarkTS/Parse/Minilang 65 23430197 ns/op 3.79 MB/s
+arm: control
+round: 15
+BenchmarkTS/ParseValue/Minilang 55 27376111 ns/op 3.25 MB/s
+arm: head
+round: 15
+BenchmarkTS/ParseValue/Minilang 56 27131477 ns/op 3.28 MB/s
+arm: head
+round: 16
+BenchmarkTS/Parse/JSON 83 18126004 ns/op 14.47 MB/s
+arm: head
+round: 16
+BenchmarkTS/Recognize/JSON 210 7143788 ns/op 36.71 MB/s
+arm: control
+round: 16
+BenchmarkTS/Recognize/JSON 210 7165873 ns/op 36.59 MB/s
+arm: control
+round: 16
+BenchmarkTS/ParseValue/XML 58 26222107 ns/op 10.00 MB/s
+arm: head
+round: 16
+BenchmarkTS/ParseValue/XML 58 26157635 ns/op 10.02 MB/s
+arm: head
+round: 16
+BenchmarkTS/Recognize/XML 146 10290707 ns/op 25.48 MB/s
+arm: control
+round: 16
+BenchmarkTS/Recognize/XML 146 10295396 ns/op 25.46 MB/s
+arm: control
+round: 16
+BenchmarkTS/ParseValue/Arith_LeftRec 37 41410655 ns/op 3.22 MB/s
+arm: head
+round: 16
+BenchmarkTS/ParseValue/Arith_LeftRec 37 41061099 ns/op 3.25 MB/s
+arm: control
+round: 16
+BenchmarkTS/Parse/Minilang 64 23555513 ns/op 3.77 MB/s
+arm: head
+round: 16
+BenchmarkTS/Parse/Minilang 65 23165501 ns/op 3.84 MB/s
+arm: head
+round: 16
+BenchmarkTS/ParseValue/Minilang 56 27038932 ns/op 3.29 MB/s
+arm: control
+round: 16
+BenchmarkTS/ParseValue/Minilang 56 27169293 ns/op 3.27 MB/s
+arm: head
+round: 17
+BenchmarkTS/Parse/JSON 84 18066402 ns/op 14.51 MB/s
+arm: control
+round: 17
+BenchmarkTS/Recognize/JSON 205 7318744 ns/op 35.83 MB/s
+arm: head
+round: 17
+BenchmarkTS/Recognize/JSON 209 7191485 ns/op 36.46 MB/s
+arm: head
+round: 17
+BenchmarkTS/ParseValue/XML 58 26093601 ns/op 10.05 MB/s
+arm: control
+round: 17
+BenchmarkTS/ParseValue/XML 58 26218621 ns/op 10.00 MB/s
+arm: control
+round: 17
+BenchmarkTS/Recognize/XML 146 10307684 ns/op 25.43 MB/s
+arm: head
+round: 17
+BenchmarkTS/Recognize/XML 147 10217700 ns/op 25.66 MB/s
+arm: head
+round: 17
+BenchmarkTS/ParseValue/Arith_LeftRec 37 41039127 ns/op 3.25 MB/s
+arm: control
+round: 17
+BenchmarkTS/ParseValue/Arith_LeftRec 37 41423016 ns/op 3.22 MB/s
+arm: head
+round: 17
+BenchmarkTS/Parse/Minilang 65 23349495 ns/op 3.81 MB/s
+arm: control
+round: 17
+BenchmarkTS/Parse/Minilang 64 23444251 ns/op 3.79 MB/s
+arm: control
+round: 17
+BenchmarkTS/ParseValue/Minilang 57 26754909 ns/op 3.32 MB/s
+arm: head
+round: 17
+BenchmarkTS/ParseValue/Minilang 57 26782363 ns/op 3.32 MB/s
+arm: head
+round: 18
+BenchmarkTS/Recognize/JSON 208 7240031 ns/op 36.22 MB/s
+arm: control
+round: 18
+BenchmarkTS/Recognize/JSON 207 7256426 ns/op 36.14 MB/s
+arm: head
+round: 18
+BenchmarkTS/Recognize/XML 145 10374268 ns/op 25.27 MB/s
+arm: control
+round: 18
+BenchmarkTS/Recognize/XML 145 10388369 ns/op 25.24 MB/s
+arm: control
+round: 18
+BenchmarkTS/Parse/Minilang 65 23300302 ns/op 3.81 MB/s
+arm: head
+round: 18
+BenchmarkTS/Parse/Minilang 65 23193651 ns/op 3.83 MB/s
+arm: control
+round: 19
+BenchmarkTS/Recognize/JSON 211 7118436 ns/op 36.84 MB/s
+arm: head
+round: 19
+BenchmarkTS/Recognize/JSON 206 7282075 ns/op 36.01 MB/s
+arm: control
+round: 19
+BenchmarkTS/Recognize/XML 147 10276918 ns/op 25.51 MB/s
+arm: head
+round: 19
+BenchmarkTS/Recognize/XML 147 10223916 ns/op 25.64 MB/s
+arm: head
+round: 19
+BenchmarkTS/Parse/Minilang 65 23349620 ns/op 3.81 MB/s
+arm: control
+round: 19
+BenchmarkTS/Parse/Minilang 66 23054090 ns/op 3.86 MB/s
+arm: head
+round: 20
+BenchmarkTS/Recognize/JSON 210 7165388 ns/op 36.60 MB/s
+arm: control
+round: 20
+BenchmarkTS/Recognize/JSON 208 7240427 ns/op 36.22 MB/s
+arm: head
+round: 20
+BenchmarkTS/Recognize/XML 146 10285694 ns/op 25.49 MB/s
+arm: control
+round: 20
+BenchmarkTS/Recognize/XML 146 10304356 ns/op 25.44 MB/s
+arm: control
+round: 20
+BenchmarkTS/Parse/Minilang 66 23024601 ns/op 3.86 MB/s
+arm: head
+round: 20
+BenchmarkTS/Parse/Minilang 64 23484423 ns/op 3.78 MB/s

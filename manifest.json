@@ -1,0 +1,83 @@
+{
+  "schema": 1,
+  "syntaxir": {
+    "repository": "https://github.com/syntaxir/syntaxir",
+    "commit": "e76eb420bb0de2fa679f76d8845546e1f699a054"
+  },
+  "harness": {
+    "repository": "https://github.com/syntaxir/bench",
+    "commit": "0cad5076bbda4c2134e6ee56c40351079d527aef"
+  },
+  "files": [
+    {
+      "path": "board.json",
+      "sha256": "ad8bd87cab6136b42e8bc440dca2f28c65ec50db5ff23c00a9da6d6130350b93",
+      "bytes": 2576702
+    },
+    {
+      "path": "figures.json",
+      "sha256": "16815c24358a3c307fbafb573ede8d84e00d55dd517972359499ae275903a08a",
+      "bytes": 1932
+    },
+    {
+      "path": "results/classes.json",
+      "sha256": "d1d95e8dcb9c65ade85c48e7d2bcabb890b9505e1cb1edc4c06bea5f4278ea65",
+      "bytes": 230
+    },
+    {
+      "path": "results/conformance.json",
+      "sha256": "c2efee19150edce82ffb800f52bb36e49c5561ab7c27b5bc3975499e96788580",
+      "bytes": 2934
+    },
+    {
+      "path": "results/promise.json",
+      "sha256": "8556c6bf755b25f2750c3b441fc330049d025cf03bda7793719b46aa9e881953",
+      "bytes": 263799
+    },
+    {
+      "path": "results/results-alloc.txt",
+      "sha256": "404d451a75cb74e7b5be89715de9c53ebc07b664c6a976521ce76bd6219966e6",
+      "bytes": 9853
+    },
+    {
+      "path": "results/results-hostile.jsonl",
+      "sha256": "eedf6bf113b080fba63b978f4a2cab370e482798643beb464d8000aa98342936",
+      "bytes": 1363638
+    },
+    {
+      "path": "results/results-scaling.jsonl",
+      "sha256": "058979876cc5855450cc7f5248b88b733929e20e5265df0b46af38a23a3e10a7",
+      "bytes": 1603484
+    },
+    {
+      "path": "results/results-size.txt",
+      "sha256": "25149f5547fce486952122ba34eece163ba7fe128a14875b51a0e9c5c1512e59",
+      "bytes": 3490
+    },
+    {
+      "path": "results/results-ts.txt",
+      "sha256": "3018ab975ebf26d3d183c37006d356520b88c4b80de889709027d973d30605aa",
+      "bytes": 40186
+    },
+    {
+      "path": "results/results-wedge.txt",
+      "sha256": "ca5e527b4ff929b9b2d4d3eb4bf492a40767c22f715cb1e206be64b6599ec023",
+      "bytes": 29571
+    },
+    {
+      "path": "results/results.txt",
+      "sha256": "dc59ae7d78df94a041c58b5d55d93c2af4204ca0be3f792dcd0b1f0d1dbe0c45",
+      "bytes": 307132
+    },
+    {
+      "path": "results/sweep-hostile.jsonl",
+      "sha256": "0af90e1e25244be966f3011e6dec70ab5df777547a0b937e986abae3f16ea98b",
+      "bytes": 1390215
+    },
+    {
+      "path": "results/sweep-scaling.jsonl",
+      "sha256": "0ab9e4c49fa1509d9af4dfdacb93262630a3ddc1a0bc7860a57304452eea3430",
+      "bytes": 143532
+    }
+  ]
+}

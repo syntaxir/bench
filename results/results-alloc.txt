@@ -1,0 +1,152 @@
+# withheld: 12 lines of the frameworks that this board does not publish
+# date: 2026-12-09
+# commit: e76eb420b
+# source: ssh://git@github.com/syntaxir/syntaxir, the working tree
+# harness: 0cad507
+# commit-sha: e76eb420bb0de2fa679f76d8845546e1f699a054
+# harness-sha: 0cad5076bbda4c2134e6ee56c40351079d527aef
+# go: go1.27.4
+# cores: 18
+# memory: 68719476736
+# started: 2026-12-09T13:45:32+09:00
+# ended: 2026-12-09T13:46:27+09:00
+# load: 6.12 3.61 2.84
+# load-after: 4.04 3.43 2.82
+# os: macOS 27.2.1 (26B131)
+# hw: Apple M5 Max
+# gomaxprocs: 4
+# gogc: 100 (default)
+# gomemlimit: 8882385543
+# goexperiment: none
+# power: AC Power, lowpowermode 0
+# power-start: source=ac charge=- probe=pmset
+# power-end: source=ac charge=- probe=pmset
+# thermal: No thermal warning level has been recorded; No performance warning level has been recorded
+# benchtime: 1s
+# arms: head
+# alloc-method: GOGC=off GOMEMLIMIT=8GiB, 20 operations after the first, one process per row, a tenth twice agreeing within max(16, 1%) allocations and max(64 KiB, 1%) bytes
+# capture-manifest: part=alloc commit-sha=e76eb420bb0de2fa679f76d8845546e1f699a054 harness-sha=0cad5076bbda4c2134e6ee56c40351079d527aef go=go1.27.4 base= rounds=10 rule= benchtime=1s bench=. grammars= machine=Mac17,14 host=6298fa11e8ba cores=18 memory=68719476736
+part: go
+BenchmarkParse/JSON/closure/codepoints 20 9470040 B/op 1835 allocs/op
+BenchmarkParse/JSON/closure/bytes 20 9381151 B/op 1834 allocs/op
+BenchmarkParse/JSON/bytecode/codepoints 20 9615538 B/op 3134 allocs/op
+BenchmarkParse/JSON/bytecode/bytes 20 9526666 B/op 3134 allocs/op
+BenchmarkParse/JSON/iterative/codepoints 20 9630398 B/op 3173 allocs/op
+BenchmarkParse/JSON/iterative/bytes 20 9541490 B/op 3173 allocs/op
+BenchmarkParse/JSON/generated/codepoints 20 9245778 B/op 470 allocs/op
+BenchmarkParse/JSON/generated/bytes 20 9143378 B/op 470 allocs/op
+BenchmarkParse/JSON/generated_ast 20 2639757 B/op 226 allocs/op
+BenchmarkParse/JSON/encoding_json 20 2191070 B/op 53344 allocs/op
+BenchmarkParse/CSV/closure/codepoints 20 5691812 B/op 1481 allocs/op
+BenchmarkParse/CSV/closure/bytes 20 5624626 B/op 1480 allocs/op
+BenchmarkParse/CSV/bytecode/codepoints 20 5760862 B/op 1947 allocs/op
+BenchmarkParse/CSV/bytecode/bytes 20 5693677 B/op 1947 allocs/op
+BenchmarkParse/CSV/iterative/codepoints 20 5763486 B/op 1957 allocs/op
+BenchmarkParse/CSV/iterative/bytes 20 5696301 B/op 1957 allocs/op
+BenchmarkParse/CSV/generated/codepoints 20 5627414 B/op 255 allocs/op
+BenchmarkParse/CSV/generated/bytes 20 5549590 B/op 255 allocs/op
+BenchmarkParse/CSV/generated_ast 20 1933768 B/op 159 allocs/op
+BenchmarkParse/CSV/encoding_csv 20 1204848 B/op 10033 allocs/op
+BenchmarkParse/XML/closure/codepoints 20 12195361 B/op 2874 allocs/op
+BenchmarkParse/XML/closure/bytes 20 12108932 B/op 2874 allocs/op
+BenchmarkParse/XML/bytecode/codepoints 20 12619574 B/op 7161 allocs/op
+BenchmarkParse/XML/bytecode/bytes 20 12533223 B/op 7161 allocs/op
+BenchmarkParse/XML/iterative/codepoints 20 12638248 B/op 7208 allocs/op
+BenchmarkParse/XML/iterative/bytes 20 12551850 B/op 7208 allocs/op
+BenchmarkParse/XML/generated/codepoints 20 12041046 B/op 555 allocs/op
+BenchmarkParse/XML/generated/bytes 20 11941104 B/op 554 allocs/op
+BenchmarkParse/XML/generated_ast 20 3304115 B/op 207 allocs/op
+BenchmarkParse/XML/encoding_xml 20 2535088 B/op 80312 allocs/op
+BenchmarkParse/Arith_OperatorsRule/closure/codepoints 20 9570135 B/op 1766 allocs/op
+BenchmarkParse/Arith_OperatorsRule/closure/bytes 20 9523031 B/op 1766 allocs/op
+BenchmarkParse/Arith_OperatorsRule/bytecode/codepoints 20 9632926 B/op 2281 allocs/op
+BenchmarkParse/Arith_OperatorsRule/bytecode/bytes 20 9585822 B/op 2281 allocs/op
+BenchmarkParse/Arith_OperatorsRule/iterative/codepoints 20 9685710 B/op 2442 allocs/op
+BenchmarkParse/Arith_OperatorsRule/iterative/bytes 20 9638606 B/op 2442 allocs/op
+BenchmarkParse/Arith_OperatorsRule/generated/codepoints 20 9407391 B/op 514 allocs/op
+BenchmarkParse/Arith_OperatorsRule/generated/bytes 20 9353324 B/op 513 allocs/op
+BenchmarkParse/Arith_OperatorsRule/generated_ast 20 3058890 B/op 190 allocs/op
+BenchmarkParse/Arith_OperatorsRule/go_parser 20 2413128 B/op 68886 allocs/op
+BenchmarkParse/Arith_LeftRec/closure/codepoints 20 10314384 B/op 1841 allocs/op
+BenchmarkParse/Arith_LeftRec/closure/bytes 20 10267280 B/op 1841 allocs/op
+BenchmarkParse/Arith_LeftRec/bytecode/codepoints 20 10397445 B/op 2540 allocs/op
+BenchmarkParse/Arith_LeftRec/bytecode/bytes 20 10350341 B/op 2540 allocs/op
+BenchmarkParse/Arith_LeftRec/iterative/codepoints 20 10630037 B/op 2936 allocs/op
+BenchmarkParse/Arith_LeftRec/iterative/bytes 20 10582933 B/op 2936 allocs/op
+BenchmarkParse/Arith_LeftRec/generated/codepoints 20 10041778 B/op 536 allocs/op
+BenchmarkParse/Arith_LeftRec/generated/bytes 20 9987711 B/op 536 allocs/op
+BenchmarkParse/Arith_LeftRec/generated_ast 20 3511989 B/op 201 allocs/op
+BenchmarkParse/Arith_LeftRec/go_parser 20 2413128 B/op 68886 allocs/op
+BenchmarkParse/Minilang/closure/codepoints 20 6891034 B/op 2164 allocs/op
+BenchmarkParse/Minilang/closure/bytes 20 6859495 B/op 2164 allocs/op
+BenchmarkParse/Minilang/bytecode/codepoints 20 7187113 B/op 4999 allocs/op
+BenchmarkParse/Minilang/bytecode/bytes 20 7155577 B/op 4999 allocs/op
+BenchmarkParse/Minilang/iterative/codepoints 20 7220206 B/op 5087 allocs/op
+BenchmarkParse/Minilang/iterative/bytes 20 7188678 B/op 5087 allocs/op
+BenchmarkParse/Minilang/generated/codepoints 20 6699679 B/op 414 allocs/op
+BenchmarkParse/Minilang/generated/bytes 20 6663634 B/op 414 allocs/op
+BenchmarkParse/Minilang/generated_ast 20 1893940 B/op 274 allocs/op
+BenchmarkParse/Recovery/closure/codepoints 20 6694309 B/op 2943 allocs/op
+BenchmarkParse/Recovery/closure/bytes 20 6662756 B/op 2942 allocs/op
+BenchmarkParse/Recovery/bytecode/codepoints 20 6990376 B/op 5777 allocs/op
+BenchmarkParse/Recovery/bytecode/bytes 20 6958832 B/op 5777 allocs/op
+BenchmarkParse/Recovery/iterative/codepoints 20 7023498 B/op 5866 allocs/op
+BenchmarkParse/Recovery/iterative/bytes 20 6991977 B/op 5866 allocs/op
+BenchmarkParse/Recovery/generated/codepoints 20 6504277 B/op 1193 allocs/op
+BenchmarkParse/Recovery/generated/bytes 20 6468232 B/op 1192 allocs/op
+BenchmarkParse/Recovery/generated_ast 20 2011790 B/op 943 allocs/op
+BenchmarkParse/Outline/closure/codepoints 20 4063602 B/op 3403 allocs/op
+BenchmarkParse/Outline/closure/bytes 20 4039775 B/op 3403 allocs/op
+BenchmarkParse/Outline/bytecode/codepoints 20 4141435 B/op 3972 allocs/op
+BenchmarkParse/Outline/bytecode/bytes 20 4117608 B/op 3972 allocs/op
+BenchmarkParse/Outline/iterative/codepoints 20 4183915 B/op 4060 allocs/op
+BenchmarkParse/Outline/iterative/bytes 20 4160088 B/op 4060 allocs/op
+BenchmarkParse/Outline/generated/codepoints 20 3943509 B/op 1846 allocs/op
+BenchmarkParse/Outline/generated/bytes 20 3911560 B/op 1846 allocs/op
+BenchmarkParse/Outline/generated_ast 20 829636 B/op 1743 allocs/op
+BenchmarkRecognize/JSON/closure 20 142230 B/op 1342 allocs/op
+BenchmarkRecognize/JSON/bytecode 20 363707 B/op 2263 allocs/op
+BenchmarkRecognize/JSON/iterative 20 371984 B/op 2287 allocs/op
+BenchmarkRecognize/JSON/generated 20 67568 B/op 3 allocs/op
+BenchmarkRecognize/JSON/json_Valid 20 42 B/op 0 allocs/op
+BenchmarkRecognize/CSV/closure 20 104272 B/op 1222 allocs/op
+BenchmarkRecognize/CSV/bytecode 20 146965 B/op 1601 allocs/op
+BenchmarkRecognize/CSV/iterative 20 148941 B/op 1609 allocs/op
+BenchmarkRecognize/CSV/generated 20 39585 B/op 2 allocs/op
+BenchmarkRecognize/XML/closure 20 3555898 B/op 2377 allocs/op
+BenchmarkRecognize/XML/bytecode 20 3936111 B/op 6282 allocs/op
+BenchmarkRecognize/XML/iterative 20 3951420 B/op 6323 allocs/op
+BenchmarkRecognize/XML/generated 20 2433875 B/op 78 allocs/op
+BenchmarkRecognize/Arith_OperatorsRule/closure 20 95976 B/op 1214 allocs/op
+BenchmarkRecognize/Arith_OperatorsRule/bytecode 20 148320 B/op 1670 allocs/op
+BenchmarkRecognize/Arith_OperatorsRule/iterative 20 201135 B/op 1831 allocs/op
+BenchmarkRecognize/Arith_OperatorsRule/generated 20 31675 B/op 2 allocs/op
+BenchmarkRecognize/Arith_LeftRec/closure 20 941942 B/op 1322 allocs/op
+BenchmarkRecognize/Arith_LeftRec/bytecode 20 1008138 B/op 1936 allocs/op
+BenchmarkRecognize/Arith_LeftRec/iterative 20 1183514 B/op 2259 allocs/op
+BenchmarkRecognize/Arith_LeftRec/generated 20 673347 B/op 25 allocs/op
+BenchmarkRecognize/Minilang/closure 20 423937 B/op 1570 allocs/op
+BenchmarkRecognize/Minilang/bytecode 20 651546 B/op 3784 allocs/op
+BenchmarkRecognize/Minilang/iterative 20 676098 B/op 3859 allocs/op
+BenchmarkRecognize/Minilang/generated 20 260522 B/op 9 allocs/op
+BenchmarkRecognize/Recovery/closure 20 594011 B/op 1738 allocs/op
+BenchmarkRecognize/Recovery/bytecode 20 821684 B/op 3952 allocs/op
+BenchmarkRecognize/Recovery/iterative 20 846186 B/op 4027 allocs/op
+BenchmarkRecognize/Recovery/generated 20 431908 B/op 176 allocs/op
+BenchmarkRecognize/Outline/closure 20 1892628 B/op 4932 allocs/op
+BenchmarkRecognize/Outline/bytecode 20 1954886 B/op 5384 allocs/op
+BenchmarkRecognize/Outline/iterative 20 1989814 B/op 5460 allocs/op
+BenchmarkRecognize/Outline/generated 20 1526362 B/op 3383 allocs/op
+part: wedge
+BenchmarkWedge/calc/short/sxir 20 39532 B/op 26 allocs/op
+BenchmarkWedge/calc/short/sxir_nolimits 20 39375 B/op 25 allocs/op
+BenchmarkWedge/calc/long/sxir 20 2962220 B/op 188 allocs/op
+BenchmarkWedge/calc/long/sxir_nolimits 20 2962052 B/op 187 allocs/op
+BenchmarkWedge/filter/short/sxir 20 22760 B/op 34 allocs/op
+BenchmarkWedge/filter/short/sxir_nolimits 20 22604 B/op 33 allocs/op
+BenchmarkWedge/filter/long/sxir 20 1628102 B/op 166 allocs/op
+BenchmarkWedge/filter/long/sxir_nolimits 20 1627942 B/op 165 allocs/op
+BenchmarkWedge/json/short/sxir 20 17992 B/op 31 allocs/op
+BenchmarkWedge/json/short/sxir_nolimits 20 17829 B/op 30 allocs/op
+BenchmarkWedge/json/long/sxir 20 1345844 B/op 158 allocs/op
+BenchmarkWedge/json/long/sxir_nolimits 20 1345684 B/op 157 allocs/op

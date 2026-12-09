@@ -1,0 +1,18 @@
+{
+  "csv": {
+    "class": "polynomial",
+    "degree": 3
+  },
+  "golang": {
+    "class": "unknown"
+  },
+  "json": {
+    "class": "linear"
+  },
+  "json-recover": {
+    "class": "unknown"
+  },
+  "xml": {
+    "class": "unknown"
+  }
+}
