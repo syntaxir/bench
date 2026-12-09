@@ -115,8 +115,9 @@ and measures the rest; a part whose results file carries the same manifest (`cap
 is kept, a rejected one is measured again, and `-fresh` measures every selected part over.
 `timed rejudge -dir CAPTURE -part hostile` judges a saved fresh-process part again by the harness's
 current A/A rule without measuring: its runs and pins stay as measured, its header takes the new
-judgment and a `judged-by:` line naming the judging harness, and an accepted part becomes its
-results file. A timed
+judgment and a `judged-by:` line naming the judging harness (`harness-sha` still names the one
+that measured it), and an accepted part becomes its results file; a part that has a journal is
+being measured and is refused. A timed
 part may resume in a later window on the same machine with the same pins and parameters: its header
 lists every window that measured some of it, and its A/A control, interleaved with head in every
 round, judges the part as a whole.

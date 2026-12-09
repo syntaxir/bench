@@ -102,7 +102,7 @@ func TestRejudge(t *testing.T) {
 			}
 			got := string(data)
 			for _, want := range []string{"# harness-sha: measured\n", "# capture-manifest: part=hostile harness-sha=measured\n",
-				"# rounds-taken: runs 6", "# judged-by: judge (", "# aa-alone: 1 of", body.String()} {
+				"# rounds-taken: runs 6", "# judged-by: judge\n", "# aa-alone: 1 of", body.String()} {
 				if !strings.Contains(got, want) {
 					t.Errorf("%s lacks %q:\n%s", name, want, got)
 				}
@@ -115,9 +115,22 @@ func TestRejudge(t *testing.T) {
 				t.Fatal(err)
 			}
 			data, _ = os.ReadFile(filepath.Join(dir, name))
-			if got := string(data); strings.Count(got, "# judged-by: ") != 1 || !strings.Contains(got, "# judged-by: judge2 (") {
+			if got := string(data); strings.Count(got, "# judged-by: ") != 1 || !strings.Contains(got, "# judged-by: judge2\n") {
 				t.Errorf("judged twice:\n%s", got[:strings.Index(got, "{")])
 			}
 		})
+	}
+}
+
+// rejudge refuses a part that is being measured: its journal is there.
+func TestRejudgeRefusesAPartBeingMeasured(t *testing.T) {
+	dir := t.TempDir()
+	for _, f := range []string{"results-hostile.rejected.jsonl", "journal-hostile.jsonl"} {
+		if err := os.WriteFile(filepath.Join(dir, f), []byte("# manifest: m\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := rejudge(dir, "results-hostile.jsonl", "judge"); err == nil || !strings.Contains(err.Error(), "being measured") {
+		t.Errorf("rejudge = %v, want a refusal", err)
 	}
 }

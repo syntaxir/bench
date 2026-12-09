@@ -20,7 +20,8 @@ import (
 // harness-sha that measured it. A part that the new judgment accepts is saved as its results file
 // and its .rejected file removed; one that it rejects stays a .rejected file, with the new
 // judgment. The pins of the capture (commit-sha, harness-sha) are those of its measurements, so a
-// board built from the capture checks out the harness that measured it.
+// board built from the capture checks out the harness that measured it. A part that has a journal
+// is being measured and is refused.
 func rejudgeCmd(args []string) error {
 	fl := flag.NewFlagSet("rejudge", flag.ExitOnError)
 	dir := fl.String("dir", "", "the capture's directory (required)")
@@ -53,6 +54,12 @@ func rejudgeCmd(args []string) error {
 // harness that judged it, and saves it under the name that the judgment gives. It returns whether
 // the part is accepted.
 func rejudge(dir, name, judge string) (bool, error) {
+	// A part with a journal is being measured, or stopped while it was: its results file is the
+	// measuring run's to write, not this judgment's.
+	part := strings.TrimSuffix(strings.TrimPrefix(name, "results-"), filepath.Ext(name))
+	if _, err := os.Stat(filepath.Join(dir, "journal-"+part+".jsonl")); err == nil {
+		return false, fmt.Errorf("rejudge: the %s part is being measured (journal-%s.jsonl); judge it once it is saved", part, part)
+	}
 	ext := filepath.Ext(name)
 	rejectedName := strings.TrimSuffix(name, ext) + ".rejected" + ext
 	from := rejectedName
@@ -90,7 +97,7 @@ func rejudge(dir, name, judge string) (bool, error) {
 	for _, l := range a.summary() {
 		out.WriteString("# " + l + "\n")
 	}
-	fmt.Fprintf(&out, "# judged-by: %s (the harness whose A/A rule judged the runs; harness-sha measured them)\n", judge)
+	fmt.Fprintf(&out, "# judged-by: %s\n", judge)
 	out.WriteString(strings.Join(body, ""))
 	to := name
 	if a.rejected {
