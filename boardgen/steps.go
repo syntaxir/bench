@@ -73,10 +73,16 @@ func (s *Steps) Step(c freshproc.Case, inputBytes int) (int, error) {
 	return found[0], nil
 }
 
-// CheckInputs checks a ladder part's input lines against its cases: each names a case of the
-// corpus and the bytes and digest of the input that the case's generator makes at a ladder size,
-// so that the board shows the inputs the runs parsed.
-func (s *Steps) CheckInputs(part string, data []byte, cases []freshproc.Case) error {
+// CheckInputs checks a ladder part's input lines against its cases and its runs: each line names a
+// case of the corpus and the bytes and digest of the input that the case's generator makes at a
+// ladder size, and every run of the part parsed an input that a line names, so that the board shows
+// only inputs whose bytes it verified. A part with runs and no input lines is refused.
+func (s *Steps) CheckInputs(part string, data []byte, cases []freshproc.Case, runs []freshproc.Run) error {
+	type input struct {
+		cas   string
+		bytes int
+	}
+	verified := map[input]bool{}
 	for _, l := range ReadHeader(data)["input"] {
 		in, err := readInput(l)
 		if err != nil {
@@ -92,6 +98,15 @@ func (s *Steps) CheckInputs(part string, data []byte, cases []freshproc.Case) er
 		}
 		if got := s.make(cases[i], n).sha256; got != in.SHA256 {
 			return fmt.Errorf("%s: input line %q: the case makes sha256:%s at ladder size %d", part, l, got, n)
+		}
+		verified[input{in.Name, int(in.Bytes)}] = true
+	}
+	if len(runs) > 0 && len(verified) == 0 {
+		return fmt.Errorf("%s: %d runs and no input lines", part, len(runs))
+	}
+	for _, r := range runs {
+		if !verified[input{r.Case, r.InputBytes}] {
+			return fmt.Errorf("%s: %s %s parsed %d bytes, which no input line names", part, r.Case, r.Entrant, r.InputBytes)
 		}
 	}
 	return nil

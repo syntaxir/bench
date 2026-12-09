@@ -75,8 +75,8 @@
 // go run ./cmd/timed stale -main ../syntaxir -since DATE lists the adopted and opt-in flags of the
 // checkout whose last window predates DATE, the start of the current milestone.
 //
-// The figures that SyntaxIR's documents quote are computed from a board version (figures.go), and pin
-// writes them into a SyntaxIR checkout.
+// The figures that SyntaxIR's documents quote are computed from a board version, and go run
+// ./cmd/board pin writes them into a SyntaxIR checkout.
 package main
 
 import (
@@ -182,7 +182,7 @@ func captureCmd(args []string) error {
 		return errors.New("-warm sets the warm time of the scaling part, which needs -scaling-sweep")
 	}
 	if fl.NArg() > 0 {
-		return fmt.Errorf("unexpected arguments %q (subcommands: render, pin, board, stale, rejudge)", fl.Args())
+		return fmt.Errorf("unexpected arguments %q (subcommands: render, stale, rejudge)", fl.Args())
 	}
 	if o.main == "" {
 		return errors.New("-main names the SyntaxIR checkout to measure")

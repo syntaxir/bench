@@ -50,15 +50,17 @@ func TestStepsInvertsTheGenerator(t *testing.T) {
 	}
 }
 
-// TestCheckInputs checks the input lines' bytes and digests against the case's generator.
+// TestCheckInputs checks the input lines' bytes and digests against the case's generator, and every
+// run's input against the lines.
 func TestCheckInputs(t *testing.T) {
 	line := func(n int, in []byte) string {
 		sum := sha256.Sum256(in)
 		return fmt.Sprintf("# input: shrinking %d sha256:%s\n", n, hex.EncodeToString(sum[:]))
 	}
 	cases := []freshproc.Case{shrinking}
+	runs := []freshproc.Run{{Case: "shrinking", Entrant: "e", InputBytes: 769}, {Case: "shrinking", Entrant: "e", InputBytes: 1537}}
 	good := line(769, shrinking.Make(1024)) + line(1537, shrinking.Make(2048))
-	if err := NewSteps().CheckInputs("scaling timed", []byte(good), cases); err != nil {
+	if err := NewSteps().CheckInputs("scaling timed", []byte(good), cases, runs); err != nil {
 		t.Fatal(err)
 	}
 	for name, data := range map[string]string{
@@ -66,9 +68,16 @@ func TestCheckInputs(t *testing.T) {
 		"bytes":   line(770, shrinking.Make(1024)),
 		"unknown": strings.Replace(line(769, shrinking.Make(1024)), "shrinking", "other", 1),
 	} {
-		if err := NewSteps().CheckInputs("scaling timed", []byte(data), cases); err == nil {
+		if err := NewSteps().CheckInputs("scaling timed", []byte(data), cases, nil); err == nil {
 			t.Errorf("%s: a wrong input line was accepted", name)
 		}
+	}
+	// A run whose input no line names, and runs without any input line, are refused.
+	if err := NewSteps().CheckInputs("scaling timed", []byte(line(769, shrinking.Make(1024))), cases, runs); err == nil || !strings.Contains(err.Error(), "1537 bytes, which no input line names") {
+		t.Errorf("a run without its input line: %v", err)
+	}
+	if err := NewSteps().CheckInputs("scaling timed", nil, cases, runs); err == nil || !strings.Contains(err.Error(), "2 runs and no input lines") {
+		t.Errorf("runs without input lines: %v", err)
 	}
 }
 

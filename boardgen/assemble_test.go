@@ -134,7 +134,10 @@ func TestBuild(t *testing.T) {
 	// and the cancellation runs.
 	deep, _ := hostile.CaseByID("json-deep-arrays")
 	var hsweep, htimed []freshproc.Run
+	input := func(c freshproc.Case, n int) string { return "# input: " + freshproc.InputLine(c.ID, c.Make(n)) }
+	var hsweepInputs []string
 	for i, rung := range []int{1024, 2048, 4096} {
+		hsweepInputs = append(hsweepInputs, input(deep, rung))
 		out, msg := freshproc.Completes, ""
 		if i == 2 {
 			out, msg = freshproc.ControlledStop, "nesting limit"
@@ -145,11 +148,13 @@ func TestBuild(t *testing.T) {
 			freshproc.Run{Case: deep.ID, Entrant: "go-stdlib/encoding-json", InputBytes: len(deep.Make(rung)), Outcome: freshproc.Completes, ParseNs: int64(rung) * 20, WallNs: 1e7, PeakBytes: int64(rung) * 80})
 	}
 	ns := int64(300000)
+	cancel := hostile.DefaultCancellation
+	htimedInputs := []string{input(deep, 1024), input(cancel.Case, cancel.InputBytes)}
 	for round := 1; round <= 6; round++ {
 		for _, arm := range []string{freshproc.ArmHead, freshproc.ArmControl} {
 			htimed = append(htimed,
 				freshproc.Run{Case: deep.ID, Entrant: "syntaxir/go/closure", InputBytes: len(deep.Make(1024)), Arm: arm, Round: round, Outcome: freshproc.Completes, ParseNs: 6e7 + int64(round), PeakBytes: 102400},
-				freshproc.Run{Case: hostile.DefaultCancellation.Case.ID, Entrant: "syntaxir/go/closure", Arm: arm, Round: round, Outcome: freshproc.Completes,
+				freshproc.Run{Case: cancel.Case.ID, Entrant: "syntaxir/go/closure", InputBytes: len(cancel.Case.Make(cancel.InputBytes)), Arm: arm, Round: round, Outcome: freshproc.Completes,
 					End: "canceled", CancelAfterNs: 1e8, CancelNs: &ns})
 		}
 	}
@@ -183,8 +188,8 @@ func TestBuild(t *testing.T) {
 	}})
 	c := Capture{
 		Timed: map[string][]byte{"go": []byte(goPart), "ts": []byte(tsPart), "wedge": []byte(wedgePart),
-			"hostile": freshFile(rawHeader(commit), htimed), "scaling": freshFile(rawHeader(commit, sinputs...), stimed)},
-		HostileSweep: freshFile("# corpus: hostile\n", hsweep), ScalingSweep: freshFile("# corpus: scaling\n", ssweep),
+			"hostile": freshFile(rawHeader(commit, htimedInputs...), htimed), "scaling": freshFile(rawHeader(commit, sinputs...), stimed)},
+		HostileSweep: freshFile("# corpus: hostile\n"+strings.Join(hsweepInputs, "\n")+"\n", hsweep), ScalingSweep: freshFile("# corpus: scaling\n"+strings.Join(sinputs, "\n")+"\n", ssweep),
 		Size: size, Alloc: alloc, Promise: promise, Classes: classes, Conformance: conf, Parsing: []byte(parsingSpec), Proof: []byte(proofSpec),
 		WedgeGoMod: []byte("require (\n\tgithub.com/alecthomas/participle/v2 v2.1.4\n\tgithub.com/mna/pigeon v1.3.0\n)\n"),
 		Repos:      Repositories{SyntaxIR: "https://github.com/syntaxir/syntaxir", Harness: "https://github.com/syntaxir/bench"},
@@ -335,6 +340,19 @@ func TestBuild(t *testing.T) {
 	forged.Timed["scaling"] = freshFile(rawHeader(commit, sinputs[0], strings.Replace(sinputs[1], "sha256:", "sha256:0", 1)), stimed)
 	if _, err := Build(forged); err == nil || !strings.Contains(err.Error(), "the case makes sha256:") {
 		t.Errorf("a forged input line: %v", err)
+	}
+
+	// A timed run whose input no line names, and a sweep without input lines.
+	unnamed := c
+	unnamed.Timed = maps.Clone(c.Timed)
+	unnamed.Timed["scaling"] = freshFile(rawHeader(commit, sinputs[0]), stimed)
+	if _, err := Build(unnamed); err == nil || !strings.Contains(err.Error(), "which no input line names") {
+		t.Errorf("a run without an input line: %v", err)
+	}
+	unnamed = c
+	unnamed.HostileSweep = freshFile("# corpus: hostile\n", hsweep)
+	if _, err := Build(unnamed); err == nil || !strings.Contains(err.Error(), "runs and no input lines") {
+		t.Errorf("a sweep without input lines: %v", err)
 	}
 
 	bad := c
