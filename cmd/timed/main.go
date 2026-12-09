@@ -1,6 +1,6 @@
 // Command timed measures a SyntaxIR checkout by the timed measurement method of SyntaxIR's
 // docs/performance.md and saves the results in a capture directory, from which the performance
-// board is built (board.go); the settings part saves its runs in results/settings/ of this
+// board is built (go run ./cmd/board); the settings part saves its runs in results/settings/ of this
 // repository, from which it writes SETTINGS.md, never edited by hand:
 //
 //	go run ./cmd/timed -main ../syntaxir -dir CAPTURE              # measure the checkout as it is
@@ -9,8 +9,6 @@
 //	go run ./cmd/timed -main ../syntaxir -parts settings  # time every setting against every profile
 //	go run ./cmd/timed render                             # rewrite SETTINGS.md
 //	go run ./cmd/timed stale -main ../syntaxir -since 2026-12-01
-//	go run ./cmd/timed board build -main ../syntaxir -dir CAPTURE -out BOARD   # see board.go
-//	go run ./cmd/timed pin -main ../syntaxir -commit SHA  # pin a board version in SyntaxIR
 //	go run ./cmd/timed rejudge -dir CAPTURE -part hostile # judge a saved part's A/A again (rejudge.go)
 //
 // The checkout is used through its commands, go test of its bench package and its public packages
@@ -135,10 +133,6 @@ func main() {
 		switch os.Args[1] {
 		case "render":
 			err = renderCmd(os.Args[2:])
-		case "pin":
-			err = pinCmd(os.Args[2:])
-		case "board":
-			err = boardCmd(os.Args[2:])
 		case "stale":
 			err = staleCmd(os.Args[2:], os.Stdout)
 		case "rejudge":

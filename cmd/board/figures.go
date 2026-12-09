@@ -17,7 +17,7 @@ import (
 //	<!-- fig:NAME -->0.44–0.61×<!-- /fig -->
 //
 // board build computes every figure from the version's board.json and writes figures.json, which
-// lists the value of each by its name, and go run ./cmd/timed pin copies it into a SyntaxIR checkout
+// lists the value of each by its name, and go run ./cmd/board pin copies it into a SyntaxIR checkout
 // and rewrites the text between the markers with the value of figure NAME. A test of SyntaxIR's
 // site checks that every marked text equals the value of its figure in the copy, and that every
 // marker names a figure.

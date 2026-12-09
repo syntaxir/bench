@@ -17,7 +17,8 @@ that last covered it.
 
 | Path | What it is |
 |:--|:--|
-| `cmd/timed` | The harness: runs the benchmarks of a checkout by the timed measurement method, saves the results of a capture, builds and publishes the board from it, and pins a board version in SyntaxIR |
+| `cmd/timed` | The harness: runs the benchmarks of a checkout by the timed measurement method and saves the results of a capture |
+| `cmd/board` | Builds and publishes the board from a capture, and pins a board version in SyntaxIR |
 | `cmd/profilematrix` | Measures what generation options do to the generated parsers of the language grammars |
 | `wedge/` | The wedge benchmark: SyntaxIR's generated parsers against other Go parser generators on the same grammars, a module of its own |
 | `conformance/` | The differential corpora of the board's coverage matrix: JSONTestSuite's parsing files and an RFC 4180 edge set, run through the standard library's parsers and SyntaxIR's |
@@ -191,9 +192,9 @@ parts `go`, `ts`, `wedge`, `size`, `alloc`, `hostile` and `scaling` of one Synta
 two sweeps as `sweep-hostile.jsonl` and `sweep-scaling.jsonl`; then:
 
 ```bash
-go run ./cmd/timed board exact -main ../syntaxir -dir capture          # classes.json, promise.json, conformance.json
-go run ./cmd/timed board build -main ../syntaxir -dir capture -out board-dir
-go run ./cmd/timed board publish -dir board-dir                        # commit on board; prints the pin
+go run ./cmd/board exact -main ../syntaxir -dir capture          # classes.json, promise.json, conformance.json
+go run ./cmd/board build -main ../syntaxir -dir capture -out board-dir
+go run ./cmd/board publish -dir board-dir                        # commit on board; prints the pin
 ```
 
 `exact` adds the files that do not depend on the machine: the classifier's class of each grammar
@@ -219,6 +220,20 @@ most rounds; and no rung whose sweep took longer than 1 s is timed. The hold cov
 the board version, not only `board.json`: the raw files under `results/` lose the lines that
 mention a withheld tool, each such file saying how many. The capture's directory, which stays local, keeps every line.
 `build` and `publish` refuse a version in which any file but `board.json` names a withheld tool.
+`build` reads each ladder run's measured bytes back to the ladder size that made them, by remaking
+the case's inputs, and refuses a series whose rungs are not consecutive ladder sizes or an input
+line whose length or SHA-256 is not what the case makes.
+
+The board's commands are `cmd/board`, apart from the measuring commands (every other command of
+this module), so that a harness later than the capture's may build its board when it changed
+nothing they are made of. `exact` runs only at the capture's harness. `build` runs at that harness
+or at a clean descendant, and derives the measuring files from the descendant: every file of a
+package that a measuring command depends on (`go list -deps`), its test files aside; every file
+outside the module's packages (the other modules, the scripts, `go.mod`); Markdown only when
+embedded. A change to a measuring file since the capture's harness refuses the build unless
+`-accept-measuring-change PATH,...` names exactly the changed measuring files, and a board built by
+a later harness says so in its `results/results.txt`, after `harness-sha`: a `built-by:` line with
+the building commit and a `built-by-accepted:` line with each accepted file and its diff stat.
 `publish` checks the directory against its manifest, refuses a second board of the same commits,
 and commits without pushing.
 
@@ -265,11 +280,11 @@ SyntaxIR's documents quote figures of the pinned board version, each marked
 `<!-- fig:NAME -->...<!-- /fig -->`: ranges and ratios over the rows of the board's contests, such
 as generated Go `Parse` time over closure time across the workloads. `build` computes every figure
 from `board.json` (the catalogue with each figure's meaning is `figureCatalog` in
-`cmd/timed/figures.go`) and writes them to the version's `figures.json`; a figure whose row the
+`boardgen/figures.go`) and writes them to the version's `figures.json`; a figure whose row the
 board lacks fails the build.
 
 ```bash
-go run ./cmd/timed pin -main ../syntaxir -commit SHA
+go run ./cmd/board pin -main ../syntaxir -commit SHA
 ```
 
 `pin` downloads the manifest, `board.json` and `figures.json` of a board version, checks both files

@@ -18,7 +18,7 @@ var (
 )
 
 // A figure is a number or a range that SyntaxIR's documents quote from the performance board, so
-// that they say what the pinned board version says (cmd/timed pin). Figures computes every figure
+// that they say what the pinned board version says (cmd/board pin). Figures computes every figure
 // of a board; figureCatalog is the list of the figures with their meanings.
 type figure struct {
 	name    string

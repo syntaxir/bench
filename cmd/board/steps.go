@@ -15,13 +15,11 @@ import (
 	"github.com/syntaxir/bench/boardgen"
 	"github.com/syntaxir/bench/conformance"
 	"github.com/syntaxir/bench/freshproc"
+	"github.com/syntaxir/bench/internal/probe"
 )
 
-// The performance board is built from one capture in three steps (record 089 of SyntaxIR):
-//
-//	go run ./cmd/timed board exact -main ../syntaxir -dir CAPTURE   # classes.json, promise.json, conformance.json
-//	go run ./cmd/timed board build -main ../syntaxir -dir CAPTURE -out BOARD
-//	go run ./cmd/timed board publish -dir BOARD                     # a signed commit on board
+// The performance board is built from one capture in three steps (record 089 of SyntaxIR): exact,
+// build and publish (main.go).
 //
 // CAPTURE holds the files of a capture of the parts go, ts, wedge, size, alloc, hostile and scaling
 // (results.txt, results-ts.txt, results-wedge.txt, results-size.txt, results-alloc.txt,
@@ -30,7 +28,8 @@ import (
 // computes alike: the classifier's classes of the corpus grammars, the promise export and the
 // standard library's differential checks against SyntaxIR. build
 // writes BOARD: board.json, figures.json computed from it, every raw file under results/, and
-// manifest.json. publish commits BOARD to the board branch and prints the pin.
+// manifest.json; a harness later than the capture's builds it only under the rule of measuring.go.
+// publish commits BOARD to the board branch and prints the pin.
 
 // captureFiles are the raw files of a capture by their part or role, as build reads them.
 var captureFiles = []struct{ key, name string }{
@@ -45,7 +44,7 @@ const syntaxirRepository = "https://github.com/syntaxir/syntaxir"
 
 func boardCmd(args []string) error {
 	if len(args) == 0 {
-		return errors.New("board: want exact, build or publish")
+		return errors.New("board: want exact, build, publish or pin")
 	}
 	switch args[0] {
 	case "exact":
@@ -128,7 +127,7 @@ func boardExact(args []string) error {
 	}
 	defer os.RemoveAll(work)
 	sxir := filepath.Join(work, "sxir")
-	if _, err := execOut(root, nil, "go", "build", "-o", sxir, "./cmd/sxir"); err != nil {
+	if _, err := probe.ExecOut(root, nil, "go", "build", "-o", sxir, "./cmd/sxir"); err != nil {
 		return fmt.Errorf("building sxir: %w", err)
 	}
 	classes := map[string]boardgen.Classification{}
@@ -155,7 +154,7 @@ func boardExact(args []string) error {
 	}
 	fmt.Fprintln(os.Stderr, "wrote", filepath.Join(out, "classes.json"))
 	env := []string{"SXIR_PROMISE_OUT=" + out, fmt.Sprintf("SXIR_PROMISE_GRAMMARS=%d", *grammars)}
-	if _, err := execOut(root, env, "go", "test", "-count=1", "-timeout", "6h", "-run", "^TestExportPromise$", "./bench"); err != nil {
+	if _, err := probe.ExecOut(root, env, "go", "test", "-count=1", "-timeout", "6h", "-run", "^TestExportPromise$", "./bench"); err != nil {
 		return fmt.Errorf("exporting the promise: %w", err)
 	}
 	if _, err := os.Stat(filepath.Join(out, "promise.json")); err != nil {
@@ -197,6 +196,7 @@ func boardBuild(args []string) error {
 	mainDir := fl.String("main", "", "the SyntaxIR checkout that has the capture's commit (required)")
 	dir := fl.String("dir", "", "the capture's directory (required)")
 	outDir := fl.String("out", "", "the board directory to write, which must not exist (required)")
+	accept := fl.String("accept-measuring-change", "", "the measuring files, comma-separated, that this harness changed since the capture's harness and that the build accepts; the board records them")
 	fl.Parse(args)
 	if *mainDir == "" || *dir == "" || *outDir == "" {
 		return errors.New("board build: -main, -dir and -out are required")
@@ -221,6 +221,17 @@ func boardBuild(args []string) error {
 		files[f.key] = data
 	}
 	harnessSHA := boardgen.ReadHeader(files["go"]).One("harness-sha")
+	var accepted []string
+	if *accept != "" {
+		accepted = strings.Split(*accept, ",")
+	}
+	builder, err := checkBuildingHarness(harness, harnessSHA, accepted)
+	if err != nil {
+		return err
+	}
+	if files["go"], err = withBuiltBy(files["go"], builder); err != nil {
+		return err
+	}
 	show := func(dir, rev, path string) ([]byte, error) {
 		cmd := exec.Command("git", "show", rev+":"+path)
 		cmd.Dir = dir
