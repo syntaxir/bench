@@ -33,6 +33,18 @@ func TestValidateRejects(t *testing.T) {
 			r := &b.Leaderboard[0].Rows[2]
 			r.Rank, r.Unranked = rank(2), ""
 		}, "not a measured headline entrant"},
+		{"variant without its comparison", func(b *Board) { b.Leaderboard[0].Rows[2].VersusFastest = "" }, "a variant without its comparison with the fastest"},
+		{"comparison without a ranked row", func(b *Board) {
+			// Every ranked row of the contest turns noisy: the variant keeps a comparison with a fastest
+			// that the contest no longer has.
+			for i := range b.Leaderboard[0].Rows {
+				r := &b.Leaderboard[0].Rows[i]
+				if r.Rank != nil {
+					r.Rank, r.Tie, r.VersusFastest, r.Unranked = nil, false, "", UnrankedNoisy
+					r.TimeNs.Noisy = true
+				}
+			}
+		}, "a comparison with the fastest in a contest without a ranked row"},
 		{"rank and reason", func(b *Board) { b.Leaderboard[0].Rows[0].Unranked = UnrankedNoisy }, "exactly one of a rank"},
 		{"ranks decrease", func(b *Board) { b.Leaderboard[1].Rows[1].Rank = rank(0) }, "rank 0"},
 		{"wrong class", func(b *Board) { b.Leaderboard[1].Rows[0].Entrant = "syntaxir/go/generated" }, "in a matching contest"},
@@ -230,6 +242,27 @@ func TestReferencePerEntrant(t *testing.T) {
 	}
 	if v := b.Leaderboard[1].Rows[0]; v.Entrant != "go-stdlib/json-valid" || v.Rank == nil || v.Unranked != "" {
 		t.Fatalf("json.Valid on the same cell: %+v, want it ranked", v)
+	}
+}
+
+// TestVariantWithoutFastest checks that a contest whose ranked rows all turn noisy has no fastest,
+// and that its variant then carries no comparison with one.
+func TestVariantWithoutFastest(t *testing.T) {
+	b := fixture()
+	for i := range b.Leaderboard[0].Rows {
+		r := &b.Leaderboard[0].Rows[i]
+		if r.Rank != nil {
+			r.Rank, r.Tie, r.VersusFastest, r.Unranked = nil, false, "", UnrankedNoisy
+			r.TimeNs.Noisy = true
+		}
+	}
+	v := &b.Leaderboard[0].Rows[2]
+	if v.Unranked != UnrankedVariant {
+		t.Fatalf("row 2 is %+v, want the fixture's variant", v)
+	}
+	v.VersusFastest = ""
+	if err := b.Validate(); err != nil {
+		t.Fatal(err)
 	}
 }
 

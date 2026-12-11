@@ -359,6 +359,9 @@ func (v *validator) board(b *Board) {
 			v.fail("%s: unknown output class %q", where, c.OutputClass)
 		}
 		last := 0
+		// The fastest is the fastest ranked row: a contest whose rows are all unranked (its headline
+		// entrants noisy, say) has none, and its variants have nothing to be compared with.
+		hasFastest := slices.ContainsFunc(c.Rows, func(r Row) bool { return r.Rank != nil })
 		for _, r := range c.Rows {
 			w := where + " " + r.Entrant
 			v.ref(w, "entrant", r.Entrant, entrants)
@@ -374,7 +377,7 @@ func (v *validator) board(b *Board) {
 					v.fail("%s %s: kind %s; allocations are counted", w, name, x.Kind)
 				}
 			}
-			v.rank(w, r, e, &last)
+			v.rank(w, r, e, hasFastest, &last)
 			v.failure(w, r)
 			// A reference row is an entrant that parses a related language or gives another output on
 			// this grammar, or whose own check decides a case otherwise: it says what it leaves out,
@@ -559,8 +562,9 @@ func (v *validator) board(b *Board) {
 }
 
 // rank checks a row's rank against its reason for having none, and that ranks do not decrease
-// down the contest.
-func (v *validator) rank(w string, r Row, e Entrant, last *int) {
+// down the contest. hasFastest says whether the contest has a ranked row, the fastest that a
+// variant is compared with.
+func (v *validator) rank(w string, r Row, e Entrant, hasFastest bool, last *int) {
 	if (r.Rank == nil) == (r.Unranked == "") {
 		v.fail("%s: exactly one of a rank and a reason for none", w)
 		return
@@ -587,8 +591,11 @@ func (v *validator) rank(w string, r Row, e Entrant, last *int) {
 	if !oneOf(r.Unranked, unrankedWhy) {
 		v.fail("%s: unknown reason %q", w, r.Unranked)
 	}
-	if r.Unranked == UnrankedVariant && r.VersusFastest == "" {
+	switch {
+	case r.Unranked == UnrankedVariant && hasFastest && r.VersusFastest == "":
 		v.fail("%s: a variant without its comparison with the fastest", w)
+	case !hasFastest && r.VersusFastest != "":
+		v.fail("%s: a comparison with the fastest in a contest without a ranked row", w)
 	}
 	if r.Unranked == UnrankedMarked && r.TimeNs.Marker == "" {
 		v.fail("%s: marked as unmeasured but has a time", w)

@@ -346,7 +346,8 @@ type Row struct {
 	Tie bool `json:"tie,omitempty"`
 	// VersusFastest is the comparison with the class's fastest as table text, e.g. "fastest",
 	// "tied with the fastest", "1.84× the fastest's time"; set for ranked rows and for labelled
-	// variants, compared with the fastest ranked row; empty otherwise.
+	// variants, compared with the fastest ranked row; empty otherwise, and on every row of a contest
+	// without a ranked row (its headline entrants all noisy, say), which has no fastest.
 	VersusFastest string `json:"versusFastest,omitempty"`
 	// Failure says why a measurement of the row failed: set exactly when its time or its allocation
 	// counts carry MarkerFailed.
