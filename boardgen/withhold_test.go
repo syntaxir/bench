@@ -51,3 +51,44 @@ func TestWithhold(t *testing.T) {
 		t.Errorf("cancellation %+v, latency %+v, sizes %+v", h.Cancel, b.Latency, b.Sizes)
 	}
 }
+
+// TestWithholdLastRanked checks that withholding a contest's only ranked row leaves it without a
+// fastest: the variant that stays measured loses its comparison with the withheld row.
+func TestWithholdLastRanked(t *testing.T) {
+	v, rank := 1.0, 1
+	num := board.Value{Value: &v, Kind: board.KindExact}
+	b := &board.Board{
+		Frameworks: []board.Framework{{ID: "syntaxir", Published: true}, {ID: "pigeon"}},
+		Entrants:   []board.Entrant{{ID: "syntaxir/go/limits-off", Framework: "syntaxir"}, {ID: "pigeon/go", Framework: "pigeon"}},
+		Leaderboard: []board.Contest{{Rows: []board.Row{
+			{Entrant: "pigeon/go", TimeNs: num, Rank: &rank, VersusFastest: "fastest"},
+			{Entrant: "syntaxir/go/limits-off", TimeNs: num, Unranked: board.UnrankedVariant, VersusFastest: "1.06× the fastest's time"},
+		}}},
+	}
+	withhold(b)
+	rows := b.Leaderboard[0].Rows
+	if rows[0].Entrant != "syntaxir/go/limits-off" || rows[0].VersusFastest != "" || rows[1].Rank != nil || rows[1].VersusFastest != "" {
+		t.Errorf("leaderboard: %+v", rows)
+	}
+}
+
+// TestWithholdKeepsRanked checks that a contest that keeps a ranked row keeps its comparisons.
+func TestWithholdKeepsRanked(t *testing.T) {
+	v, rank := 1.0, 1
+	num := board.Value{Value: &v, Kind: board.KindExact}
+	b := &board.Board{
+		Frameworks: []board.Framework{{ID: "syntaxir", Published: true}, {ID: "pigeon"}},
+		Entrants: []board.Entrant{{ID: "syntaxir/go", Framework: "syntaxir"}, {ID: "syntaxir/go/limits-off", Framework: "syntaxir"},
+			{ID: "pigeon/go", Framework: "pigeon"}},
+		Leaderboard: []board.Contest{{Rows: []board.Row{
+			{Entrant: "syntaxir/go", TimeNs: num, Rank: &rank, VersusFastest: "fastest"},
+			{Entrant: "syntaxir/go/limits-off", TimeNs: num, Unranked: board.UnrankedVariant, VersusFastest: "1.06× the fastest's time"},
+			{Entrant: "pigeon/go", TimeNs: num, Unranked: board.UnrankedUnchecked},
+		}}},
+	}
+	withhold(b)
+	rows := b.Leaderboard[0].Rows
+	if rows[0].VersusFastest != "fastest" || rows[1].VersusFastest != "1.06× the fastest's time" {
+		t.Errorf("leaderboard: %+v", rows)
+	}
+}

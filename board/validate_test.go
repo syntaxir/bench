@@ -33,6 +33,7 @@ func TestValidateRejects(t *testing.T) {
 			r := &b.Leaderboard[0].Rows[2]
 			r.Rank, r.Unranked = rank(2), ""
 		}, "not a measured headline entrant"},
+		{"ranked row without its comparison", func(b *Board) { b.Leaderboard[0].Rows[1].VersusFastest = "" }, "a ranked row without its comparison with the fastest"},
 		{"variant without its comparison", func(b *Board) { b.Leaderboard[0].Rows[2].VersusFastest = "" }, "a variant without its comparison with the fastest"},
 		{"comparison without a ranked row", func(b *Board) {
 			// Every ranked row of the contest turns noisy: the variant keeps a comparison with a fastest

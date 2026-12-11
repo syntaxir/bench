@@ -9,7 +9,8 @@ import (
 // withhold replaces every measured value of the entrants of unpublished frameworks with the marker
 // not-yet-measured: the board names those tools, their entrants and their coverage, and shows none
 // of their numbers until their framework is published. Their leaderboard rows move after the
-// measured rows, their scaling series and hostile cells carry the marker, and the hostile summary
+// measured rows, which keep their comparison with the fastest only while the contest keeps a
+// ranked row, their scaling series and hostile cells carry the marker, and the hostile summary
 // and the stops, which count or cite runs, leave them out.
 func withhold(b *board.Board) {
 	published := map[string]bool{}
@@ -28,6 +29,13 @@ func withhold(b *board.Board) {
 			if r := &rows[j]; held[r.Entrant] {
 				*r = board.Row{Entrant: r.Entrant, TimeNs: none, BytesPerSecond: none, AllocBytes: none, Allocs: none,
 					Unranked: board.UnrankedMarked}
+			}
+		}
+		// A contest whose ranked rows were all withheld has no fastest left: the rows that stay
+		// measured, its variants, lose their comparison with it.
+		if !slices.ContainsFunc(rows, func(r board.Row) bool { return r.Rank != nil }) {
+			for j := range rows {
+				rows[j].VersusFastest = ""
 			}
 		}
 		// Marked rows come last; the order within each group stays.
