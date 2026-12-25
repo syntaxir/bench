@@ -228,13 +228,18 @@ func measureAlloc(part, row string, run func(row string) (allocCount, error)) (a
 
 // captureAllocs measures the allocations of the board's Go rows of a part's suites in head's
 // checkout, with head's test binaries.
-func captureAllocs(c *timedConfig, part string, suites []goSuite, log *allocLog) ([]byte, error) {
+func captureAllocs(c *timedConfig, part string, suites []goSuite, log *allocLog, prov *provenance) ([]byte, error) {
 	h := *c
 	h.baseRoot, h.bench = "", "."
 	bins, err := testBinaries(&h, suites)
 	if err != nil {
 		return nil, err
 	}
+	built, err := armBuildSettings([]string{armHead}, bins)
+	if err != nil {
+		return nil, err
+	}
+	prov.extra = append(prov.extra, built...)
 	units, err := goUnits(&h, suites, bins)
 	if err != nil {
 		return nil, err

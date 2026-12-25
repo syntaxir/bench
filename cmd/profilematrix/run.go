@@ -32,6 +32,7 @@ type config struct {
 	Control   bool
 	TS        bool
 	Work      string // default: a temporary directory that is removed
+	Builds    string // a file that gets the build settings of the measuring programs, or ""
 }
 
 // programs are the measuring programs of the rows, by the name the manifest gives them.
@@ -150,6 +151,23 @@ func run(cfg config, out, log io.Writer) error {
 				return fmt.Errorf("%s %s: %w", g, v.Name, err)
 			}
 			programs[g+"\x00"+v.Name] = b
+		}
+	}
+	// Every variant of a row runs a program of its own, or the baseline's generated parser and
+	// no program; the programs of a row are built alike.
+	var builds probe.Builds
+	for _, g := range grammars {
+		for _, name := range names {
+			if p, ok := programs[g+"\x00"+name]; ok {
+				if err := builds.Add(name, g, p.bench); err != nil {
+					return err
+				}
+			}
+		}
+	}
+	if cfg.Builds != "" {
+		if err := os.WriteFile(cfg.Builds, []byte(strings.Join(builds.Lines(), "\n")+"\n"), 0o644); err != nil {
+			return err
 		}
 	}
 	best := map[string]measurement{} // by grammar and variant

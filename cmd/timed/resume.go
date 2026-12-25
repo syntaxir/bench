@@ -40,6 +40,7 @@ func (c *timedConfig) captureManifest(part string, extra ...string) string {
 		rule = c.rule.String()
 	}
 	fields := []string{"part=" + part, "commit-sha=" + c.commitSHA, "harness-sha=" + c.harnessSHA, "go=" + c.goVersion,
+		"goflags=" + c.goflags,
 		"base=" + c.baseRev, "rounds=" + fmt.Sprint(c.rounds), "rule=" + rule, "benchtime=" + c.benchtime,
 		"bench=" + c.bench, "grammars=" + c.grammars, freshproc.MachineID()}
 	return strings.Join(append(fields, extra...), " ")

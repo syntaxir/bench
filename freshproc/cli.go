@@ -327,9 +327,10 @@ func parseRuns(data []byte) ([]Run, error) {
 // that CorpusUnits admits from the sweep, a parse repeated warm for warm after the first above 0.
 // Each run goes to emit, and the InputLine of each input that the runs parse to input. The runs of
 // done, of a part that stopped, are not run again (Sweep.Done), and check is called before every
-// round (Sweep.Check). It is how a capture of the board times a corpus.
+// round (Sweep.Check). built is called with the runners' binaries, head's and control's, before the
+// first run. It is how a capture of the board times a corpus.
 func Capture(corpus Corpus, harness, root, work, node string, sweep []Run, warm time.Duration, emit func(Run) error, input func(string) error,
-	done []Run, check func() error) error {
+	done []Run, check func() error, built func(arm, bin string) error) error {
 	return capture(corpus, sweep, warm, func() (Sweep, Runner, error) {
 		rn, err := Prepare(harness, root, work, node)
 		if err != nil {
@@ -338,6 +339,11 @@ func Capture(corpus Corpus, harness, root, work, node string, sweep []Run, warm 
 		control, err := Control(rn, work)
 		if err != nil {
 			return Sweep{}, Runner{}, err
+		}
+		for _, a := range []struct{ arm, bin string }{{ArmHead, rn.Bin}, {ArmControl, control.Bin}} {
+			if err := built(a.arm, a.bin); err != nil {
+				return Sweep{}, Runner{}, err
+			}
 		}
 		s := Sweep{Runner: rn, Root: root, Harness: harness, Caps: DefaultCaps, Dir: work, Emit: emit, RecordInput: input,
 			Done: map[string]Run{}, Check: check}

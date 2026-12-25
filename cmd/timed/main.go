@@ -19,11 +19,17 @@
 // harness checks the revision out into a temporary worktree. -base checks out another revision the
 // same way. The worktrees are removed when the run ends, fails or is interrupted.
 //
+// Every go command of a capture runs with the build flags that head declares (hack/goflags, through
+// its hack/build-flags.sh), base's too. The header records the build settings of every timed binary,
+// a build line per package or grammar with the arms that run it, and a part whose arms were built
+// differently does not run (buildflags.go).
+//
 // A capture saves its results in -dir, each file with a header that records the
 // provenance of the run (the commits of the checkout and of this harness, toolchain, GOMAXPROCS,
 // GOGC, GOMEMLIMIT, GOEXPERIMENT, the operating system, power and thermal state, benchtime, rounds,
-// the hashes of the binaries, the lock and window held, the load and the power before and after, and
-// the power guard's verdict over the part, power-check):
+// the build flags of the capture (goflags), the hashes and build settings of the binaries, the lock
+// and window held, the load and the power before and after, and the power guard's verdict over the
+// part, power-check):
 //
 //	results.txt          the Go benchmarks of package bench that the board shows: BenchmarkParse,
 //	                     BenchmarkRecognize and BenchmarkDocumentEdit (go)
@@ -329,6 +335,10 @@ func capture(harness, dir string, o options) error {
 	}
 	root := checkouts.head
 	commit := describeCommit(root)
+	goflags, err := useBuildFlags(root)
+	if err != nil {
+		return err
+	}
 	goVersion, err := exec.Command("go", "env", "GOVERSION").Output()
 	if err != nil {
 		return err
@@ -336,7 +346,7 @@ func capture(harness, dir string, o options) error {
 	c := &timedConfig{harness: harness, root: root, baseRoot: checkouts.base, work: work, rounds: o.rounds,
 		benchtime: o.benchtime, bench: o.bench, grammars: o.grammars, dir: dir, fresh: o.fresh,
 		commitSHA: gitOutput(root, "rev-parse", "HEAD"), harnessSHA: gitOutput(harness, "rev-parse", "HEAD"),
-		goVersion: strings.TrimSpace(string(goVersion)), lock: lock}
+		goVersion: strings.TrimSpace(string(goVersion)), goflags: goflags, lock: lock}
 	if timed && !o.force {
 		// A capture that loses its lock or its window, or whose power goes bad, stops before its
 		// next round, and resumes in another window from its journals.
@@ -407,6 +417,7 @@ func capture(harness, dir string, o options) error {
 		p := newProvenance(commit, lock, o.rounds, o.benchtime, c.arms(), c.baseRev)
 		p.source, p.harness, p.guard = source, harnessCommit, guard
 		p.commitSHA, p.harnessSHA = commitSHA, harnessSHA
+		p.goflags = goflags
 		return p
 	}
 	goPart := func(part, name, title string, suites []goSuite, cfg *timedConfig) error {
@@ -512,7 +523,7 @@ func capture(harness, dir string, o options) error {
 		prov := newProv()
 		prov.arms = []string{armHead, armControl} // profilematrix compares generation options, not revisions
 		prov.baseRev = ""
-		body, err := captureMatrix(c)
+		body, err := captureMatrix(c, prov)
 		if err != nil {
 			return err
 		}
@@ -594,7 +605,7 @@ func capture(harness, dir string, o options) error {
 			for _, v := range byProfile[p] {
 				prov.extra = append(prov.extra, fmt.Sprintf("setting: %s %d %s", v.Flag, v.Value, v.State))
 			}
-			body, err := captureSettings(c, m, p, byProfile[p])
+			body, err := captureSettings(c, m, p, byProfile[p], prov)
 			if err != nil {
 				return err
 			}
@@ -642,7 +653,7 @@ func capture(harness, dir string, o options) error {
 			part   string
 			suites []goSuite
 		}{{"go", goSuites}, {"wedge", wedgeSuites}} {
-			data, err := captureAllocs(c, p.part, p.suites, alog)
+			data, err := captureAllocs(c, p.part, p.suites, alog, prov)
 			if err != nil {
 				return err
 			}

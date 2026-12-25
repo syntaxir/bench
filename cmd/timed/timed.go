@@ -57,8 +57,9 @@ type timedConfig struct {
 
 	// dir is the capture's directory, which holds the journals of its parts; fresh measures every
 	// part over instead of resuming it (resume.go).
-	dir   string
-	fresh bool
+	dir     string
+	fresh   bool
+	goflags string // the build flags of every arm (useBuildFlags)
 	// commitSHA, harnessSHA and goVersion pin a capture's manifest; lock is the lock and window
 	// held, "" for an untimed capture.
 	commitSHA, harnessSHA, goVersion, lock string
@@ -299,6 +300,11 @@ func runGoSuites(c *timedConfig, part, manifest string, suites []goSuite, prov *
 		}
 		hashes[arm] = strings.Join(hs, " ")
 	}
+	built, err := armBuildSettings(c.arms(), bins)
+	if err != nil {
+		return nil, nil, err
+	}
+	prov.extra = append(prov.extra, built...)
 	units, err := goUnits(c, suites, bins)
 	if err != nil {
 		return nil, nil, err
@@ -715,7 +721,7 @@ func (a *analysis) write(w io.Writer, title, unit string) {
 // TypeScript parsers, and returns its output: a "cell GRAMMAR VARIANT METRIC VALUE" line per value
 // (ns_op the minimum over the rounds; b_op, allocs_op, retained, rss, gc_share, src_bytes, bin_bytes,
 // compile_ms, ts_raw, ts_gzip), then its table of ratios.
-func captureMatrix(c *timedConfig) ([]byte, error) {
+func captureMatrix(c *timedConfig, prov *provenance) ([]byte, error) {
 	m, err := c.manifest()
 	if err != nil {
 		return nil, err
@@ -725,13 +731,34 @@ func captureMatrix(c *timedConfig) ([]byte, error) {
 	if c.grammars != "" {
 		cmd.Args = append(cmd.Args, "-grammars", c.grammars)
 	}
+	out, err := runMatrix(c, cmd, prov)
+	if err != nil {
+		return nil, fmt.Errorf("running profilematrix: %w", err)
+	}
+	return out, nil
+}
+
+// runMatrix runs cmd, a command of cmd/profilematrix, from the harness and returns its output. It adds
+// to prov the build settings of the programs that the command timed.
+func runMatrix(c *timedConfig, cmd *exec.Cmd, prov *provenance) ([]byte, error) {
+	builds := filepath.Join(c.work, "matrix-builds.txt")
+	cmd.Args = append(cmd.Args, "-builds", builds)
 	cmd.Dir = c.harness
 	var out bytes.Buffer
 	cmd.Stdout = &out
 	cmd.Stderr = os.Stderr
 	fmt.Fprintf(os.Stderr, "running %s\n", strings.Join(cmd.Args, " "))
 	if err := cmd.Run(); err != nil {
-		return nil, fmt.Errorf("running profilematrix: %w", err)
+		return nil, err
+	}
+	data, err := os.ReadFile(builds)
+	if err != nil {
+		return nil, err
+	}
+	for l := range strings.Lines(string(data)) {
+		if l = strings.TrimSpace(l); l != "" {
+			prov.extra = append(prov.extra, "build: "+l)
+		}
 	}
 	return out.Bytes(), nil
 }
