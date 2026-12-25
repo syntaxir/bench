@@ -132,7 +132,7 @@ replace %[1]s => %[2]s
 	}
 	out := filepath.Join(dir, "probe")
 	args := append([]string{"build", "-trimpath", "-ldflags=-s -w"}, buildFlags...)
-	if _, err := ExecOut(dir, []string{"GOWORK=off", "GOFLAGS=-mod=mod"}, "go", append(args, "-o", out, ".")...); err != nil {
+	if _, err := ExecOut(dir, []string{"GOWORK=off", "GOFLAGS=" + strings.TrimSpace(os.Getenv("GOFLAGS")+" -mod=mod")}, "go", append(args, "-o", out, ".")...); err != nil {
 		return "", 0, err
 	}
 	st, err := os.Stat(out)

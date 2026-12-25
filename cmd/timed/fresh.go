@@ -12,6 +12,7 @@ import (
 
 	"github.com/syntaxir/bench/freshproc"
 	"github.com/syntaxir/bench/hostile"
+	"github.com/syntaxir/bench/internal/probe"
 	"github.com/syntaxir/bench/scaling"
 )
 
@@ -81,10 +82,13 @@ func captureFresh(c *timedConfig, prov *provenance, part, sweepPath, node, manif
 		}
 		return nil
 	}
+	var builds probe.Builds
+	built := func(arm, bin string) error { return builds.Add(arm, "parserun", bin) }
 	if err := freshproc.Capture(corpus, c.harness, c.root, filepath.Join(c.work, "fresh-"+part), node, sweep, corpus.Warm, emit, input,
-		done, c.check); err != nil {
+		done, c.check, built); err != nil {
 		return nil, nil, err
 	}
+	prov.extra = append(prov.extra, buildLines(&builds)...)
 	var b bytes.Buffer
 	enc := json.NewEncoder(&b)
 	for _, r := range runs {

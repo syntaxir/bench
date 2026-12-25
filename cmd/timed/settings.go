@@ -81,21 +81,17 @@ func selectSettings(m *workloads.Manifest, flags, profiles string) ([]string, ma
 
 // captureSettings runs cmd/profilematrix for one profile: the profile's own parsers as the baseline,
 // their control and a variant per setting, on every row of the manifest, and returns its output.
-func captureSettings(c *timedConfig, m *workloads.Manifest, profile string, vs []workloads.Setting) ([]byte, error) {
+func captureSettings(c *timedConfig, m *workloads.Manifest, profile string, vs []workloads.Setting, prov *provenance) ([]byte, error) {
 	cmd := exec.Command("go", "run", "./cmd/profilematrix", "-variant", armHead+"=-optimize "+profile, "-control",
 		"-rounds", strconv.Itoa(c.rounds), "-benchtime", c.benchtime, "-root", c.root, "-manifest", m.Dir)
 	for _, v := range vs {
 		cmd.Args = append(cmd.Args, "-variant", v.Flag+"="+strings.Join(v.Args, " "))
 	}
-	cmd.Dir = c.harness
-	var out bytes.Buffer
-	cmd.Stdout = &out
-	cmd.Stderr = os.Stderr
-	fmt.Fprintf(os.Stderr, "running %s\n", strings.Join(cmd.Args, " "))
-	if err := cmd.Run(); err != nil {
+	out, err := runMatrix(c, cmd, prov)
+	if err != nil {
 		return nil, fmt.Errorf("running profilematrix for profile %s: %w", profile, err)
 	}
-	return out.Bytes(), nil
+	return out, nil
 }
 
 // settingsFileName returns the name of a file of the settings part, under the directory of the

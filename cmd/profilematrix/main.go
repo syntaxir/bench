@@ -65,13 +65,14 @@ func main() {
 	control := flag.Bool("control", false, "add a copy of the baseline named control")
 	ts := flag.Bool("ts", false, "also record the sizes of the generated TypeScript parsers")
 	work := flag.String("work", "", "directory for generated files (default: a temporary one, removed afterwards)")
+	builds := flag.String("builds", "", "a file to write the build settings of the measuring programs to, a line per row")
 	flag.Parse()
 	if *root == "" {
 		fmt.Fprintln(os.Stderr, "profilematrix: -root names the SyntaxIR checkout to measure")
 		os.Exit(2)
 	}
 	cfg := config{
-		Root: *root, Rounds: *rounds, Benchtime: *benchtime, Control: *control, TS: *ts, Work: *work,
+		Root: *root, Rounds: *rounds, Benchtime: *benchtime, Control: *control, TS: *ts, Work: *work, Builds: *builds,
 	}
 	if *grammars != "" {
 		cfg.Grammars = strings.Split(*grammars, ",")

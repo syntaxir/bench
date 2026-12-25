@@ -72,7 +72,9 @@ go run ./cmd/timed render                                               # rewrit
 
 `-main` names a local checkout or a Git URL; a URL is cloned into the user's cache directory.
 Without `-head` a local checkout is measured as it is; any other revision is checked out into a
-temporary worktree, which is removed when the run ends, fails or is interrupted. `-parts` selects
+temporary worktree, which is removed when the run ends, fails or is interrupted. Every arm is built
+with the build flags that head declares (`hack/goflags`), and the results record them with the build
+settings of every timed binary. `-parts` selects
 `go`, `gen`, `ts`, `matrix`, `wedge`, `size` and `alloc` (by default), `settings`, and the board's
 `hostile` and `scaling` parts; `-bench` and `-grammars` rerun some rows into `-rerun` files. The `go`
 part runs the benchmarks whose rows the board shows: `BenchmarkParse`, `BenchmarkRecognize` and
