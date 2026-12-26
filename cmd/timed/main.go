@@ -22,7 +22,8 @@
 // Every go command of a capture runs with the build flags that head declares (hack/goflags, through
 // its hack/build-flags.sh), base's too. The header records the build settings of every timed binary,
 // a build line per package or grammar with the arms that run it, and a part whose arms were built
-// differently does not run (buildflags.go).
+// differently does not run (buildflags.go), unless -build-diff names that difference as what the
+// comparison is about (the headers then carry a build-diff line).
 //
 // A capture saves its results in -dir, each file with a header that records the
 // provenance of the run (the commits of the checkout and of this harness, toolchain, GOMAXPROCS,
@@ -127,6 +128,7 @@ type options struct {
 	benchtime, bench string
 	force            bool
 	fresh            bool
+	buildDiff        string // -build-diff
 	// sweeps are the runs of the sweeps of the fresh-process parts, by part; warm is the scaling
 	// part's warm time.
 	sweeps map[string]string
@@ -169,6 +171,7 @@ func captureCmd(args []string) error {
 	fl.StringVar(&o.grammars, "grammars", "", "the rows of the matrix part, comma-separated (default: every row of the manifest)")
 	fl.StringVar(&o.settings, "settings", "", "the flags of the settings part, comma-separated (default: every flag that reaches the generated Go parsers)")
 	fl.StringVar(&o.profiles, "profiles", "", "the profiles of the settings part, comma-separated (default: every profile)")
+	fl.StringVar(&o.buildDiff, "build-diff", "", "differences in how the arms are built that the comparison is about, comma-separated: go (the toolchain), pgo (the -pgo profile); arms that differ so run, and the headers record it (default: arms built differently are refused)")
 	fl.BoolVar(&o.force, "force", false, "measure without the exclusive lock, window and power guard; the headers mark the results as unlocked and invalid, and release refuses them")
 	fl.BoolVar(&o.fresh, "fresh", false, "measure every selected part over instead of resuming the capture in -dir")
 	fl.StringVar(&o.node, "node", "node", "the Node.js executable for the TypeScript measurements (24 or later)")
@@ -189,6 +192,9 @@ func captureCmd(args []string) error {
 	}
 	if fl.NArg() > 0 {
 		return fmt.Errorf("unexpected arguments %q (subcommands: render, stale, rejudge)", fl.Args())
+	}
+	if _, err := parseBuildDiff(o.buildDiff, o.base); err != nil {
+		return err
 	}
 	if o.main == "" {
 		return errors.New("-main names the SyntaxIR checkout to measure")
@@ -335,6 +341,10 @@ func capture(harness, dir string, o options) error {
 	}
 	root := checkouts.head
 	commit := describeCommit(root)
+	buildDiff, err := parseBuildDiff(o.buildDiff, o.base)
+	if err != nil {
+		return err
+	}
 	goflags, err := useBuildFlags(root)
 	if err != nil {
 		return err
@@ -346,7 +356,7 @@ func capture(harness, dir string, o options) error {
 	c := &timedConfig{harness: harness, root: root, baseRoot: checkouts.base, work: work, rounds: o.rounds,
 		benchtime: o.benchtime, bench: o.bench, grammars: o.grammars, dir: dir, fresh: o.fresh,
 		commitSHA: gitOutput(root, "rev-parse", "HEAD"), harnessSHA: gitOutput(harness, "rev-parse", "HEAD"),
-		goVersion: strings.TrimSpace(string(goVersion)), goflags: goflags, lock: lock}
+		goVersion: strings.TrimSpace(string(goVersion)), goflags: goflags, buildDiff: buildDiff, lock: lock}
 	if timed && !o.force {
 		// A capture that loses its lock or its window, or whose power goes bad, stops before its
 		// next round, and resumes in another window from its journals.
@@ -417,7 +427,7 @@ func capture(harness, dir string, o options) error {
 		p := newProvenance(commit, lock, o.rounds, o.benchtime, c.arms(), c.baseRev)
 		p.source, p.harness, p.guard = source, harnessCommit, guard
 		p.commitSHA, p.harnessSHA = commitSHA, harnessSHA
-		p.goflags = goflags
+		p.goflags, p.buildDiff = goflags, buildDiff
 		return p
 	}
 	goPart := func(part, name, title string, suites []goSuite, cfg *timedConfig) error {

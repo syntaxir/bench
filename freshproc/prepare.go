@@ -2,6 +2,7 @@ package freshproc
 
 import (
 	"fmt"
+	"github.com/syntaxir/bench/internal/probe"
 	"io/fs"
 	"os"
 	"os/exec"
@@ -135,7 +136,12 @@ func Prepare(harness, root, work, node string) (Runner, error) {
 	if err := os.WriteFile(filepath.Join(dir, "go.work"), []byte(workFile), 0o644); err != nil {
 		return rn, err
 	}
-	env := append(os.Environ(), "GOWORK="+filepath.Join(dir, "go.work"))
+	// The runners are built with the checkout's build flags.
+	flags, err := probe.BuildFlags(root)
+	if err != nil {
+		return rn, err
+	}
+	env := append(os.Environ(), "GOWORK="+filepath.Join(dir, "go.work"), "GOFLAGS="+flags)
 	run := func(args ...string) error {
 		cmd := exec.Command("go", args...)
 		cmd.Dir, cmd.Env = dir, env

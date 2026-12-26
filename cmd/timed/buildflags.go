@@ -3,53 +3,26 @@ package main
 import (
 	"errors"
 	"fmt"
-	"io/fs"
-	"os"
 	"os/exec"
-	"path/filepath"
 	"slices"
 	"strings"
 
 	"github.com/syntaxir/bench/internal/probe"
 )
 
-// buildFlagsScript is the script of a SyntaxIR checkout that merges the build flags that the checkout
-// declares (hack/goflags) into GOFLAGS.
-const buildFlagsScript = "hack/build-flags.sh"
-
-// useBuildFlags sets GOFLAGS of this process to the build flags that the checkout of head declares,
-// added to those it has, so that every go command of the capture builds every arm with the same flags:
-// base is built with head's flags, whatever it declares itself. A checkout without the script declares
-// none. It returns the flags that the results record.
+// useBuildFlags sets GOFLAGS of this process to the build flags that the checkout of head declares
+// (probe.UseBuildFlags), so that every go command of the capture builds every arm with the same flags:
+// base is built with head's flags, whatever it declares itself. It returns the flags that the results
+// record.
 func useBuildFlags(head string) (string, error) {
-	script := filepath.Join(head, filepath.FromSlash(buildFlagsScript))
-	switch _, err := os.Stat(script); {
-	case err == nil:
-		cmd := exec.Command("bash", script, "merge", head)
-		cmd.Stderr = os.Stderr
-		out, err := cmd.Output()
-		if err != nil {
-			return "", fmt.Errorf("taking the build flags of head: %w", err)
-		}
-		if err := os.Setenv("GOFLAGS", strings.TrimSpace(string(out))); err != nil {
-			return "", err
-		}
-	case !errors.Is(err, fs.ErrNotExist):
+	if err := probe.UseBuildFlags(head); err != nil {
 		return "", err
 	}
 	out, err := exec.Command("go", "env", "GOFLAGS").Output()
 	if err != nil {
 		return "", fmt.Errorf("go env GOFLAGS: %w", err)
 	}
-	return recordedFlags(string(out)), nil
-}
-
-// recordedFlags drops from goflags the flags that wire a job of the machine, -exec and -p, which name
-// local paths and do not change a binary.
-func recordedFlags(goflags string) string {
-	return strings.Join(slices.DeleteFunc(strings.Fields(goflags), func(f string) bool {
-		return strings.HasPrefix(f, "-exec=") || strings.HasPrefix(f, "-p=")
-	}), " ")
+	return probe.RecordedFlags(string(out)), nil
 }
 
 // buildLines returns the header lines of the build settings of the binaries of b.
@@ -62,9 +35,9 @@ func buildLines(b *probe.Builds) []string {
 }
 
 // armBuildSettings returns the header lines of the test binaries of bins (by arm and package). It
-// fails when the arms of a package were built differently.
-func armBuildSettings(arms []string, bins map[string]map[string]string) ([]string, error) {
-	var b probe.Builds
+// fails when the arms of a package were built differently, but for the differences that allow names.
+func armBuildSettings(arms []string, bins map[string]map[string]string, allow []string) ([]string, error) {
+	b := probe.Builds{Allow: allow}
 	for _, arm := range arms {
 		var pkgs []string
 		for p := range bins[arm] {
@@ -78,4 +51,21 @@ func armBuildSettings(arms []string, bins map[string]map[string]string) ([]strin
 		}
 	}
 	return buildLines(&b), nil
+}
+
+// parseBuildDiff returns the differences that -build-diff names, which only a comparison has.
+func parseBuildDiff(value, base string) ([]string, error) {
+	if value == "" {
+		return nil, nil
+	}
+	if base == "" {
+		return nil, errors.New("-build-diff names a difference between arms, which needs -base")
+	}
+	diffs := strings.Split(value, ",")
+	for _, d := range diffs {
+		if d != probe.DiffGo && d != probe.DiffPGO {
+			return nil, fmt.Errorf("-build-diff takes %q and %q, not %q", probe.DiffGo, probe.DiffPGO, d)
+		}
+	}
+	return diffs, nil
 }

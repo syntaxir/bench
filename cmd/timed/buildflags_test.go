@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/syntaxir/bench/internal/probe"
 )
 
 func TestUseBuildFlags(t *testing.T) {
@@ -14,7 +16,7 @@ func TestUseBuildFlags(t *testing.T) {
 	if got, err := useBuildFlags(head); err != nil || got != "-mod=mod" {
 		t.Errorf("a checkout without the script: %q %v, want -mod=mod", got, err)
 	}
-	script := filepath.Join(head, filepath.FromSlash(buildFlagsScript))
+	script := filepath.Join(head, filepath.FromSlash(probe.BuildFlagsScript))
 	if err := os.MkdirAll(filepath.Dir(script), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -50,11 +52,11 @@ func TestArmBuildSettings(t *testing.T) {
 	}
 	trimmed, plain := build("a", "-trimpath"), build("b")
 	arms := []string{armHead, armBase}
-	lines, err := armBuildSettings(arms, map[string]map[string]string{armHead: {"p": trimmed}, armBase: {"p": trimmed}})
+	lines, err := armBuildSettings(arms, map[string]map[string]string{armHead: {"p": trimmed}, armBase: {"p": trimmed}}, nil)
 	if err != nil || len(lines) != 1 || !strings.Contains(lines[0], "p [head, base] ") || !strings.Contains(lines[0], "-trimpath=true") {
 		t.Errorf("arms built alike: %q %v", lines, err)
 	}
-	if _, err := armBuildSettings(arms, map[string]map[string]string{armHead: {"p": trimmed}, armBase: {"p": plain}}); err == nil || !strings.Contains(err.Error(), "differ") {
+	if _, err := armBuildSettings(arms, map[string]map[string]string{armHead: {"p": trimmed}, armBase: {"p": plain}}, nil); err == nil || !strings.Contains(err.Error(), "differ") {
 		t.Errorf("arms built differently: %v, want a refusal", err)
 	}
 }

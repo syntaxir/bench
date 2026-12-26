@@ -74,6 +74,19 @@ func captureCommit(dir, root string) (string, error) {
 	return commit, nil
 }
 
+// buildCheckout takes the build flags of the checkout at root for every go command of this process,
+// and builds its sxir command into work.
+func buildCheckout(root, work string) (string, error) {
+	if err := probe.UseBuildFlags(root); err != nil {
+		return "", err
+	}
+	sxir, err := probe.BuildSXIR(root, work)
+	if err != nil {
+		return "", fmt.Errorf("building sxir: %w", err)
+	}
+	return sxir, nil
+}
+
 // boardExact writes the deterministic files of a capture from the SyntaxIR checkout at the
 // capture's commit: classes.json, the class of each grammar of the fresh-process corpora by sxir
 // lint -classify; promise.json, by SyntaxIR's TestExportPromise over -grammars random grammars; and
@@ -126,9 +139,9 @@ func boardExact(args []string) error {
 		return err
 	}
 	defer os.RemoveAll(work)
-	sxir := filepath.Join(work, "sxir")
-	if _, err := probe.ExecOut(root, nil, "go", "build", "-o", sxir, "./cmd/sxir"); err != nil {
-		return fmt.Errorf("building sxir: %w", err)
+	sxir, err := buildCheckout(root, work)
+	if err != nil {
+		return err
 	}
 	classes := map[string]boardgen.Classification{}
 	for _, name := range freshproc.GrammarNames {

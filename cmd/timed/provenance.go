@@ -28,7 +28,8 @@ type provenance struct {
 	// commitSHA and harnessSHA are the full SHA-1s of head's checkout and of this repository, which
 	// a board names; "unknown" where git cannot tell.
 	commitSHA, harnessSHA string
-	goflags               string // the build flags of every arm (recordedFlags of GOFLAGS)
+	goflags               string   // the build flags of every arm (probe.RecordedFlags of GOFLAGS)
+	buildDiff             []string // the differences in how the arms are built that -build-diff allows
 	rounds                int
 	benchtime             string
 	arms                  []string
@@ -107,6 +108,9 @@ func (p *provenance) header() []byte {
 	line("harness-sha", p.harnessSHA)
 	line("go", strings.TrimSpace(string(goVersion)))
 	line("goflags", p.goflags)
+	if len(p.buildDiff) > 0 {
+		line("build-diff", strings.Join(p.buildDiff, ","))
+	}
 	line("cores", strconv.Itoa(runtime.NumCPU()))
 	line("memory", cmdLine("sysctl", "-n", "hw.memsize"))
 	line("started", p.started.Format(time.RFC3339))

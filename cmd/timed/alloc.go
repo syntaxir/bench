@@ -235,7 +235,7 @@ func captureAllocs(c *timedConfig, part string, suites []goSuite, log *allocLog,
 	if err != nil {
 		return nil, err
 	}
-	built, err := armBuildSettings([]string{armHead}, bins)
+	built, err := armBuildSettings([]string{armHead}, bins, nil)
 	if err != nil {
 		return nil, err
 	}

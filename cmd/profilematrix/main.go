@@ -46,6 +46,7 @@ import (
 	"os"
 	"strings"
 
+	"github.com/syntaxir/bench/internal/probe"
 	"github.com/syntaxir/bench/internal/workloads"
 )
 
@@ -94,6 +95,9 @@ func main() {
 // runWithManifest runs the matrix with the workload manifest of dir, or with the checkout's
 // exported into a temporary directory, which it removes afterwards, when dir is empty.
 func runWithManifest(cfg config, dir string) error {
+	if err := probe.UseBuildFlags(cfg.Root); err != nil {
+		return err
+	}
 	if dir == "" {
 		tmp, err := os.MkdirTemp("", "sxir-workloads-")
 		if err != nil {

@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/syntaxir/bench/internal/journal"
+	"github.com/syntaxir/bench/internal/probe"
 	"github.com/syntaxir/bench/stats"
 )
 
@@ -131,8 +132,12 @@ func Main(corpus Corpus, args []string) error {
 	// stops resumes from its runs (Sweep.Done). Its manifest names what the runs measured; a
 	// rerun with another refuses to mix with them, unless -fresh.
 	commit, harnessCommit := gitHead(absRoot), gitHead(harness)
-	manifest := fmt.Sprintf("corpus=%s part=%s commit-sha=%s harness-sha=%s go=%s %s max=%d warm=%s cases=%s entrants=%s",
-		corpus.Name, *part, commit, harnessCommit, runtime.Version(), MachineID(), caps.InputBytes, *warm, *cases, *entrants)
+	goflags, err := probe.BuildFlags(absRoot)
+	if err != nil {
+		return err
+	}
+	manifest := fmt.Sprintf("corpus=%s part=%s commit-sha=%s harness-sha=%s go=%s goflags=%q %s max=%d warm=%s cases=%s entrants=%s",
+		corpus.Name, *part, commit, harnessCommit, runtime.Version(), probe.RecordedFlags(goflags), MachineID(), caps.InputBytes, *warm, *cases, *entrants)
 	j, atoms, notes, err := journal.Open(*out, manifest, *fresh)
 	if err != nil {
 		return err
