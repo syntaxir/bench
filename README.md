@@ -77,7 +77,8 @@ with the build flags that head declares (`hack/goflags`), and the results record
 settings of every timed binary. The runners of the `hostile` and `scaling` parts, `cmd/hostile`,
 `cmd/scaling` and `board exact` build the checkout with the same flags. Arms built differently are
 refused; when the difference is what the comparison is about, `-build-diff go` (the toolchain) or
-`-build-diff pgo` (the `-pgo` profile), or both separated by a comma, lets them run, and the headers
+`-build-diff pgo` (the profile: `-pgo`, or the `default.pgo` of a main package, compared by content and
+recorded as its hash or `off`), or both separated by a comma, lets them run, and the headers
 record it. `-parts` selects
 `go`, `gen`, `ts`, `matrix`, `wedge`, `size` and `alloc` (by default), `settings`, and the board's
 `hostile` and `scaling` parts; `-bench` and `-grammars` rerun some rows into `-rerun` files. The `go`

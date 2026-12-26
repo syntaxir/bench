@@ -7,22 +7,25 @@ import (
 	"strings"
 )
 
-// BuildSettings returns the toolchain, then the build settings that the binary at path records, without
-// those of the version control system and DefaultGODEBUG, which follow the revision that is measured
-// rather than the way it is built.
-func BuildSettings(path string) ([]string, error) {
+// BuildSettings returns the toolchain, then the build settings that the binary at path records, sorted,
+// and the profile pgo that it was built with (PGOProfile). They are sorted because the go command
+// records them in one order with a profile and in another without. It leaves out those of the version control system
+// and DefaultGODEBUG, which follow the revision that is measured rather than the way it is built, and
+// the recorded -pgo, a file name or a path of one arm.
+func BuildSettings(path, pgo string) ([]string, error) {
 	info, err := buildinfo.ReadFile(path)
 	if err != nil {
 		return nil, fmt.Errorf("reading the build information of %s: %w", path, err)
 	}
 	words := []string{info.GoVersion}
 	for _, s := range info.Settings {
-		if s.Key == "DefaultGODEBUG" || s.Key == "vcs" || strings.HasPrefix(s.Key, "vcs.") {
+		if s.Key == "DefaultGODEBUG" || s.Key == "-pgo" || s.Key == "vcs" || strings.HasPrefix(s.Key, "vcs.") {
 			continue
 		}
 		words = append(words, s.Key+"="+s.Value)
 	}
-	return words, nil
+	slices.Sort(words[1:])
+	return append(words, "-pgo="+pgo), nil
 }
 
 // The differences in how two arms are built that a comparison may be about, and so may allow.
@@ -59,10 +62,10 @@ func (b *Builds) required(settings []string) []string {
 	return out
 }
 
-// Add records the binary at path as the one that arm runs for name. It fails when an earlier arm of
-// name was built differently, which their comparison would measure.
-func (b *Builds) Add(arm, name, path string) error {
-	s, err := BuildSettings(path)
+// Add records the binary at path, built with the profile pgo, as the one that arm runs for name. It
+// fails when an earlier arm of name was built differently, which their comparison would measure.
+func (b *Builds) Add(arm, name, path, pgo string) error {
+	s, err := BuildSettings(path, pgo)
 	if err != nil {
 		return err
 	}
@@ -77,8 +80,8 @@ func (b *Builds) add(arm, name string, s []string) error {
 		}
 		b.names = append(b.names, name)
 	} else if first := groups[0]; !slices.Equal(b.required(first.settings), b.required(s)) {
-		return fmt.Errorf("the arms of %s differ in how they are built: %s has %q, %s has %q", name,
-			first.arms[0], strings.Join(first.settings, " "), arm, strings.Join(s, " "))
+		return fmt.Errorf("the arms of %s differ in how they are built: %s has %q, %s has %q; %s", name,
+			first.arms[0], strings.Join(first.settings, " "), arm, strings.Join(s, " "), allowedBy(first.settings, s))
 	}
 	i := slices.IndexFunc(groups, func(g buildGroup) bool { return slices.Equal(g.settings, s) })
 	if i < 0 {
@@ -89,6 +92,17 @@ func (b *Builds) add(arm, name string, s []string) error {
 	}
 	b.groups[name] = groups
 	return nil
+}
+
+// allowedBy says which -build-diff of timed lets arms built with x and y be compared.
+func allowedBy(x, y []string) string {
+	for _, allow := range [][]string{{DiffGo}, {DiffPGO}, {DiffGo, DiffPGO}} {
+		b := Builds{Allow: allow}
+		if slices.Equal(b.required(x), b.required(y)) {
+			return "-build-diff " + strings.Join(allow, ",") + " of timed allows it when the comparison is about that difference"
+		}
+	}
+	return "-build-diff of timed allows only another toolchain or profile"
 }
 
 // Lines returns a line per name and settings: the name, the arms that run it and the settings of their

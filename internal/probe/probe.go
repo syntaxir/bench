@@ -104,6 +104,11 @@ func main() {
 }
 `
 
+// ProgramEnv is the environment that BuildProgram builds in.
+func ProgramEnv() []string {
+	return []string{"GOWORK=off", "GOFLAGS=" + strings.TrimSpace(os.Getenv("GOFLAGS")+" -mod=mod")}
+}
+
 // BuildProgram builds a program with the source main, which imports the parser generated into genDir as
 // sizeprobe/gen, in a module of its own in dir, and returns the path of the stripped binary (built with
 // -trimpath) and its size. The module replaces syntaxir.dev/sxir, whose public packages the generated
@@ -132,7 +137,7 @@ replace %[1]s => %[2]s
 	}
 	out := filepath.Join(dir, "probe")
 	args := append([]string{"build", "-trimpath", "-ldflags=-s -w"}, buildFlags...)
-	if _, err := ExecOut(dir, []string{"GOWORK=off", "GOFLAGS=" + strings.TrimSpace(os.Getenv("GOFLAGS")+" -mod=mod")}, "go", append(args, "-o", out, ".")...); err != nil {
+	if _, err := ExecOut(dir, ProgramEnv(), "go", append(args, "-o", out, ".")...); err != nil {
 		return "", 0, err
 	}
 	st, err := os.Stat(out)

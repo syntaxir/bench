@@ -83,7 +83,7 @@ func captureFresh(c *timedConfig, prov *provenance, part, sweepPath, node, manif
 		return nil
 	}
 	var builds probe.Builds
-	built := func(arm, bin string) error { return builds.Add(arm, "parserun", bin) }
+	built := func(arm, bin, pgo string) error { return builds.Add(arm, "parserun", bin, pgo) }
 	if err := freshproc.Capture(corpus, c.harness, c.root, filepath.Join(c.work, "fresh-"+part), node, sweep, corpus.Warm, emit, input,
 		done, c.check, built); err != nil {
 		return nil, nil, err

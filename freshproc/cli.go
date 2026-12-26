@@ -132,12 +132,10 @@ func Main(corpus Corpus, args []string) error {
 	// stops resumes from its runs (Sweep.Done). Its manifest names what the runs measured; a
 	// rerun with another refuses to mix with them, unless -fresh.
 	commit, harnessCommit := gitHead(absRoot), gitHead(harness)
-	goflags, err := probe.BuildFlags(absRoot)
+	manifest, err := sweepManifest(corpus, *part, absRoot, commit, harnessCommit, caps, *warm, *cases, *entrants)
 	if err != nil {
 		return err
 	}
-	manifest := fmt.Sprintf("corpus=%s part=%s commit-sha=%s harness-sha=%s go=%s goflags=%q %s max=%d warm=%s cases=%s entrants=%s",
-		corpus.Name, *part, commit, harnessCommit, runtime.Version(), probe.RecordedFlags(goflags), MachineID(), caps.InputBytes, *warm, *cases, *entrants)
 	j, atoms, notes, err := journal.Open(*out, manifest, *fresh)
 	if err != nil {
 		return err
@@ -332,10 +330,10 @@ func parseRuns(data []byte) ([]Run, error) {
 // that CorpusUnits admits from the sweep, a parse repeated warm for warm after the first above 0.
 // Each run goes to emit, and the InputLine of each input that the runs parse to input. The runs of
 // done, of a part that stopped, are not run again (Sweep.Done), and check is called before every
-// round (Sweep.Check). built is called with the runners' binaries, head's and control's, before the
-// first run. It is how a capture of the board times a corpus.
+// round (Sweep.Check). built is called with the runners' binaries, head's and control's, and the
+// profile they are built with, before the first run. It is how a capture of the board times a corpus.
 func Capture(corpus Corpus, harness, root, work, node string, sweep []Run, warm time.Duration, emit func(Run) error, input func(string) error,
-	done []Run, check func() error, built func(arm, bin string) error) error {
+	done []Run, check func() error, built func(arm, bin, pgo string) error) error {
 	return capture(corpus, sweep, warm, func() (Sweep, Runner, error) {
 		rn, err := Prepare(harness, root, work, node)
 		if err != nil {
@@ -346,7 +344,7 @@ func Capture(corpus Corpus, harness, root, work, node string, sweep []Run, warm 
 			return Sweep{}, Runner{}, err
 		}
 		for _, a := range []struct{ arm, bin string }{{ArmHead, rn.Bin}, {ArmControl, control.Bin}} {
-			if err := built(a.arm, a.bin); err != nil {
+			if err := built(a.arm, a.bin, rn.PGO); err != nil {
 				return Sweep{}, Runner{}, err
 			}
 		}
@@ -405,4 +403,15 @@ func caseByID(cases []Case, id string) (Case, bool) {
 		}
 	}
 	return Case{}, false
+}
+
+// sweepManifest names what the runs of a sweep's journal measured, the build flags of the checkout at
+// root among them, so that a journal of other builds is not resumed.
+func sweepManifest(corpus Corpus, part, root, commit, harnessCommit string, caps Caps, warm time.Duration, cases, entrants string) (string, error) {
+	flags, err := probe.BuildFlags(root)
+	if err != nil {
+		return "", err
+	}
+	return fmt.Sprintf("corpus=%s part=%s commit-sha=%s harness-sha=%s go=%s goflags=%q %s max=%d warm=%s cases=%s entrants=%s",
+		corpus.Name, part, commit, harnessCommit, runtime.Version(), probe.RecordedFlags(flags), MachineID(), caps.InputBytes, warm, cases, entrants), nil
 }
