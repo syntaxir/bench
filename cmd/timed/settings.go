@@ -16,6 +16,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/syntaxir/bench/internal/probe"
 	"github.com/syntaxir/bench/internal/workloads"
 	"github.com/syntaxir/bench/stats"
 )
@@ -459,6 +460,9 @@ func staleCmd(args []string, w io.Writer) error {
 		return err
 	}
 	defer os.RemoveAll(tmp)
+	if err := probe.UseBuildFlags(*main); err != nil {
+		return err
+	}
 	m, err := workloads.Export(*main, tmp)
 	if err != nil {
 		return err

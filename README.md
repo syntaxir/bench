@@ -74,7 +74,11 @@ go run ./cmd/timed render                                               # rewrit
 Without `-head` a local checkout is measured as it is; any other revision is checked out into a
 temporary worktree, which is removed when the run ends, fails or is interrupted. Every arm is built
 with the build flags that head declares (`hack/goflags`), and the results record them with the build
-settings of every timed binary. `-parts` selects
+settings of every timed binary. The runners of the `hostile` and `scaling` parts, `cmd/hostile`,
+`cmd/scaling` and `board exact` build the checkout with the same flags. Arms built differently are
+refused; when the difference is what the comparison is about, `-build-diff go` (the toolchain) or
+`-build-diff pgo` (the `-pgo` profile), or both separated by a comma, lets them run, and the headers
+record it. `-parts` selects
 `go`, `gen`, `ts`, `matrix`, `wedge`, `size` and `alloc` (by default), `settings`, and the board's
 `hostile` and `scaling` parts; `-bench` and `-grammars` rerun some rows into `-rerun` files. The `go`
 part runs the benchmarks whose rows the board shows: `BenchmarkParse`, `BenchmarkRecognize` and

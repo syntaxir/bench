@@ -60,6 +60,8 @@ type timedConfig struct {
 	dir     string
 	fresh   bool
 	goflags string // the build flags of every arm (useBuildFlags)
+	// buildDiff are the differences in how the arms are built that the capture is about (-build-diff).
+	buildDiff []string
 	// commitSHA, harnessSHA and goVersion pin a capture's manifest; lock is the lock and window
 	// held, "" for an untimed capture.
 	commitSHA, harnessSHA, goVersion, lock string
@@ -300,7 +302,7 @@ func runGoSuites(c *timedConfig, part, manifest string, suites []goSuite, prov *
 		}
 		hashes[arm] = strings.Join(hs, " ")
 	}
-	built, err := armBuildSettings(c.arms(), bins)
+	built, err := armBuildSettings(c.arms(), bins, c.buildDiff)
 	if err != nil {
 		return nil, nil, err
 	}
