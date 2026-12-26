@@ -2,12 +2,13 @@ package freshproc
 
 import (
 	"fmt"
-	"github.com/syntaxir/bench/internal/probe"
 	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
+
+	"github.com/syntaxir/bench/internal/probe"
 )
 
 // Grammar is a grammar of the corpus.
@@ -141,7 +142,8 @@ func Prepare(harness, root, work, node string) (Runner, error) {
 	if err != nil {
 		return rn, err
 	}
-	env := append(os.Environ(), "GOWORK="+filepath.Join(dir, "go.work"), "GOFLAGS="+flags)
+	build := []string{"GOWORK=" + filepath.Join(dir, "go.work"), "GOFLAGS=" + flags}
+	env := append(os.Environ(), build...)
 	run := func(args ...string) error {
 		cmd := exec.Command("go", args...)
 		cmd.Dir, cmd.Env = dir, env
@@ -181,6 +183,9 @@ func Prepare(harness, root, work, node string) (Runner, error) {
 	}
 	rn.Bin = filepath.Join(work, "parserun.bin")
 	if err := run("build", "-o", rn.Bin, "."); err != nil {
+		return rn, err
+	}
+	if rn.PGO, err = probe.PGOProfile(dir, build, "."); err != nil {
 		return rn, err
 	}
 	// The runner's own tests, which need the checkout and so run here rather than with the

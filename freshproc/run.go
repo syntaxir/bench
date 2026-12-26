@@ -227,6 +227,7 @@ type Runner struct {
 	Bin            string
 	Node, TSScript string
 	TSDir          string
+	PGO            string // the profile that Bin is built with (probe.PGOProfile)
 }
 
 // command returns the command of one run of the entrant on the case's input in inputPath.

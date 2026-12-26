@@ -159,7 +159,11 @@ func run(cfg config, out, log io.Writer) error {
 	for _, g := range grammars {
 		for _, name := range names {
 			if p, ok := programs[g+"\x00"+name]; ok {
-				if err := builds.Add(name, g, p.bench); err != nil {
+				pgo, err := probe.PGOProfile(filepath.Dir(p.bench), probe.ProgramEnv(), ".")
+				if err != nil {
+					return err
+				}
+				if err := builds.Add(name, g, p.bench, pgo); err != nil {
 					return err
 				}
 			}

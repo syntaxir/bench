@@ -171,7 +171,7 @@ func captureCmd(args []string) error {
 	fl.StringVar(&o.grammars, "grammars", "", "the rows of the matrix part, comma-separated (default: every row of the manifest)")
 	fl.StringVar(&o.settings, "settings", "", "the flags of the settings part, comma-separated (default: every flag that reaches the generated Go parsers)")
 	fl.StringVar(&o.profiles, "profiles", "", "the profiles of the settings part, comma-separated (default: every profile)")
-	fl.StringVar(&o.buildDiff, "build-diff", "", "differences in how the arms are built that the comparison is about, comma-separated: go (the toolchain), pgo (the -pgo profile); arms that differ so run, and the headers record it (default: arms built differently are refused)")
+	fl.StringVar(&o.buildDiff, "build-diff", "", "differences in how the arms are built that the comparison is about, comma-separated: go (the toolchain), pgo (the profile each arm is built with: -pgo, or the default.pgo of a main package); arms that differ so run, and the headers record it (default: arms built differently are refused)")
 	fl.BoolVar(&o.force, "force", false, "measure without the exclusive lock, window and power guard; the headers mark the results as unlocked and invalid, and release refuses them")
 	fl.BoolVar(&o.fresh, "fresh", false, "measure every selected part over instead of resuming the capture in -dir")
 	fl.StringVar(&o.node, "node", "node", "the Node.js executable for the TypeScript measurements (24 or later)")
@@ -271,6 +271,28 @@ func (o options) resultsName(part, name string) string {
 // errRejected marks a capture with a part whose A/A spread exceeds the limit.
 var errRejected = errors.New("rejected")
 
+// newTimedConfig returns the configuration of a capture of the checkouts in work, and sets the build
+// flags of this process to those of head, for the builds of every arm.
+func newTimedConfig(o options, harness string, checkouts arms, work, dir string) (*timedConfig, error) {
+	buildDiff, err := parseBuildDiff(o.buildDiff, o.base)
+	if err != nil {
+		return nil, err
+	}
+	root := checkouts.head
+	goflags, err := useBuildFlags(root)
+	if err != nil {
+		return nil, err
+	}
+	goVersion, err := exec.Command("go", "env", "GOVERSION").Output()
+	if err != nil {
+		return nil, err
+	}
+	return &timedConfig{harness: harness, root: root, baseRoot: checkouts.base, work: work, rounds: o.rounds,
+		benchtime: o.benchtime, bench: o.bench, grammars: o.grammars, dir: dir, fresh: o.fresh,
+		commitSHA: gitOutput(root, "rev-parse", "HEAD"), harnessSHA: gitOutput(harness, "rev-parse", "HEAD"),
+		goVersion: strings.TrimSpace(string(goVersion)), goflags: goflags, buildDiff: buildDiff}, nil
+}
+
 // capture checks out the arms, runs the selected parts and saves their results in dir. A timed part
 // whose A/A spread exceeds the limit is saved as a .rejected.txt file, and capture then returns an
 // error.
@@ -341,22 +363,12 @@ func capture(harness, dir string, o options) error {
 	}
 	root := checkouts.head
 	commit := describeCommit(root)
-	buildDiff, err := parseBuildDiff(o.buildDiff, o.base)
+	c, err := newTimedConfig(o, harness, checkouts, work, dir)
 	if err != nil {
 		return err
 	}
-	goflags, err := useBuildFlags(root)
-	if err != nil {
-		return err
-	}
-	goVersion, err := exec.Command("go", "env", "GOVERSION").Output()
-	if err != nil {
-		return err
-	}
-	c := &timedConfig{harness: harness, root: root, baseRoot: checkouts.base, work: work, rounds: o.rounds,
-		benchtime: o.benchtime, bench: o.bench, grammars: o.grammars, dir: dir, fresh: o.fresh,
-		commitSHA: gitOutput(root, "rev-parse", "HEAD"), harnessSHA: gitOutput(harness, "rev-parse", "HEAD"),
-		goVersion: strings.TrimSpace(string(goVersion)), goflags: goflags, buildDiff: buildDiff, lock: lock}
+	c.lock = lock
+	goflags, buildDiff := c.goflags, c.buildDiff
 	if timed && !o.force {
 		// A capture that loses its lock or its window, or whose power goes bad, stops before its
 		// next round, and resumes in another window from its journals.

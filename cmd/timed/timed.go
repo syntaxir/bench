@@ -156,6 +156,14 @@ func (c *timedConfig) suiteEnv(arm string, s goSuite) []string {
 	return nil
 }
 
+// profiles returns the profile that the test binary of each package of suites is built with, by arm.
+func (c *timedConfig) profiles(suites []goSuite) func(arm, pkg string) (string, error) {
+	return func(arm, pkg string) (string, error) {
+		i := slices.IndexFunc(suites, func(s goSuite) bool { return s.pkg == pkg })
+		return probe.PGOProfile(c.suiteDir(arm, suites[i]), c.suiteEnv(arm, suites[i]), ".")
+	}
+}
+
 // importPath returns the import path of a suite's package, as go test prints it.
 func (s goSuite) importPath() string {
 	if s.wedge {
@@ -302,7 +310,7 @@ func runGoSuites(c *timedConfig, part, manifest string, suites []goSuite, prov *
 		}
 		hashes[arm] = strings.Join(hs, " ")
 	}
-	built, err := armBuildSettings(c.arms(), bins, c.buildDiff)
+	built, err := armBuildSettings(c.arms(), bins, c.profiles(suites), c.buildDiff)
 	if err != nil {
 		return nil, nil, err
 	}
