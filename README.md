@@ -112,7 +112,8 @@ A capture that stops is run again with the same arguments and goes on where it s
 writes a journal into `-dir` (`journal-PART.jsonl`, and the sweep's `-out`), one line per finished
 process or run, written whole and synced to the disk; a line that the stop cut short is dropped.
 The journal's first line is a manifest of what the part measures (the commits of the checkout and
-the harness, the toolchain, the machine and the method's parameters), and a part with another
+the harness, the toolchain, the build flags and the profiles they give, the machine and the method's
+parameters), and a part with another
 manifest refuses to mix with it; each part carries its own manifest, so a capture needs none of its
 own. The failures at the end of a stopped part's journal, which may have stopped it, are tried
 again rather than replayed, and a retry replaces the failure in the journal, so that every value

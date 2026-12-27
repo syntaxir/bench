@@ -12,18 +12,24 @@ import (
 )
 
 // TestSweepManifestNamesTheBuildFlags pins that a sweep's journal names the build flags of its
-// runners, and that a journal of a manifest without them is not resumed.
+// runners and their profile, and that a journal of a manifest without them is not resumed.
 func TestSweepManifestNamesTheBuildFlags(t *testing.T) {
 	root := t.TempDir()
 	t.Setenv("GOFLAGS", "")
+	profile := "off"
 	manifest := func() string {
-		m, err := sweepManifest(Corpus{Name: "c"}, "sweep", root, "a", "b", DefaultCaps, time.Second, "", "")
+		m, err := sweepManifest(Corpus{Name: "c"}, "sweep", root, profile, "a", "b", DefaultCaps, time.Second, "", "")
 		if err != nil {
 			t.Fatal(err)
 		}
 		return m
 	}
 	plain := manifest()
+	profile = "sha256:1"
+	if manifest() == plain {
+		t.Errorf("manifest %q does not name the profile", plain)
+	}
+	profile = "off"
 	script := filepath.Join(root, filepath.FromSlash(probe.BuildFlagsScript))
 	if err := os.MkdirAll(filepath.Dir(script), 0o755); err != nil {
 		t.Fatal(err)

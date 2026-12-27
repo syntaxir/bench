@@ -96,11 +96,13 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
 	"github.com/syntaxir/bench/freshproc"
 	"github.com/syntaxir/bench/internal/journal"
+	"github.com/syntaxir/bench/internal/probe"
 	"github.com/syntaxir/bench/stats"
 )
 
@@ -283,6 +285,10 @@ func newTimedConfig(o options, harness string, checkouts arms, work, dir string)
 	if err != nil {
 		return nil, err
 	}
+	pgo, err := probe.FlagsProfile(root, nil)
+	if err != nil {
+		return nil, err
+	}
 	goVersion, err := exec.Command("go", "env", "GOVERSION").Output()
 	if err != nil {
 		return nil, err
@@ -290,7 +296,7 @@ func newTimedConfig(o options, harness string, checkouts arms, work, dir string)
 	return &timedConfig{harness: harness, root: root, baseRoot: checkouts.base, work: work, rounds: o.rounds,
 		benchtime: o.benchtime, bench: o.bench, grammars: o.grammars, dir: dir, fresh: o.fresh,
 		commitSHA: gitOutput(root, "rev-parse", "HEAD"), harnessSHA: gitOutput(harness, "rev-parse", "HEAD"),
-		goVersion: strings.TrimSpace(string(goVersion)), goflags: goflags, buildDiff: buildDiff}, nil
+		goVersion: strings.TrimSpace(string(goVersion)), goflags: goflags, pgo: pgo, buildDiff: buildDiff}, nil
 }
 
 // capture checks out the arms, runs the selected parts and saves their results in dir. A timed part
@@ -443,7 +449,10 @@ func capture(harness, dir string, o options) error {
 		return p
 	}
 	goPart := func(part, name, title string, suites []goSuite, cfg *timedConfig) error {
-		manifest := cfg.captureManifest(part)
+		manifest, err := cfg.suiteManifest(part, cfg.arms(), suites)
+		if err != nil {
+			return err
+		}
 		if ok, err := keep(name, manifest, title, timedData); ok || err != nil {
 			return err
 		}
@@ -653,18 +662,25 @@ func capture(harness, dir string, o options) error {
 			return err
 		}
 	}
-	if _, ok := c.kept("results-alloc.txt", c.captureManifest("alloc")); selected["alloc"] && !ok {
+	var allocManifest string
+	if selected["alloc"] {
 		// The board's Go rows of the go and wedge parts, untimed, with the collector off.
 		if !selected["wedge"] {
 			if err := prepareWedge(c, armHead); err != nil {
 				return err
 			}
 		}
+		allocManifest, err = c.suiteManifest("alloc", []string{armHead}, append(slices.Clone(goSuites), wedgeSuites...))
+		if err != nil {
+			return err
+		}
+	}
+	if _, ok := c.kept("results-alloc.txt", allocManifest); selected["alloc"] && !ok {
 		prov := newProv()
 		prov.arms, prov.baseRev, prov.rounds = []string{armHead}, "", 0
 		// The alloc part is untimed: its journal notes no window, and it needs neither the lock nor
 		// the power, but its counts depend on the build, so the pins are checked before every row.
-		aj, atoms, err := (&timedConfig{dir: c.dir, fresh: c.fresh}).openJournal("alloc", c.captureManifest("alloc"))
+		aj, atoms, err := (&timedConfig{dir: c.dir, fresh: c.fresh}).openJournal("alloc", allocManifest)
 		if err != nil {
 			return err
 		}
@@ -683,7 +699,7 @@ func capture(harness, dir string, o options) error {
 		}
 		prov.measured()
 		prov.extra = append(prov.extra, allocMethod)
-		if err := save("results-alloc.txt", "alloc", c.captureManifest("alloc"), prov, body, nil); err != nil {
+		if err := save("results-alloc.txt", "alloc", allocManifest, prov, body, nil); err != nil {
 			return err
 		}
 	}

@@ -132,7 +132,7 @@ func Main(corpus Corpus, args []string) error {
 	// stops resumes from its runs (Sweep.Done). Its manifest names what the runs measured; a
 	// rerun with another refuses to mix with them, unless -fresh.
 	commit, harnessCommit := gitHead(absRoot), gitHead(harness)
-	manifest, err := sweepManifest(corpus, *part, absRoot, commit, harnessCommit, caps, *warm, *cases, *entrants)
+	manifest, err := sweepManifest(corpus, *part, absRoot, rn.PGO, commit, harnessCommit, caps, *warm, *cases, *entrants)
 	if err != nil {
 		return err
 	}
@@ -406,12 +406,12 @@ func caseByID(cases []Case, id string) (Case, bool) {
 }
 
 // sweepManifest names what the runs of a sweep's journal measured, the build flags of the checkout at
-// root among them, so that a journal of other builds is not resumed.
-func sweepManifest(corpus Corpus, part, root, commit, harnessCommit string, caps Caps, warm time.Duration, cases, entrants string) (string, error) {
+// root and the profile pgo of the runner among them, so that a journal of other builds is not resumed.
+func sweepManifest(corpus Corpus, part, root, pgo, commit, harnessCommit string, caps Caps, warm time.Duration, cases, entrants string) (string, error) {
 	flags, err := probe.BuildFlags(root)
 	if err != nil {
 		return "", err
 	}
-	return fmt.Sprintf("corpus=%s part=%s commit-sha=%s harness-sha=%s go=%s goflags=%q %s max=%d warm=%s cases=%s entrants=%s",
-		corpus.Name, part, commit, harnessCommit, runtime.Version(), probe.RecordedFlags(flags), MachineID(), caps.InputBytes, warm, cases, entrants), nil
+	return fmt.Sprintf("corpus=%s part=%s commit-sha=%s harness-sha=%s go=%s goflags=%q pgo=%s %s max=%d warm=%s cases=%s entrants=%s",
+		corpus.Name, part, commit, harnessCommit, runtime.Version(), probe.RecordedFlags(flags), pgo, MachineID(), caps.InputBytes, warm, cases, entrants), nil
 }
