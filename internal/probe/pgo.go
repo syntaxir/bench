@@ -36,21 +36,32 @@ func PGOProfile(dir string, env []string, pkg string, args ...string) (string, e
 		if name != "main" {
 			return "off", nil
 		}
-		value = filepath.Join(pkgDir, "default.pgo")
-		if _, err := os.Stat(value); errors.Is(err, fs.ErrNotExist) {
-			return "off", nil
-		}
+		return DefaultProfile(pkgDir)
 	}
 	return profileHash(dir, value)
 }
 
+// DefaultProfile returns the profile that -pgo=auto gives the main package in pkgDir: "sha256:"
+// and the hash of the content of its default.pgo, or "off" when it has none.
+func DefaultProfile(pkgDir string) (string, error) {
+	path := filepath.Join(pkgDir, "default.pgo")
+	if _, err := os.Stat(path); errors.Is(err, fs.ErrNotExist) {
+		return "off", nil
+	}
+	return profileHash(pkgDir, path)
+}
+
 // FlagsProfile returns the profile that the build flags of the go command in dir with env name for
 // every package: "off", "sha256:" and the hash of the content of the profile they give, or "auto",
-// the default.pgo of each main package.
+// the default.pgo of each main package. It refuses a relative path: the go command reads it from
+// the directory it runs in, so the builds of several directories would read different files.
 func FlagsProfile(dir string, env []string) (string, error) {
 	value, err := pgoFlag(dir, env, nil)
 	if err != nil || value == "off" || value == "auto" {
 		return value, err
+	}
+	if !filepath.IsAbs(value) {
+		return "", fmt.Errorf("-pgo=%s in the build flags names a file relative to the directory of each go command: give an absolute path", value)
 	}
 	return profileHash(dir, value)
 }

@@ -88,8 +88,6 @@ package main
 
 import (
 	"bytes"
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
 	"flag"
 	"fmt"
@@ -590,8 +588,10 @@ func capture(harness, dir string, o options) error {
 		if err != nil {
 			return err
 		}
-		sum := sha256.Sum256(sweep)
-		manifest := c.captureManifest(p, "warm="+o.warm.String(), "sweep=sha256:"+hex.EncodeToString(sum[:]), "corpus-rule="+freshCorpus(p).Rule.String())
+		manifest, err := c.freshManifest(p, o.warm, sweep)
+		if err != nil {
+			return err
+		}
 		title := "Fresh-process runs, " + p + " (" + freshParts[p] + ")"
 		ok, err := keep(freshParts[p], manifest, title, func(data []byte) (*analysis, error) {
 			runs, err := freshproc.ReadRuns(data)
@@ -666,7 +666,7 @@ func capture(harness, dir string, o options) error {
 	if selected["alloc"] {
 		// The board's Go rows of the go and wedge parts, untimed, with the collector off.
 		if !selected["wedge"] {
-			if err := prepareWedge(c, armHead); err != nil {
+			if err := layoutWedge(c, armHead); err != nil {
 				return err
 			}
 		}
@@ -676,6 +676,11 @@ func capture(harness, dir string, o options) error {
 		}
 	}
 	if _, ok := c.kept("results-alloc.txt", allocManifest); selected["alloc"] && !ok {
+		if !selected["wedge"] {
+			if err := generateWedge(c, armHead); err != nil {
+				return err
+			}
+		}
 		prov := newProv()
 		prov.arms, prov.baseRev, prov.rounds = []string{armHead}, "", 0
 		// The alloc part is untimed: its journal notes no window, and it needs neither the lock nor

@@ -16,20 +16,31 @@ const wedgeModule = "github.com/syntaxir/bench/wedge"
 // wedgeSuites are the benchmarks of the wedge part.
 var wedgeSuites = []goSuite{{pkg: ".", pattern: "^BenchmarkWedge$", wedge: true}}
 
-// prepareWedge copies the wedge module into the work directory for an arm (head or base), with a
-// go.work that resolves syntaxir.dev/sxir to the arm's checkout, and regenerates its parsers there
-// with go generate: the SyntaxIR parsers with the arm's sxir command, so that each arm measures the
-// parsers that its own generator writes. The other tools' parsers are regenerated at the versions
-// that wedge/go.mod pins, which leaves them as they are.
+// prepareWedge lays out the wedge of an arm (head or base) and generates its parsers.
 func prepareWedge(c *timedConfig, arm string) error {
+	if err := layoutWedge(c, arm); err != nil {
+		return err
+	}
+	return generateWedge(c, arm)
+}
+
+// layoutWedge copies the wedge module into the work directory for an arm, with a go.work that
+// resolves syntaxir.dev/sxir to the arm's checkout. The go command can then name its packages and
+// their profiles.
+func layoutWedge(c *timedConfig, arm string) error {
 	dir := filepath.Join(c.work, "wedge", arm)
 	if err := copyTree(filepath.Join(c.harness, "wedge"), dir); err != nil {
 		return err
 	}
 	work := wedgeWork(c.srcRoot(arm))
-	if err := os.WriteFile(filepath.Join(dir, "go.work"), []byte(work), 0o644); err != nil {
-		return err
-	}
+	return os.WriteFile(filepath.Join(dir, "go.work"), []byte(work), 0o644)
+}
+
+// generateWedge regenerates the parsers of the laid-out wedge of an arm with go generate: the SyntaxIR parsers with the arm's sxir command, so that each arm measures the
+// parsers that its own generator writes. The other tools' parsers are regenerated at the versions
+// that wedge/go.mod pins, which leaves them as they are.
+func generateWedge(c *timedConfig, arm string) error {
+	dir := filepath.Join(c.work, "wedge", arm)
 	fmt.Fprintf(os.Stderr, "generating the wedge parsers for %s\n", arm)
 	if _, err := execOut(dir, []string{"GOWORK=" + filepath.Join(dir, "go.work")}, "go", "generate", "."); err != nil {
 		return fmt.Errorf("generating the wedge parsers for %s: %w", arm, err)
