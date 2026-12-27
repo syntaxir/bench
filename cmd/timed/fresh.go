@@ -2,6 +2,8 @@ package main
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -28,6 +30,22 @@ func freshCorpus(part string) freshproc.Corpus {
 		return hostile.Corpus()
 	}
 	return scaling.Corpus()
+}
+
+// freshManifest returns the manifest of a fresh-process part that runs the runs of sweep: the
+// capture's manifest, the parameters of its runs and the profile that the runner is built with. The
+// runner is the main package of parserun, built from the harness's working tree.
+func (c *timedConfig) freshManifest(part string, warm time.Duration, sweep []byte) (string, error) {
+	runner := c.pgo
+	if runner == "auto" {
+		var err error
+		if runner, err = probe.DefaultProfile(filepath.Join(c.harness, "parserun")); err != nil {
+			return "", fmt.Errorf("the profile of the runner: %w", err)
+		}
+	}
+	sum := sha256.Sum256(sweep)
+	return c.captureManifest(part, "warm="+warm.String(), "sweep=sha256:"+hex.EncodeToString(sum[:]),
+		"corpus-rule="+freshCorpus(part).Rule.String(), "runner-pgo="+runner), nil
 }
 
 // captureFresh times a fresh-process part on head's checkout from the runs of its sweep, which
