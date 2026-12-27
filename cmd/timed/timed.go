@@ -60,6 +60,7 @@ type timedConfig struct {
 	dir     string
 	fresh   bool
 	goflags string // the build flags of every arm (useBuildFlags)
+	pgo     string // the profile that the build flags name (probe.FlagsProfile)
 	// buildDiff are the differences in how the arms are built that the capture is about (-build-diff).
 	buildDiff []string
 	// commitSHA, harnessSHA and goVersion pin a capture's manifest; lock is the lock and window
@@ -162,6 +163,23 @@ func (c *timedConfig) profiles(suites []goSuite) func(arm, pkg string) (string, 
 		i := slices.IndexFunc(suites, func(s goSuite) bool { return s.pkg == pkg })
 		return probe.PGOProfile(c.suiteDir(arm, suites[i]), c.suiteEnv(arm, suites[i]), ".")
 	}
+}
+
+// suiteManifest returns the manifest of a part that times the test binaries of suites in arms: the
+// capture's manifest and the profile that each binary is built with, which a default.pgo of a
+// working tree can change between a capture and its resume.
+func (c *timedConfig) suiteManifest(part string, arms []string, suites []goSuite) (string, error) {
+	var profiles []string
+	for _, arm := range arms {
+		for _, s := range suites {
+			pgo, err := probe.PGOProfile(c.suiteDir(arm, s), c.suiteEnv(arm, s), ".")
+			if err != nil {
+				return "", fmt.Errorf("the profile of the %s binary of %s: %w", arm, s.importPath(), err)
+			}
+			profiles = append(profiles, arm+":"+s.importPath()+"="+pgo)
+		}
+	}
+	return c.captureManifest(part, "profiles="+strings.Join(profiles, ",")), nil
 }
 
 // importPath returns the import path of a suite's package, as go test prints it.

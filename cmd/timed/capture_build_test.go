@@ -94,17 +94,17 @@ func TestStaleTakesBuildFlags(t *testing.T) {
 // TestCaptureManifestNamesTheBuilds pins that a journal or results file of other build flags or
 // allowed differences, or of a capture that recorded none, is not of this capture.
 func TestCaptureManifestNamesTheBuilds(t *testing.T) {
-	c := &timedConfig{dir: t.TempDir(), goflags: "-trimpath", buildDiff: []string{probe.DiffPGO}}
+	c := &timedConfig{dir: t.TempDir(), goflags: "-trimpath", pgo: "off", buildDiff: []string{probe.DiffPGO}}
 	manifest := c.captureManifest("go")
 	for name, other := range map[string]*timedConfig{
-		"other flags":      {goflags: "", buildDiff: c.buildDiff},
-		"other difference": {goflags: c.goflags},
+		"other flags":      {goflags: "", pgo: c.pgo, buildDiff: c.buildDiff},
+		"other difference": {goflags: c.goflags, pgo: c.pgo},
 	} {
 		if other.captureManifest("go") == manifest {
 			t.Errorf("%s: the manifest does not change: %s", name, manifest)
 		}
 	}
-	old := strings.Replace(manifest, " goflags=-trimpath build-diff=pgo", "", 1)
+	old := strings.Replace(manifest, " goflags=-trimpath pgo=off build-diff=pgo", "", 1)
 	if old == manifest {
 		t.Fatalf("the manifest names no goflags= and build-diff=: %s", manifest)
 	}
@@ -113,5 +113,57 @@ func TestCaptureManifestNamesTheBuilds(t *testing.T) {
 	}
 	if _, ok := c.kept("results.txt", manifest); ok {
 		t.Error("a results file of an old manifest is kept")
+	}
+}
+
+// TestCaptureManifestNamesTheProfiles pins that a changed profile, a default.pgo of a suite's package
+// or the file that -pgo of the build flags names, changes the manifest, so that a resumed capture
+// refuses its journals.
+func TestCaptureManifestNamesTheProfiles(t *testing.T) {
+	profile := func() []byte {
+		var b bytes.Buffer
+		if err := pprof.StartCPUProfile(&b); err != nil {
+			t.Fatal(err)
+		}
+		for start := time.Now(); time.Since(start) < 200*time.Millisecond; {
+		}
+		pprof.StopCPUProfile()
+		return b.Bytes()
+	}
+	a, b := profile(), profile()
+	t.Setenv("GOWORK", "off")
+	root := checkoutOfMain(t, a)
+	outside := filepath.Join(t.TempDir(), "outside.pgo")
+	write := func(path string, data []byte) {
+		if err := os.WriteFile(path, data, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	suites := []goSuite{{pkg: "./cmd"}}
+	manifests := func(goflags string) (flags, suite string) {
+		t.Setenv("GOFLAGS", goflags)
+		c, err := newTimedConfig(options{rounds: 1}, t.TempDir(), arms{head: root}, t.TempDir(), t.TempDir())
+		if err != nil {
+			t.Fatal(err)
+		}
+		suite, err = c.suiteManifest("go", c.arms(), suites)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return c.captureManifest("ts"), suite
+	}
+
+	_, before := manifests("")
+	write(filepath.Join(root, "cmd", "default.pgo"), b)
+	if _, after := manifests(""); after == before {
+		t.Errorf("another default.pgo does not change the manifest: %s", after)
+	}
+
+	write(outside, a)
+	flagsBefore, suiteBefore := manifests("-pgo=" + outside)
+	write(outside, b)
+	flagsAfter, suiteAfter := manifests("-pgo=" + outside)
+	if flagsAfter == flagsBefore || suiteAfter == suiteBefore {
+		t.Errorf("another content of -pgo does not change the manifests: %s; %s", flagsAfter, suiteAfter)
 	}
 }
