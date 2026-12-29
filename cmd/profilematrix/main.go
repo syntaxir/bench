@@ -26,7 +26,8 @@
 // it robust against other load but not immune; run it under the benchmark lock of the machine.
 //
 //	ns_op, b_op, allocs_op   testing.Benchmark of one pass
-//	retained                 live heap held by the results of a pass, after three collections
+//	retained                 live heap held by the results of a pass, after three collections: per input
+//	                         the median of five parses, summed over the inputs
 //	rss                      peak resident set size of the measuring process
 //	gc_share                 share of the CPU time that went to garbage collection
 //	src_bytes, bin_bytes     size of parser.go and of a stripped program calling ParseValue

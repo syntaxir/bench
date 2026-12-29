@@ -11,7 +11,9 @@ package main
 //	ns         time of one pass (or, for the incremental program, of one edit and reparse), in nanoseconds
 //	bytes      bytes allocated by one pass
 //	allocs     allocations of one pass
-//	retained   live heap that the results of one pass hold, after three collections (0 where not measured)
+//	retained   live heap that the results of one pass hold: the sum over the inputs of what the result
+//	           of one parse holds after three collections, the median of retainedRuns parses of each
+//	           input (0 where not measured)
 //	gc_share   the share of the CPU time of the benchmark that went to garbage collection
 //
 // benchMain parses each FILE, keeps those that parse without an error, and times a pass over all of
@@ -27,6 +29,7 @@ import (
 	"os"
 	"runtime"
 	"runtime/metrics"
+	"slices"
 	"strings"
 	"testing"
 
@@ -49,6 +52,12 @@ func heap() uint64 {
 	var m runtime.MemStats
 	runtime.ReadMemStats(&m)
 	return m.HeapAlloc
+}
+
+// median sorts v and returns its middle value.
+func median(v []int64) int64 {
+	slices.Sort(v)
+	return v[len(v)/2]
 }
 
 func cpu() (gc, total float64) {
@@ -105,6 +114,26 @@ var _ = strings.NewReader
 `
 
 const benchMain = benchHead + `
+// retainedRuns is how often the retained heap of an input is measured; it is odd.
+const retainedRuns = 5
+
+// retained is the live heap that the result of one parse of in holds. It is the median of
+// retainedRuns parses, each between its own collections: the runtime now and then allocates or
+// frees a few kilobytes of its own between the two readings of the heap, so a single measurement
+// is off by about 5 KB, and the parent keeps the least value of its rounds, so that a single low one
+// would decide the cell.
+func retained(in string) int64 {
+	var d [retainedRuns]int64
+	for i := range d {
+		before := heap()
+		var v any
+		v, _ = p.ParseValue(in)
+		d[i] = int64(heap()) - int64(before)
+		runtime.KeepAlive(v)
+	}
+	return median(d[:])
+}
+
 func main() {
 	if len(os.Args) < 3 {
 		fmt.Fprintln(os.Stderr, "usage: probe BENCHTIME FILE...")
@@ -125,14 +154,9 @@ func main() {
 		os.Exit(2)
 	}
 	res := result{Inputs: len(inputs)}
-	before := heap()
-	held := make([]any, len(inputs))
-	for i, in := range inputs {
-		held[i], _ = p.ParseValue(in)
+	for _, in := range inputs {
+		res.Retained += retained(in)
 	}
-	res.Retained = int64(heap()) - int64(before)
-	runtime.KeepAlive(held)
-	held = nil
 	bench(&res, func() {
 		for _, in := range inputs {
 			p.ParseValue(in)
