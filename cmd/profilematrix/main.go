@@ -13,17 +13,21 @@
 // temporary directory. The checkout is used through its sxir command and public packages only.
 //
 // A variant is NAME=ARGS, where ARGS are options of sxir gen added to the options of the row (they
-// may be empty). The first variant is the baseline; the ratios are relative to it. -control adds a
-// copy of the baseline under the name "control": its ratios show the noise of the machine, and the
-// deterministic metrics must equal the baseline's.
+// may be empty). The first variant is the baseline; the ratios are relative to it. -control adds
+// the code of the baseline again under the name "control": its ratios show the noise of the
+// measurement, and the deterministic metrics must equal the baseline's.
+//
+// Every variant is measured, in each round, by a program whose functions the linker puts in an order of
+// their own (-randlayout; see internal/probe/layout.go), the control's too, so that the spread of the
+// rounds holds the effect of the code's placement, which one binary would hide.
 //
 // The rows of the manifest are the language grammars, measured by parsing every input that parses
 // without an error (one pass parses all of them), and csv-incremental and csv-stream, which generate
 // the CSV parser with -document or -stream and measure an edit in the middle of a 50000-record file
 // followed by a reparse, and the parse of the file as a stream of records. A variant whose generated
 // Go parser is byte-identical to the baseline's for a row is listed as "noeffect" and is neither
-// built nor measured there (the control always is). Time is the minimum over the rounds, which makes
-// it robust against other load but not immune; run it under the benchmark lock of the machine.
+// built nor measured there (the control always is). Time is the median over the rounds: their
+// minimum would be the time of the luckiest placement. It is not immune to other load; run it under the benchmark lock of the machine.
 //
 //	ns_op, b_op, allocs_op   testing.Benchmark of one pass
 //	retained                 live heap held by the results of a pass, after three collections: per input
@@ -36,7 +40,7 @@
 //
 // The output has one "cell GRAMMAR VARIANT METRIC VALUE" line per value, then one
 // "sample GRAMMAR VARIANT ROUND ns_op VALUE" line per measurement, the time of each round from which
-// ns_op is the minimum (go run ./cmd/timed analyzes these), then a table of ratios to the baseline
+// ns_op is the median (go run ./cmd/timed analyzes these), then a table of ratios to the baseline
 // per metric.
 package main
 
@@ -61,9 +65,9 @@ func main() {
 	root := flag.String("root", "", "the root of the SyntaxIR checkout to measure (required)")
 	manifest := flag.String("manifest", "", "a directory with the checkout's exported workload manifest (default: export it into a temporary directory)")
 	grammars := flag.String("grammars", "", "rows to measure, comma-separated (default: every row of the manifest)")
-	rounds := flag.Int("rounds", 8, "rounds of measurements; the minimum time is kept")
+	rounds := flag.Int("rounds", 8, "rounds of measurements; the median time is kept, and each round links the programs in another function order")
 	benchtime := flag.String("benchtime", "300ms", "the -benchtime of each measurement")
-	control := flag.Bool("control", false, "add a copy of the baseline named control")
+	control := flag.Bool("control", false, "measure the baseline once more under the name control")
 	ts := flag.Bool("ts", false, "also record the sizes of the generated TypeScript parsers")
 	work := flag.String("work", "", "directory for generated files (default: a temporary one, removed afterwards)")
 	builds := flag.String("builds", "", "a file to write the build settings of the measuring programs to, a line per row")

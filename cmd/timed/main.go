@@ -66,8 +66,10 @@
 // -parts selects the parts (default all but settings, which -settings and -profiles narrow, and the
 // board's hostile and scaling parts, which run with -continuation and their sweeps) and
 // keeps the files of the others. The timed parts (go, gen, ts, matrix, wedge) run in interleaved,
-// rotated rounds with an A/A control arm, a byte-identical copy of the measured binaries, and with
-// -base a base arm built from that revision. The rounds are -rounds (at least 20 for a landing
+// rotated rounds with an A/A control arm, the same code as head, and with -base a base arm built from
+// that revision. The Go binary of every arm and round has a function order of its own (-randlayout of
+// the linker, internal/probe/layout.go; the layouts line of the header), so that the rounds and the
+// A/A spread hold the effect of the placement of the code. The rounds are -rounds (at least 20 for a landing
 // claim), or with -continuation, for the board, the board's continuation rule: 6 to 20 rounds per
 // unit, more while a row's interval is wide, its A/A ratio off or its interval overlaps a ranked
 // neighbour's (board.PlaceRow), with the rule and the rounds each unit took in the header. A timed part whose geomean A/A ratio is more than 1.5% from 1

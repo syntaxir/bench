@@ -53,11 +53,11 @@ func TestArmBuildSettings(t *testing.T) {
 	trimmed, plain := build("a", "-trimpath"), build("b")
 	arms := []string{armHead, armBase}
 	off := func(string, string) (string, error) { return "off", nil }
-	lines, err := armBuildSettings(arms, map[string]map[string]string{armHead: {"p": trimmed}, armBase: {"p": trimmed}}, off, nil)
+	lines, err := armBuildSettings(arms, testBins{armHead: {"p": {trimmed}}, armBase: {"p": {trimmed}}}, off, nil)
 	if err != nil || len(lines) != 1 || !strings.Contains(lines[0], "p [head, base] ") || !strings.Contains(lines[0], "-trimpath=true") {
 		t.Errorf("arms built alike: %q %v", lines, err)
 	}
-	if _, err := armBuildSettings(arms, map[string]map[string]string{armHead: {"p": trimmed}, armBase: {"p": plain}}, off, nil); err == nil || !strings.Contains(err.Error(), "differ") {
+	if _, err := armBuildSettings(arms, testBins{armHead: {"p": {trimmed}}, armBase: {"p": {plain}}}, off, nil); err == nil || !strings.Contains(err.Error(), "differ") {
 		t.Errorf("arms built differently: %v, want a refusal", err)
 	}
 }

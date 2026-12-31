@@ -10,8 +10,9 @@ import (
 // BuildSettings returns the toolchain, then the build settings that the binary at path records, sorted,
 // and the profile pgo that it was built with (PGOProfile). They are sorted because the go command
 // records them in one order with a profile and in another without. It leaves out those of the version control system
-// and DefaultGODEBUG, which follow the revision that is measured rather than the way it is built, and
-// the recorded -pgo, a file name or a path of one arm.
+// and DefaultGODEBUG, which follow the revision that is measured rather than the way it is built, the
+// recorded -pgo, a file name or a path of one arm, and the function order of LayoutArg, which every
+// timed binary has of its own.
 func BuildSettings(path, pgo string) ([]string, error) {
 	info, err := buildinfo.ReadFile(path)
 	if err != nil {
@@ -19,7 +20,7 @@ func BuildSettings(path, pgo string) ([]string, error) {
 	}
 	words := []string{info.GoVersion}
 	for _, s := range info.Settings {
-		if s.Key == "DefaultGODEBUG" || s.Key == "-pgo" || s.Key == "vcs" || strings.HasPrefix(s.Key, "vcs.") {
+		if s.Key == "DefaultGODEBUG" || s.Key == "-pgo" || s.Key == "vcs" || strings.HasPrefix(s.Key, "vcs.") || isLayout(s.Key, s.Value) {
 			continue
 		}
 		words = append(words, s.Key+"="+s.Value)

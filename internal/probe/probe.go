@@ -116,8 +116,44 @@ func ProgramEnv() []string {
 //
 // buildFlags are added to the go build command.
 func BuildProgram(root, dir, genDir, main string, buildFlags ...string) (path string, size int, err error) {
-	if err := os.MkdirAll(dir, 0o755); err != nil {
+	if err := writeProgram(root, dir, genDir, main); err != nil {
 		return "", 0, err
+	}
+	out := filepath.Join(dir, "probe")
+	if err := linkProgram(dir, out, "", buildFlags...); err != nil {
+		return "", 0, err
+	}
+	st, err := os.Stat(out)
+	if err != nil {
+		return "", 0, err
+	}
+	return out, int(st.Size()), nil
+}
+
+// BuildProgramLayouts builds the program that BuildProgram builds once per seed, each with its functions in the
+// order of that seed (LayoutSeed), and returns the paths in the order of seeds. It fails when the
+// environment's GOFLAGS hold -ldflags.
+func BuildProgramLayouts(root, dir, genDir, main string, seeds []int) ([]string, error) {
+	if err := checkLinkerFlags(os.Getenv("GOFLAGS")); err != nil {
+		return nil, err
+	}
+	if err := writeProgram(root, dir, genDir, main); err != nil {
+		return nil, err
+	}
+	paths := make([]string, len(seeds))
+	for i, seed := range seeds {
+		paths[i] = filepath.Join(dir, fmt.Sprintf("probe-%d", seed))
+		if err := linkProgram(dir, paths[i], fmt.Sprintf(" %s%d", layoutFlag, seed)); err != nil {
+			return nil, err
+		}
+	}
+	return paths, nil
+}
+
+// writeProgram writes the module of BuildProgram into dir.
+func writeProgram(root, dir, genDir, main string) error {
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return err
 	}
 	mod := fmt.Sprintf(`module sizeprobe
 
@@ -128,21 +164,20 @@ require %[1]s v0.0.0
 replace %[1]s => %[2]s
 `, "syntaxir.dev/sxir", root)
 	if err := os.CopyFS(filepath.Join(dir, "gen"), os.DirFS(genDir)); err != nil {
-		return "", 0, err
+		return err
 	}
 	for file, content := range map[string]string{"go.mod": mod, "main.go": main} {
 		if err := os.WriteFile(filepath.Join(dir, file), []byte(content), 0o644); err != nil {
-			return "", 0, err
+			return err
 		}
 	}
-	out := filepath.Join(dir, "probe")
-	args := append([]string{"build", "-trimpath", "-ldflags=-s -w"}, buildFlags...)
-	if _, err := ExecOut(dir, ProgramEnv(), "go", append(args, "-o", out, ".")...); err != nil {
-		return "", 0, err
-	}
-	st, err := os.Stat(out)
-	if err != nil {
-		return "", 0, err
-	}
-	return out, int(st.Size()), nil
+	return nil
+}
+
+// linkProgram builds the module in dir, stripped, into out. ldflags are added to the linker's flags and
+// buildFlags to those of the go command.
+func linkProgram(dir, out, ldflags string, buildFlags ...string) error {
+	args := append([]string{"build", "-trimpath", "-ldflags=-s -w" + ldflags}, buildFlags...)
+	_, err := ExecOut(dir, ProgramEnv(), "go", append(args, "-o", out, ".")...)
+	return err
 }

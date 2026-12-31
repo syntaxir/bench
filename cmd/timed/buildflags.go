@@ -37,7 +37,7 @@ func buildLines(b *probe.Builds) []string {
 // armBuildSettings returns the header lines of the test binaries of bins (by arm and package), each
 // built with the profile that profile returns. It fails when the arms of a package were built
 // differently, but for the differences that allow names.
-func armBuildSettings(arms []string, bins map[string]map[string]string, profile func(arm, pkg string) (string, error), allow []string) ([]string, error) {
+func armBuildSettings(arms []string, bins testBins, profile func(arm, pkg string) (string, error), allow []string) ([]string, error) {
 	b := probe.Builds{Allow: allow}
 	for _, arm := range arms {
 		var pkgs []string
@@ -50,8 +50,10 @@ func armBuildSettings(arms []string, bins map[string]map[string]string, profile 
 			if err != nil {
 				return nil, fmt.Errorf("the profile of the %s binary of %s: %w", arm, p, err)
 			}
-			if err := b.Add(arm, p, bins[arm][p], pgo); err != nil {
-				return nil, err
+			for _, bin := range bins[arm][p] {
+				if err := b.Add(arm, p, bin, pgo); err != nil {
+					return nil, err
+				}
 			}
 		}
 	}

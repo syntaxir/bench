@@ -59,12 +59,12 @@ func TestCaptureBuildsArms(t *testing.T) {
 		t.Fatal(err)
 	}
 	suites := []goSuite{{pkg: "./cmd"}}
-	bins, err := testBinaries(c, suites)
+	bins, err := testBinaries(c, c.arms(), suites, 2)
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, arm := range c.arms() {
-		s, err := probe.BuildSettings(bins[arm]["./cmd"], "off")
+		s, err := probe.BuildSettings(bins.of(arm, "./cmd", 2), "off")
 		if err != nil {
 			t.Fatal(err)
 		}

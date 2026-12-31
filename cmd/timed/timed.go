@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"fmt"
 	"io"
+	"maps"
 	"math"
 	"os"
 	"os/exec"
@@ -19,9 +20,10 @@ import (
 	"github.com/syntaxir/bench/stats"
 )
 
-// The timed captures run every measurement in arms: head (the checkout of SyntaxIR), control (a byte-identical
-// copy of head: its differences from head are the noise of the machine, the A/A spread) and, with
-// -base, base (the same measurement built from another revision). Each round runs every unit (a
+// The timed captures run every measurement in arms: head (the checkout of SyntaxIR), control (the same
+// code: its differences from head are the noise of the measurement, the A/A spread) and, with
+// -base, base (the same measurement built from another revision). Every Go binary of an arm is linked
+// once per round with a function order of its own, so that the noise holds the placement of the code. Each round runs every unit (a
 // top-level benchmark, a TypeScript workload and entry point) once in every arm, each run a fresh
 // process, with the order of the arms rotated by round and unit, so that drift of the machine falls
 // on every arm alike. The results record the arm and the round of each run as configuration lines
@@ -157,6 +159,12 @@ func (c *timedConfig) suiteEnv(arm string, s goSuite) []string {
 	return nil
 }
 
+// layoutLine returns the header line that states the function orders of the timed binaries of arms.
+func layoutLine(arms []string) string {
+	return fmt.Sprintf("layouts: a function order per arm and round, -randlayout=(round-1)*%d+K with K from 1 in the order %s",
+		len(arms), strings.Join(arms, ", "))
+}
+
 // profiles returns the profile that the test binary of each package of suites is built with, by arm.
 func (c *timedConfig) profiles(suites []goSuite) func(arm, pkg string) (string, error) {
 	return func(arm, pkg string) (string, error) {
@@ -197,12 +205,46 @@ type goUnit struct {
 	pattern string // the -test.bench pattern of the run
 }
 
-// testBinaries builds the test binary of every suite's package for every arm: head's and base's from
-// their checkouts, control's as a copy of head's. It returns the paths by arm and package.
-func testBinaries(c *timedConfig, suites []goSuite) (map[string]map[string]string, error) {
-	bins := map[string]map[string]string{}
-	for _, arm := range c.arms() {
-		bins[arm] = map[string]string{}
+// testBins are the test binaries of the arms, by arm and package: one per round, each with a function
+// order of its own (probe.LayoutSeed), or a single one in the linker's order.
+type testBins map[string]map[string][]string
+
+// of returns the binary that an arm runs for a package in a round, counted from 1.
+func (b testBins) of(arm, pkg string, round int) string {
+	bins := b[arm][pkg]
+	return bins[(round-1)%len(bins)]
+}
+
+// hash returns the hashes of an arm's binaries: for each package the hash of its only binary, or of
+// the hashes of its binaries in the order of the rounds.
+func (b testBins) hash(arm string) (string, error) {
+	var out []string
+	for _, pkg := range slices.Sorted(maps.Keys(b[arm])) {
+		var hs []string
+		for _, bin := range b[arm][pkg] {
+			h, err := fileHash(bin)
+			if err != nil {
+				return "", err
+			}
+			hs = append(hs, h)
+		}
+		h := hs[0]
+		if len(hs) > 1 {
+			h = bytesHash([]byte(strings.Join(hs, "\n")))
+		}
+		out = append(out, pkg+"="+h)
+	}
+	return strings.Join(out, " "), nil
+}
+
+// testBinaries builds the test binaries of every suite's package for arms, head's and control's from
+// head's checkout and base's from its own: one per round for a timed part, so that the rounds of an
+// arm, and the control against head, hold the effect of where the linker puts the functions; with no
+// rounds, one in the linker's own order, for a part that times nothing.
+func testBinaries(c *timedConfig, arms []string, suites []goSuite, rounds int) (testBins, error) {
+	bins := testBins{}
+	for a, arm := range arms {
+		bins[arm] = map[string][]string{}
 		dir := filepath.Join(c.work, "bin", arm)
 		if err := os.MkdirAll(dir, 0o755); err != nil {
 			return nil, err
@@ -211,29 +253,26 @@ func testBinaries(c *timedConfig, suites []goSuite) (map[string]map[string]strin
 			if _, ok := bins[arm][s.pkg]; ok {
 				continue
 			}
-			out := filepath.Join(dir, strings.NewReplacer("/", "_", ".", "_").Replace(s.importPath())+".test")
-			if arm == armControl {
-				if err := copyFile(bins[armHead][s.pkg], out); err != nil {
-					return nil, err
+			fmt.Fprintf(os.Stderr, "building %s for %s\n", s.importPath(), arm)
+			name := strings.NewReplacer("/", "_", ".", "_").Replace(s.importPath())
+			for round := min(1, rounds); round <= rounds; round++ {
+				out := filepath.Join(dir, fmt.Sprintf("%s-%d.test", name, round))
+				args := []string{"test", "-c", "-o", out}
+				if round > 0 {
+					layout, err := probe.LayoutArg(c.goflags, probe.LayoutSeed(a, len(arms), round))
+					if err != nil {
+						return nil, err
+					}
+					args = append(args, layout)
 				}
-			} else {
-				fmt.Fprintf(os.Stderr, "building %s for %s\n", s.importPath(), arm)
-				if _, err := execOut(c.suiteDir(arm, s), c.suiteEnv(arm, s), "go", "test", "-c", "-o", out, "."); err != nil {
+				if _, err := execOut(c.suiteDir(arm, s), c.suiteEnv(arm, s), "go", append(args, ".")...); err != nil {
 					return nil, fmt.Errorf("building the %s test binary of %s: %w", arm, s.pkg, err)
 				}
+				bins[arm][s.pkg] = append(bins[arm][s.pkg], out)
 			}
-			bins[arm][s.pkg] = out
 		}
 	}
 	return bins, nil
-}
-
-func copyFile(from, to string) error {
-	data, err := os.ReadFile(from)
-	if err != nil {
-		return err
-	}
-	return os.WriteFile(to, data, 0o755)
 }
 
 // splitPattern splits a -bench pattern at the slashes that are outside brackets and parentheses, as
@@ -269,7 +308,7 @@ func splitPattern(p string) []string {
 
 // goUnits lists the top-level benchmarks of the suites that the -bench pattern selects, from head's
 // binaries. A unit runs the benchmark alone, with the rest of the pattern for its sub-benchmarks.
-func goUnits(c *timedConfig, suites []goSuite, bins map[string]map[string]string) ([]goUnit, error) {
+func goUnits(c *timedConfig, suites []goSuite, bins testBins) ([]goUnit, error) {
 	parts := splitPattern(c.bench)
 	top, err := regexp.Compile(parts[0])
 	if err != nil {
@@ -285,7 +324,7 @@ func goUnits(c *timedConfig, suites []goSuite, bins map[string]map[string]string
 		if s.exclude != "" {
 			exclude = regexp.MustCompile(s.exclude)
 		}
-		out, err := execOut(c.suiteDir(armHead, s), nil, bins[armHead][s.pkg], "-test.list", s.pattern)
+		out, err := execOut(c.suiteDir(armHead, s), nil, bins.of(armHead, s.pkg, 1), "-test.list", s.pattern)
 		if err != nil {
 			return nil, fmt.Errorf("listing the benchmarks of %s: %w", s.importPath(), err)
 		}
@@ -307,27 +346,21 @@ func goUnits(c *timedConfig, suites []goSuite, bins map[string]map[string]string
 // in benchfmt: the configuration of go test (goos, goarch, cpu) once, then each run's results after
 // its pkg, arm and round. It also returns the SHA-256 of each arm's binaries.
 func runGoSuites(c *timedConfig, part, manifest string, suites []goSuite, prov *provenance) (body []byte, hashes map[string]string, err error) {
-	bins, err := testBinaries(c, suites)
+	rounds := c.rounds
+	if c.rule != nil {
+		rounds = c.rule.MaxRounds
+	}
+	bins, err := testBinaries(c, c.arms(), suites, rounds)
 	if err != nil {
 		return nil, nil, err
 	}
 	hashes = map[string]string{}
-	for arm, byPkg := range bins {
-		var pkgs []string
-		for p := range byPkg {
-			pkgs = append(pkgs, p)
+	for arm := range bins {
+		if hashes[arm], err = bins.hash(arm); err != nil {
+			return nil, nil, err
 		}
-		slices.Sort(pkgs)
-		var hs []string
-		for _, p := range pkgs {
-			h, err := fileHash(byPkg[p])
-			if err != nil {
-				return nil, nil, err
-			}
-			hs = append(hs, p+"="+h)
-		}
-		hashes[arm] = strings.Join(hs, " ")
 	}
+	prov.extra = append(prov.extra, layoutLine(c.arms()))
 	built, err := armBuildSettings(c.arms(), bins, c.profiles(suites), c.buildDiff)
 	if err != nil {
 		return nil, nil, err
@@ -348,7 +381,7 @@ func runGoSuites(c *timedConfig, part, manifest string, suites []goSuite, prov *
 		// The rule decides the rounds of each row, so the rows are listed first, by a run of each
 		// unit's benchmarks once in head; it is not recorded.
 		for i, u := range units {
-			lines, err := runBench(bins[armHead][u.suite.pkg], c.suiteDir(armHead, u.suite), u.pattern, "1x", nil)
+			lines, err := runBench(bins.of(armHead, u.suite.pkg, 1), c.suiteDir(armHead, u.suite), u.pattern, "1x", nil)
 			if err != nil {
 				return nil, nil, fmt.Errorf("listing the rows of %s: %w", u.name, err)
 			}
@@ -392,7 +425,7 @@ func runGoSuites(c *timedConfig, part, manifest string, suites []goSuite, prov *
 					rec, err := ps.run(fmt.Sprintf("%d %s %s %s", round, names[i], arm, pattern), func() ([]string, []string, error) {
 						fmt.Fprintf(os.Stderr, "round %d/%d %s %s\n", round, rs.max(), arm, pattern)
 						var config []string
-						lines, err := runBench(bins[arm][u.suite.pkg], c.suiteDir(arm, u.suite), pattern, c.benchtime,
+						lines, err := runBench(bins.of(arm, u.suite.pkg, round), c.suiteDir(arm, u.suite), pattern, c.benchtime,
 							func(l string) { config = append(config, l) })
 						if err == nil && len(lines) == 0 && arm != armBase {
 							err = fmt.Errorf("no results of %s", pattern)
@@ -745,9 +778,9 @@ func (a *analysis) write(w io.Writer, title, unit string) {
 }
 
 // captureMatrix runs cmd/profilematrix on the rows of head's manifest with their options as the
-// baseline (head) and its control copy, in the rounds and benchtime of c, with the sizes of the
+// baseline (head) and its control, in the rounds and benchtime of c, with the sizes of the
 // TypeScript parsers, and returns its output: a "cell GRAMMAR VARIANT METRIC VALUE" line per value
-// (ns_op the minimum over the rounds; b_op, allocs_op, retained, rss, gc_share, src_bytes, bin_bytes,
+// (ns_op the median over the rounds; b_op, allocs_op, retained, rss, gc_share, src_bytes, bin_bytes,
 // compile_ms, ts_raw, ts_gzip), then its table of ratios.
 func captureMatrix(c *timedConfig, prov *provenance) ([]byte, error) {
 	m, err := c.manifest()
@@ -783,6 +816,7 @@ func runMatrix(c *timedConfig, cmd *exec.Cmd, prov *provenance) ([]byte, error) 
 	if err != nil {
 		return nil, err
 	}
+	prov.extra = append(prov.extra, "layouts: a function order per variant and round (probe.LayoutSeed)")
 	for l := range strings.Lines(string(data)) {
 		if l = strings.TrimSpace(l); l != "" {
 			prov.extra = append(prov.extra, "build: "+l)

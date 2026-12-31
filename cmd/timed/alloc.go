@@ -231,7 +231,7 @@ func measureAlloc(part, row string, run func(row string) (allocCount, error)) (a
 func captureAllocs(c *timedConfig, part string, suites []goSuite, log *allocLog, prov *provenance) ([]byte, error) {
 	h := *c
 	h.baseRoot, h.bench = "", "."
-	bins, err := testBinaries(&h, suites)
+	bins, err := testBinaries(&h, []string{armHead}, suites, 0)
 	if err != nil {
 		return nil, err
 	}
@@ -244,7 +244,7 @@ func captureAllocs(c *timedConfig, part string, suites []goSuite, log *allocLog,
 	if err != nil {
 		return nil, err
 	}
-	bin := func(u goUnit) string { return bins[armHead][u.suite.pkg] }
+	bin := func(u goUnit) string { return bins.of(armHead, u.suite.pkg, 1) }
 	rows, err := allocRows(part, units, func(u goUnit) ([]string, error) {
 		lines, err := runBench(bin(u), h.suiteDir(armHead, u.suite), u.pattern, "1x", nil)
 		if err != nil {

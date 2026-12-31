@@ -15,6 +15,7 @@ import (
 
 	"github.com/syntaxir/bench/internal/probe"
 	"github.com/syntaxir/bench/internal/workloads"
+	"github.com/syntaxir/bench/stats"
 )
 
 type variant struct {
@@ -45,7 +46,8 @@ var programs = map[string]string{
 // built is a generated parser with the programs built for it.
 type built struct {
 	grammar, variant string
-	bench            string // the measuring program
+	// bench is the measuring program of each round: the same code, its functions in another order.
+	bench []string
 }
 
 // measurement is what the measuring program printed, and what the parent observed of the process.
@@ -128,7 +130,7 @@ func run(cfg config, out, log io.Writer) error {
 			if baseDir == "" {
 				baseDir = dir
 			}
-			// The control is a copy of the baseline on purpose and is always measured.
+			// The control is the code of the baseline on purpose and is always measured.
 			if v.Name != "control" && dir != baseDir {
 				same, err := sameDir(baseDir, dir)
 				if err != nil {
@@ -146,7 +148,11 @@ func run(cfg config, out, log io.Writer) error {
 				continue
 			}
 			fmt.Fprintf(log, "build %s %s\n", g, v.Name)
-			b, err := build(root, work, g, r, v, dir, c)
+			seeds := make([]int, cfg.Rounds)
+			for i := range seeds {
+				seeds[i] = probe.LayoutSeed(slices.Index(names, v.Name), len(names), i+1)
+			}
+			b, err := build(root, work, g, r, v, dir, c, seeds)
 			if err != nil {
 				return fmt.Errorf("%s %s: %w", g, v.Name, err)
 			}
@@ -159,12 +165,14 @@ func run(cfg config, out, log io.Writer) error {
 	for _, g := range grammars {
 		for _, name := range names {
 			if p, ok := programs[g+"\x00"+name]; ok {
-				pgo, err := probe.PGOProfile(filepath.Dir(p.bench), probe.ProgramEnv(), ".")
+				pgo, err := probe.PGOProfile(filepath.Dir(p.bench[0]), probe.ProgramEnv(), ".")
 				if err != nil {
 					return err
 				}
-				if err := builds.Add(name, g, p.bench, pgo); err != nil {
-					return err
+				for _, bench := range p.bench {
+					if err := builds.Add(name, g, bench, pgo); err != nil {
+						return err
+					}
 				}
 			}
 		}
@@ -174,8 +182,8 @@ func run(cfg config, out, log io.Writer) error {
 			return err
 		}
 	}
-	best := map[string]measurement{} // by grammar and variant
-	var samples []string             // the time of every round, in the order measured
+	measured := map[string][]measurement{} // by grammar and variant, a measurement per round
+	var samples []string                   // the time of every round, in the order measured
 	for round := 0; round < cfg.Rounds; round++ {
 		for _, g := range grammars {
 			var files []string
@@ -186,21 +194,20 @@ func run(cfg config, out, log io.Writer) error {
 				if noEffect[g+"\x00"+name] {
 					continue
 				}
-				fmt.Fprintf(log, "round %d %s %s\n", round+1, g, name)
-				m, err := measure(programs[g+"\x00"+name].bench, cfg.Benchtime, files)
+				program := programs[g+"\x00"+name].bench[round]
+				fmt.Fprintf(log, "round %d %s %s %s\n", round+1, g, name, filepath.Base(program))
+				m, err := measure(program, cfg.Benchtime, files)
 				if err != nil {
 					return fmt.Errorf("%s %s: %w", g, name, err)
 				}
 				samples = append(samples, fmt.Sprintf("sample %s %s %d ns_op %s\n", g, name, round+1, formatValue(m.NS)))
 				key := g + "\x00" + name
-				if prev, ok := best[key]; ok {
-					m = keepBest(prev, m)
-				}
-				best[key] = m
+				measured[key] = append(measured[key], m)
 			}
 		}
 	}
-	for key, m := range best {
+	for key, ms := range measured {
+		m := combine(ms)
 		g, v, _ := strings.Cut(key, "\x00")
 		c.set(g, v, "ns_op", m.NS)
 		c.set(g, v, "b_op", float64(m.Bytes))
@@ -282,8 +289,9 @@ func recordTS(root, sxirBin, work string, r workloads.Row, v variant, c cells) e
 	return nil
 }
 
-// build records the sizes of a generated variant in c and builds the measuring program.
-func build(root, work, name string, r workloads.Row, v variant, genDir string, c cells) (built, error) {
+// build records the sizes of a generated variant in c and builds the measuring program, once per seed of
+// a function order.
+func build(root, work, name string, r workloads.Row, v variant, genDir string, c cells, seeds []int) (built, error) {
 	raw, _, err := probe.SizeOfFile(filepath.Join(genDir, "parser.go"))
 	if err != nil {
 		return built{}, err
@@ -299,7 +307,7 @@ func build(root, work, name string, r workloads.Row, v variant, genDir string, c
 	}
 	c.set(name, v.Name, "compile_ms", float64(time.Since(start).Milliseconds()))
 	c.set(name, v.Name, "bin_bytes", float64(size))
-	bench, _, err := probe.BuildProgram(root, filepath.Join(work, "bench", name, v.Name), genDir, programs[r.Program])
+	bench, err := probe.BuildProgramLayouts(root, filepath.Join(work, "bench", name, v.Name), genDir, programs[r.Program], seeds)
 	if err != nil {
 		return built{}, err
 	}
@@ -325,15 +333,18 @@ func printNoEffect(w io.Writer, rows, variants []string, noEffect map[string]boo
 	}
 }
 
-// keepBest combines two measurements of the same program: the minimum of each quantity, and the
-// garbage collection share of the faster run.
-func keepBest(a, b measurement) measurement {
-	r := a
-	if b.NS < a.NS {
-		r.NS, r.GCShare = b.NS, b.GCShare
+// combine returns the values of a variant's cell from its measurements, one per round: the medians of
+// the time and of the garbage collection share, which the function order of each round's program
+// moves, and the minimum of each quantity of memory.
+func combine(ms []measurement) measurement {
+	r := ms[0]
+	var ns, gc []float64
+	for _, m := range ms {
+		ns, gc = append(ns, m.NS), append(gc, m.GCShare)
+		r.Bytes, r.Allocs, r.Retained = min(r.Bytes, m.Bytes), min(r.Allocs, m.Allocs), min(r.Retained, m.Retained)
+		r.RSS = min(r.RSS, m.RSS)
 	}
-	r.Bytes, r.Allocs, r.Retained = min(a.Bytes, b.Bytes), min(a.Allocs, b.Allocs), min(a.Retained, b.Retained)
-	r.RSS = min(a.RSS, b.RSS)
+	r.NS, r.GCShare = stats.Median(ns), stats.Median(gc)
 	return r
 }
 

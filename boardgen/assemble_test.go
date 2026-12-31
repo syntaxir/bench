@@ -202,6 +202,28 @@ func TestBuild(t *testing.T) {
 	if err := b.Validate(); err != nil {
 		t.Fatal(err)
 	}
+	// The method states a function order per round only when every Go part of the capture ran one.
+	const ordered = "in an order of their own"
+	laidOut := func(part string) []byte {
+		return append([]byte("# layouts: a function order per arm and round\n"), c.Timed[part]...)
+	}
+	for _, tc := range []struct {
+		parts []string
+		want  bool
+	}{{nil, false}, {[]string{"go"}, false}, {[]string{"go", "wedge"}, true}} {
+		of := c
+		of.Timed = maps.Clone(c.Timed)
+		for _, part := range tc.parts {
+			of.Timed[part] = laidOut(part)
+		}
+		lb, err := Build(of)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := strings.Contains(lb.Method.Rounds, ordered); got != tc.want {
+			t.Errorf("layouts in the parts %q: the method states them: %v, want %v", tc.parts, got, tc.want)
+		}
+	}
 	if len(b.Frameworks) != 4 || b.Frameworks[2].ID != "pigeon" || b.Frameworks[0].Version != commit[:12] {
 		t.Errorf("frameworks: %+v", b.Frameworks)
 	}
@@ -365,7 +387,7 @@ func TestBuild(t *testing.T) {
 // TestMethodPinsTheRule pins the published numbers of the timed method to their literal values,
 // so that a change of the bench's constants shows here, and checks that the rule's text states them.
 func TestMethodPinsTheRule(t *testing.T) {
-	m := Method()
+	m := Method(true)
 	if m.MinRounds != 6 || m.MaxRounds != 20 || m.MaxWidth != 0.01 || m.FutileWidth != 0.03 || m.AALimit != 0.015 || m.AASample != 0.25 ||
 		m.Confidence != 0.95 || m.SingleAboveNs != 1e9 || m.SingleBelowNs != 5e7 || m.HostileRounds != 6 {
 		t.Errorf("method: %+v", m)

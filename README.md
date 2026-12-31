@@ -30,10 +30,15 @@ that last covered it.
 
 The method is SyntaxIR's [timed measurement
 method](https://github.com/syntaxir/syntaxir/blob/main/docs/performance.md#timed-measurement-method).
-Every measurement runs in arms: head (the checkout), control (a byte-identical copy of head's
-binaries, whose difference from head is the noise of the machine) and, with `-base`, base (the same
+Every measurement runs in arms: head (the checkout), control (the same code as head, whose
+difference from head is the noise of the measurement) and, with `-base`, base (the same
 measurement built from another revision). Each round runs every benchmark once in every arm, each
-run a fresh process, with the order of the arms rotated. A part whose geomean A/A ratio is further
+run a fresh process, with the order of the arms rotated. The Go binary of every arm and
+round, the control's too, is linked with a function order of its own (`-ldflags=-randlayout=SEED`):
+an edit moves the functions after it, and the alignment of a hot loop alone changes a time by several
+percent, the same in every run of one binary, so the rounds and the A/A spread must vary it. The
+hostile and scaling parts compare entrants of one runner, not two builds, and time a byte-identical
+copy as their control. A part whose geomean A/A ratio is further
 than 1.5% from 1 is rejected; a row whose own A/A ratio is further is noisy and is not cited. The
 geomean of the hostile part is over its parse times: a cancellation latency is judged alone, noisy
 when its own ratio is further. A claim against base needs a 95% interval of the ratio that excludes

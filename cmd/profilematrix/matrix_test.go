@@ -2,16 +2,18 @@ package main
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"math"
 	"os"
+	"path/filepath"
 	"reflect"
 	"runtime"
-	"slices"
 	"strconv"
 	"strings"
 	"testing"
 
 	"github.com/syntaxir/bench/internal/workloads"
+	"github.com/syntaxir/bench/stats"
 )
 
 func TestGeomean(t *testing.T) {
@@ -80,13 +82,15 @@ func TestSummarize(t *testing.T) {
 	}
 }
 
-func TestKeepBest(t *testing.T) {
-	a := measurement{NS: 10, GCShare: 0.5, Bytes: 8, Allocs: 3, Retained: 100, RSS: 50}
-	b := measurement{NS: 9, GCShare: 0.1, Bytes: 9, Allocs: 2, Retained: 120, RSS: 60}
-	got := keepBest(a, b)
-	want := measurement{NS: 9, GCShare: 0.1, Bytes: 8, Allocs: 2, Retained: 100, RSS: 50}
+func TestCombine(t *testing.T) {
+	got := combine([]measurement{
+		{NS: 10, GCShare: 0.5, Bytes: 8, Allocs: 3, Retained: 100, RSS: 50},
+		{NS: 9, GCShare: 0.1, Bytes: 9, Allocs: 2, Retained: 120, RSS: 60},
+		{NS: 30, GCShare: 0.2, Bytes: 9, Allocs: 4, Retained: 110, RSS: 70},
+	})
+	want := measurement{NS: 10, GCShare: 0.2, Bytes: 8, Allocs: 2, Retained: 100, RSS: 50}
 	if got != want {
-		t.Errorf("keepBest = %+v, want %+v", got, want)
+		t.Errorf("combine = %+v, want %+v", got, want)
 	}
 }
 
@@ -166,12 +170,42 @@ func checkout(t *testing.T) (string, *workloads.Manifest) {
 func TestRunMeasuresEveryMetric(t *testing.T) {
 	root, m := checkout(t)
 	cfg := config{
-		Root: root, Manifest: m, Grammars: []string{"json"}, Rounds: 2, Benchtime: "30x", Control: true, TS: true,
+		Root: root, Manifest: m, Work: t.TempDir(), Grammars: []string{"json"}, Rounds: 2, Benchtime: "30x", Control: true, TS: true,
 		Variants: []variant{{Name: "speed"}, {Name: "noguards", Args: []string{"-no-opt", "guards"}}},
 	}
 	var out, log bytes.Buffer
 	if err := run(cfg, &out, &log); err != nil {
 		t.Fatalf("%v\n%s", err, log.String())
+	}
+	// Every variant runs a program of its own in every round, each in another function order.
+	ran := map[string]string{}
+	for l := range strings.Lines(log.String()) {
+		if f := strings.Fields(l); len(f) == 5 && f[0] == "round" {
+			run := f[3] + " in round " + f[1]
+			if other := ran[f[4]]; other != "" {
+				t.Errorf("%s runs %s, the program of %s", run, f[4], other)
+			}
+			ran[f[4]] = run
+		}
+	}
+	if len(ran) != 6 {
+		t.Errorf("3 variants ran %d programs in 2 rounds, want 6:\n%s", len(ran), log.String())
+	}
+	linked := map[[sha256.Size]byte]string{}
+	paths, err := filepath.Glob(filepath.Join(cfg.Work, "bench", "json", "*", "probe-*"))
+	if err != nil || len(paths) != len(ran) {
+		t.Errorf("%d programs, want the %d that ran: %v", len(paths), len(ran), err)
+	}
+	for _, path := range paths {
+		data, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		sum := sha256.Sum256(data)
+		if other := linked[sum]; other != "" {
+			t.Errorf("%s has the function order of %s", path, other)
+		}
+		linked[sum] = path
 	}
 	c := parseCells(t, out.String())
 	for _, v := range []string{"speed", "noguards", "control"} {
@@ -210,7 +244,7 @@ func TestRunMeasuresEveryMetric(t *testing.T) {
 	if !strings.Contains(out.String(), "ratio to speed: src_bytes") {
 		t.Errorf("no ratio table for src_bytes:\n%s", out.String())
 	}
-	// Every round's time is a sample line, and the cell is the minimum of them.
+	// Every round's time is a sample line, and the cell is the median of them, printed with six digits.
 	for _, v := range []string{"speed", "noguards", "control"} {
 		var times []float64
 		for _, line := range strings.Split(out.String(), "\n") {
@@ -223,8 +257,8 @@ func TestRunMeasuresEveryMetric(t *testing.T) {
 				times = append(times, x)
 			}
 		}
-		if cell, _ := c.get("json", v, "ns_op"); len(times) != cfg.Rounds || cell != slices.Min(times) {
-			t.Errorf("%s: samples %v, cell %v; want %d samples with the cell their minimum", v, times, cell, cfg.Rounds)
+		if cell, _ := c.get("json", v, "ns_op"); len(times) != cfg.Rounds || math.Abs(cell/stats.Median(times)-1) > 1e-5 {
+			t.Errorf("%s: samples %v, cell %v; want %d samples with the cell their median", v, times, cell, cfg.Rounds)
 		}
 	}
 }

@@ -20,7 +20,7 @@ func minimalBoard(fits ...board.Fit) *board.Board {
 		Coverage:   []board.Coverage{{Grammar: "json", Framework: "syntaxir", State: board.CoverageEquivalent}},
 		Scaling:    []board.ScalingCard{{Grammar: "json", Series: []board.ScalingSeries{{Entrant: "syntaxir/go/generated", Fits: fits}}}},
 		Hostile:    board.Hostile{Caps: board.Caps{WallNs: 1, MemoryBytes: 4 << 30, InputBytes: 1}},
-		Method:     Method(),
+		Method:     Method(true),
 	}
 }
 

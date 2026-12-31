@@ -17,7 +17,7 @@ type metric struct {
 
 // metrics lists what a run records, in the order of its output.
 var metrics = []metric{
-	{"ns_op", "ns per pass over the inputs, the minimum of the rounds"},
+	{"ns_op", "ns per pass over the inputs, the median of the rounds"},
 	{"b_op", "bytes allocated per pass"},
 	{"allocs_op", "allocations per pass"},
 	{"retained", "live heap held by the results of a pass, after three collections, in bytes"},

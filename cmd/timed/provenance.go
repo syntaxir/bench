@@ -240,8 +240,13 @@ func fileHash(path string) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	return bytesHash(data), nil
+}
+
+// bytesHash returns the SHA-256 of data, abbreviated to 16 hex digits.
+func bytesHash(data []byte) string {
 	s := sha256.Sum256(data)
-	return hex.EncodeToString(s[:])[:16], nil
+	return hex.EncodeToString(s[:])[:16]
 }
 
 // treeHash returns the SHA-256 of the files under dir, by their relative paths and contents,

@@ -170,7 +170,7 @@ func Build(c Capture) (*board.Board, error) {
 		ParsingLink: at("spec/runtime/parsing.md"), ProofLink: at("spec/proofs/linear-cost.md")}); err != nil {
 		return nil, err
 	}
-	b.Method = Method()
+	b.Method = Method(hasLayouts(c))
 
 	// The catalogue of what the views name.
 	if b.Entrants, err = entrants(b, run.Toolchains.Node); err != nil {
@@ -308,8 +308,9 @@ func hostilePage(c Capture, l Ladder) (board.Hostile, error) {
 }
 
 // Method returns the method section: the continuation rule, the bounds of the verdicts and the
-// definition of a control that holds.
-func Method() board.Method {
+// definition of a control that holds. layouts says that every Go benchmark of the capture ran a
+// function order per arm and round (hasLayouts).
+func Method(layouts bool) board.Method {
 	r := stats.BoardContinuation
 	bounds := map[board.Measure]float64{}
 	for m, v := range Bounds {
@@ -318,13 +319,25 @@ func Method() board.Method {
 	return board.Method{MinRounds: r.MinRounds, MaxRounds: r.MaxRounds, MaxWidth: r.MaxWidth, FutileWidth: r.FutileWidth,
 		Confidence: stats.Confidence, AALimit: r.AALimit, AASample: r.AASample, Bounds: bounds, EditBound: EditBound,
 		ComplexityBand: math.Round(math.Pow(2, 1.15)*1e4) / 1e4, PromiseHolds: PromiseHolds, PeakMemory: PeakMemory,
-		Rounds: Rounds(r), SingleAboveNs: freshproc.TimedLimit.Nanoseconds(), SingleBelowNs: stats.BoardSingleBelow.Nanoseconds(),
+		Rounds: Rounds(r, layouts), SingleAboveNs: freshproc.TimedLimit.Nanoseconds(), SingleBelowNs: stats.BoardSingleBelow.Nanoseconds(),
 		HostileRounds: stats.BoardHostile.MaxRounds,
 		WarmPeakBytes: freshproc.WarmPeakLimit(freshproc.DefaultCaps, time.Second), Runs: Runs}
 }
 
-// Rounds states the continuation rule r for the method section.
-func Rounds(r stats.Continuation) string {
+// hasLayouts reports whether the parts of c that run Go benchmarks ran a function order per arm and
+// round, as the "layouts" line of their headers states. A capture of an older cmd/timed has none.
+func hasLayouts(c Capture) bool {
+	for _, part := range []string{"go", "wedge"} {
+		if len(ReadHeader(c.Timed[part])["layouts"]) == 0 {
+			return false
+		}
+	}
+	return true
+}
+
+// Rounds states the continuation rule r for the method section, and with layouts that every round
+// ran a function order of its own.
+func Rounds(r stats.Continuation, layouts bool) string {
 	s := fmt.Sprintf("Every timed value is measured in interleaved rounds and takes at least %d rounds and at most %d. "+
 		"After each round from the %dth, it takes another while any of these holds: the 95%% interval of its median is "+
 		"wider than %g%% of the median; the ratio of its A/A control's median to head's is more than %g%% from 1; or, "+
@@ -339,10 +352,14 @@ func Rounds(r stats.Continuation) string {
 	s += fmt.Sprintf("A timed hostile rung, whose time is shown and never ranked, takes exactly %d rounds instead. ", stats.BoardHostile.MaxRounds)
 	if r.AASample > 0 && r.AASample < 1 {
 		s += fmt.Sprintf("Each round runs head and, for every ranked value and for %g%% of the other values of each "+
-			"benchmark or entrant, spread evenly over them, a byte-identical A/A control; a value without the control "+
+			"benchmark or entrant, spread evenly over them, an A/A control of the same code; a value without the control "+
 			"has no A/A ratio, and the A/A judgment of a part rests on the values with it.", r.AASample*100)
 	} else {
-		s += "Each round runs head and its byte-identical A/A control once."
+		s += "Each round runs head and an A/A control of the same code once."
+	}
+	if layouts {
+		s += " Each round of a Go benchmark, in each arm, runs a binary whose functions the linker placed in an order of their own, " +
+			"so that the intervals and the A/A ratios hold the effect of the placement of the code."
 	}
 	return s
 }

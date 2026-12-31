@@ -24,7 +24,7 @@ import (
 // The settings part times each optimization flag of the checkout set against each profile, the
 // per-setting timing of SyntaxIR's design record 080 ("Re-Measurement"). For each profile it runs
 // cmd/profilematrix on every row of the manifest with the profile's own parsers as the baseline (the
-// variant head, -optimize PROFILE), their control copy, and a variant per setting, named by its flag,
+// variant head, -optimize PROFILE), their control, and a variant per setting, named by its flag,
 // with the options of the setting (workloads.Setting). It saves the output of each profile in
 // results/settings/STAMP-PROFILE.txt, STAMP the UTC time of the save, with the provenance of the run
 // and a "setting: FLAG VALUE STATE" header line per variant. SETTINGS.md is rendered from these

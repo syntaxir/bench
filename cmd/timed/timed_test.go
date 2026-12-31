@@ -230,7 +230,7 @@ func TestAnalyzeDistributions(t *testing.T) {
 }
 
 func TestMatrixSamples(t *testing.T) {
-	// The cells hold the minimum of the rounds; the samples are every round's time, and only they are read.
+	// The cells hold the median of the rounds; the samples are every round's time, and only they are read.
 	out := "cell json head ns_op 100\ncell json control ns_op 101\ncell json head rss 5\n" +
 		"sample json head 1 ns_op 100\nsample json control 1 ns_op 103\nsample csv control 1 ns_op 50\nsample csv head 1 ns_op 51\n" +
 		"sample json control 2 ns_op 101\nsample json head 2 ns_op 102\nsample json head 2 rss 5\nratio table\n"
