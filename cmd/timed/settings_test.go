@@ -14,7 +14,7 @@ import (
 )
 
 // settingsFile returns a file of the settings part for profile: the head and control arms and the
-// variant guards (10% slower on json, equal on csv) over 20 rounds, and class-tables with no effect
+// variant guards=off (10% slower on json, equal on csv) over 20 rounds, and class-tables with no effect
 // on csv and no samples on json.
 func settingsFile(profile, date, window string) string {
 	var b strings.Builder
@@ -22,9 +22,9 @@ func settingsFile(profile, date, window string) string {
 	fmt.Fprintf(&b, "# profile: %s\n# setting: guards 0 adopted\n# setting: class-tables 5 opt-in\n", profile)
 	b.WriteString("# aa-geomean: 1.0010 (+0.10%, limit ±1.5%, accepted)\n")
 	for _, row := range []string{"json", "csv"} {
-		for _, v := range []string{"head", "control", "guards"} {
+		for _, v := range []string{"head", "control", "guards=off"} {
 			bop := 1000.0
-			if v == "guards" && row == "json" {
+			if v == "guards=off" && row == "json" {
 				bop = 1100
 			}
 			fmt.Fprintf(&b, "cell %s %s b_op %g\ncell %s %s allocs_op 10\n", row, v, bop, row, v)
@@ -32,9 +32,9 @@ func settingsFile(profile, date, window string) string {
 	}
 	for round := range 20 {
 		for _, row := range []string{"json", "csv"} {
-			for _, v := range []string{"head", "control", "guards"} {
+			for _, v := range []string{"head", "control", "guards=off"} {
 				ns := 1000.0 + float64(round%3)
-				if v == "guards" && row == "json" {
+				if v == "guards=off" && row == "json" {
 					ns *= 1.1
 				}
 				fmt.Fprintf(&b, "sample %s %s %d ns_op %g\n", row, v, round+1, ns)
@@ -113,7 +113,7 @@ func TestSettingsRunsAndSummary(t *testing.T) {
 	}
 	for _, want := range []string{
 		"## Profile speed\n", "## Profile size\n",
-		"| `guards` | 0 | adopted | 2 of 2 | 1.049 | 0 faster, 1 slower, 1 none | 1.049 | 1.000 | 2026-11-28 w2 (A/A 1.0010) | abc1234 |",
+		"| `guards=off` | 0 | adopted | 2 of 2 | 1.049 | 0 faster, 1 slower, 1 none | 1.049 | 1.000 | 2026-11-28 w2 (A/A 1.0010) | abc1234 |",
 		"| `class-tables` | 5 | opt-in | 1 of 2 | — | 0 faster, 0 slower, 0 none, 1 unmeasured |",
 	} {
 		if !bytes.Contains(doc, []byte(want)) {
@@ -122,6 +122,58 @@ func TestSettingsRunsAndSummary(t *testing.T) {
 	}
 	if bytes.Index(doc, []byte("## Profile speed")) > bytes.Index(doc, []byte("## Profile size")) {
 		t.Error("SETTINGS.md does not list speed first")
+	}
+}
+
+// The variant that turns off a flag of the profile has a name that says so, and one that turns a flag
+// on has the flag's name.
+func TestSettingArm(t *testing.T) {
+	for _, c := range []struct {
+		flag  string
+		value int
+		want  string
+	}{{"guards", 0, "guards=off"}, {"typed-lowering", 0, "typed-lowering=off"}, {"new-flag", 1, "new-flag"}, {"class-tables", 5, "class-tables"}} {
+		if got := settingArm(c.flag, c.value); got != c.want {
+			t.Errorf("settingArm(%s, %d) = %s, want %s", c.flag, c.value, got, c.want)
+		}
+	}
+}
+
+// A capture gives cmd/profilematrix the name of what each variant sets, with its options.
+func TestSettingVariant(t *testing.T) {
+	off := workloads.Setting{Profile: "speed", Flag: "guards", Args: []string{"-optimize", "speed", "-no-opt", "guards"}}
+	if got, want := settingVariant(off), "guards=off=-optimize speed -no-opt guards"; got != want {
+		t.Errorf("the variant without guards is %q, want %q", got, want)
+	}
+	on := workloads.Setting{Profile: "size", Flag: "trial", Value: 1, Args: []string{"-optimize", "size", "-opt", "trial"}}
+	if got, want := settingVariant(on), "trial=-optimize size -opt trial"; got != want {
+		t.Errorf("the variant with trial is %q, want %q", got, want)
+	}
+}
+
+// A file that names the variant that turns a flag off by the flag alone renders the same table as one
+// that names it by what it sets.
+func TestSettingsRunWithFlagNames(t *testing.T) {
+	data := settingsFile("speed", "2026-11-28", "w2")
+	old := strings.ReplaceAll(data, "guards=off", "guards")
+	if old == data {
+		t.Fatal("the file has no variant guards=off")
+	}
+	var docs [][]byte
+	for _, d := range []string{data, old} {
+		dir := t.TempDir()
+		writeSettings(t, dir, map[string]string{"20261128T000000Z-speed.txt": d})
+		doc, err := renderSettings(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		docs = append(docs, doc)
+	}
+	if !bytes.Contains(docs[0], []byte("| `guards=off` | 0 | adopted | 2 of 2 | 1.049 |")) {
+		t.Errorf("SETTINGS.md does not show guards=off as slower:\n%s", docs[0])
+	}
+	if !bytes.Equal(docs[0], docs[1]) {
+		t.Errorf("the file with the flag's name renders differently:\n%s\nwant:\n%s", docs[1], docs[0])
 	}
 }
 

@@ -14,8 +14,11 @@ the settings part of SyntaxIR's `bench/metrics`, which any commit reproduces wit
 
 - **Rows**: the rows whose generated Go parser the setting changes, of the rows; the others are
   not built or measured.
-- **Time**: the geomean, over the changed rows, of the median time of a pass with the setting over
-  that of the profile's parser: below 1 the setting makes the parser faster.
+- **Variant**: what the measured parser sets against the profile: the flag where it turns the flag
+  on, `FLAG=off` where it turns off a flag that the profile turns on.
+- **Time**: the geomean, over the changed rows, of the median time of a pass of the variant over
+  that of the profile's parser: below 1 the variant is faster, so above 1 for `FLAG=off` the flag
+  makes the profile's parser faster.
 - **Claims**: the changed rows that the method lets one call faster or slower (an interval of the
   ratio without 1 and an effect beyond the row's A/A spread); the other rows have no claim.
 - **Bytes**, **Allocs**: the same geomean of the bytes and of the allocations of a pass.

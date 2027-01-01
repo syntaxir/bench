@@ -24,10 +24,10 @@ import (
 // The settings part times each optimization flag of the checkout set against each profile, the
 // per-setting timing of SyntaxIR's design record 080 ("Re-Measurement"). For each profile it runs
 // cmd/profilematrix on every row of the manifest with the profile's own parsers as the baseline (the
-// variant head, -optimize PROFILE), their control, and a variant per setting, named by its flag,
-// with the options of the setting (workloads.Setting). It saves the output of each profile in
-// results/settings/STAMP-PROFILE.txt, STAMP the UTC time of the save, with the provenance of the run
-// and a "setting: FLAG VALUE STATE" header line per variant. SETTINGS.md is rendered from these
+// variant head, -optimize PROFILE), their control, and a variant per setting, named by what it sets
+// (settingArm), with the options of the setting (workloads.Setting). It saves the output of each
+// profile in results/settings/STAMP-PROFILE.txt, STAMP the UTC time of the save, with the provenance
+// of the run and a "setting: FLAG VALUE STATE" header line per variant. SETTINGS.md is rendered from these
 // files: for each profile and flag, the run that last covered it. A capture removes the files that
 // no profile and flag still takes its last run from.
 
@@ -80,13 +80,28 @@ func selectSettings(m *workloads.Manifest, flags, profiles string) ([]string, ma
 	return order, byProfile, nil
 }
 
+// settingArm returns the name of the variant that sets flag to value against a profile: the flag for
+// the variant that turns it on, and FLAG=off for the one that turns off what the profile turns on,
+// so that a ratio of the variant to the profile's parser reads as the effect of what the name says.
+func settingArm(flag string, value int) string {
+	if value == 0 {
+		return flag + "=off"
+	}
+	return flag
+}
+
+// settingVariant returns the -variant of cmd/profilematrix that builds the variant of v.
+func settingVariant(v workloads.Setting) string {
+	return settingArm(v.Flag, v.Value) + "=" + strings.Join(v.Args, " ")
+}
+
 // captureSettings runs cmd/profilematrix for one profile: the profile's own parsers as the baseline,
 // their control and a variant per setting, on every row of the manifest, and returns its output.
 func captureSettings(c *timedConfig, m *workloads.Manifest, profile string, vs []workloads.Setting, prov *provenance) ([]byte, error) {
 	cmd := exec.Command("go", "run", "./cmd/profilematrix", "-variant", armHead+"=-optimize "+profile, "-control",
 		"-rounds", strconv.Itoa(c.rounds), "-benchtime", c.benchtime, "-root", c.root, "-manifest", m.Dir)
 	for _, v := range vs {
-		cmd.Args = append(cmd.Args, "-variant", v.Flag+"="+strings.Join(v.Args, " "))
+		cmd.Args = append(cmd.Args, "-variant", settingVariant(v))
 	}
 	out, err := runMatrix(c, cmd, prov)
 	if err != nil {
@@ -129,6 +144,16 @@ type settingsRun struct {
 type settingEntry struct {
 	value int
 	state string
+}
+
+// arm returns the name under which the run holds the variant of flag: settingArm, or the flag alone in
+// a file saved when a variant that turns the flag off had that name too.
+func (r *settingsRun) arm(flag string) string {
+	arm := settingArm(flag, r.settings[flag].value)
+	if r.samples[arm] == nil && r.cells[arm] == nil && r.noEffect[arm] == nil {
+		return flag
+	}
+	return arm
 }
 
 // window returns the measurement window of the run's lock line, "window ID".
@@ -301,15 +326,16 @@ type settingSummary struct {
 // summarize judges a setting of a run against the run's baseline, row by row.
 func (r *settingsRun) summarize(flag string) settingSummary {
 	var s settingSummary
+	arm := r.arm(flag)
 	var logT, logB, logA float64
 	var nB, nA int
 	for _, row := range r.rows {
 		s.rows++
-		if r.noEffect[flag][row] {
+		if r.noEffect[arm][row] {
 			continue
 		}
 		s.changed++
-		h, c, v := r.samples[armHead][row], r.samples[armControl][row], r.samples[flag][row]
+		h, c, v := r.samples[armHead][row], r.samples[armControl][row], r.samples[arm][row]
 		if len(h) == 0 || len(c) == 0 || len(v) == 0 {
 			s.failed++
 			continue
@@ -329,7 +355,7 @@ func (r *settingsRun) summarize(flag string) settingSummary {
 			n   *int
 		}{"b_op": {&logB, &nB}, "allocs_op": {&logA, &nA}} {
 			hv, hok := r.cells[armHead][row][metric]
-			vv, vok := r.cells[flag][row][metric]
+			vv, vok := r.cells[arm][row][metric]
 			if hok && vok && hv > 0 && vv > 0 {
 				*acc.sum += math.Log(vv / hv)
 				*acc.n++
@@ -371,8 +397,11 @@ the settings part of SyntaxIR's ` + "`bench/metrics`" + `, which any commit repr
 
 - **Rows**: the rows whose generated Go parser the setting changes, of the rows; the others are
   not built or measured.
-- **Time**: the geomean, over the changed rows, of the median time of a pass with the setting over
-  that of the profile's parser: below 1 the setting makes the parser faster.
+- **Variant**: what the measured parser sets against the profile: the flag where it turns the flag
+  on, ` + "`FLAG=off`" + ` where it turns off a flag that the profile turns on.
+- **Time**: the geomean, over the changed rows, of the median time of a pass of the variant over
+  that of the profile's parser: below 1 the variant is faster, so above 1 for ` + "`FLAG=off`" + ` the flag
+  makes the profile's parser faster.
 - **Claims**: the changed rows that the method lets one call faster or slower (an interval of the
   ratio without 1 and an effect beyond the row's A/A spread); the other rows have no claim.
 - **Bytes**, **Allocs**: the same geomean of the bytes and of the allocations of a pass.
@@ -411,7 +440,7 @@ window is older than DATE, the start of the current milestone, or that no window
 	}
 	for _, p := range profiles {
 		fmt.Fprintf(&b, "\n## Profile %s\n\n", p)
-		b.WriteString("| Flag | Value | State | Rows | Time | Claims | Bytes | Allocs | Window | Commit |\n")
+		b.WriteString("| Variant | Value | State | Rows | Time | Claims | Bytes | Allocs | Window | Commit |\n")
 		b.WriteString("|:--|--:|:--|--:|--:|:--|--:|--:|:--|:--|\n")
 		flags := byProfile[p]
 		slices.Sort(flags)
@@ -428,8 +457,8 @@ window is older than DATE, the start of the current milestone, or that no window
 			}
 			aa, _, _ := strings.Cut(r.meta["aa-geomean"], " ")
 			fmt.Fprintf(&b, "| `%s` | %d | %s | %d of %d | %s | %s | %s | %s | %s %s (A/A %s) | %s |\n",
-				f, e.value, e.state, s.changed, s.rows, ratio(s.time), claims, ratio(s.bytes), ratio(s.allocs),
-				r.meta["date"], r.window(), aa, r.meta["commit"])
+				settingArm(f, e.value), e.value, e.state, s.changed, s.rows, ratio(s.time), claims,
+				ratio(s.bytes), ratio(s.allocs), r.meta["date"], r.window(), aa, r.meta["commit"])
 		}
 	}
 	return b.Bytes(), nil

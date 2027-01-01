@@ -299,3 +299,25 @@ func TestRunSkipsVariantsWithTheSameOutputAndMeasuresTheCSVRows(t *testing.T) {
 		}
 	}
 }
+
+func TestParseVariant(t *testing.T) {
+	for _, c := range []struct {
+		in, name, args string
+	}{
+		{"speed=", "speed", ""},
+		{"head=-optimize speed", "head", "-optimize speed"},
+		{"guards=off=-optimize speed -no-opt guards", "guards=off", "-optimize speed -no-opt guards"},
+		{"guards=off=", "guards=off", ""},
+		{"tables=-opt class-tables=5", "tables", "-opt class-tables=5"},
+	} {
+		v, err := parseVariant(c.in)
+		if got := strings.Join(v.Args, " "); err != nil || v.Name != c.name || got != c.args {
+			t.Errorf("parseVariant(%q) = %q with %q, %v; want %q with %q", c.in, v.Name, got, err, c.name, c.args)
+		}
+	}
+	for _, in := range []string{"", "speed", "=-optimize speed", "guards=off", "two words=-optimize speed"} {
+		if v, err := parseVariant(in); err == nil {
+			t.Errorf("parseVariant(%q) = %+v, want an error", in, v)
+		}
+	}
+}

@@ -13,7 +13,8 @@
 // temporary directory. The checkout is used through its sxir command and public packages only.
 //
 // A variant is NAME=ARGS, where ARGS are options of sxir gen added to the options of the row (they
-// may be empty). The first variant is the baseline; the ratios are relative to it. -control adds
+// may be empty, and otherwise start with "-"). NAME may contain "=", as in
+// guards=off='-no-opt guards'. The first variant is the baseline; the ratios are relative to it. -control adds
 // the code of the baseline again under the name "control": its ratios show the noise of the
 // measurement, and the deterministic metrics must equal the baseline's.
 //
@@ -83,17 +84,36 @@ func main() {
 		cfg.Grammars = strings.Split(*grammars, ",")
 	}
 	for _, v := range variants {
-		name, args, ok := strings.Cut(v, "=")
-		if !ok || name == "" {
-			fmt.Fprintf(os.Stderr, "profilematrix: -variant %q: want NAME=ARGS\n", v)
+		parsed, err := parseVariant(v)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "profilematrix:", err)
 			os.Exit(2)
 		}
-		cfg.Variants = append(cfg.Variants, variant{Name: name, Args: strings.Fields(args)})
+		cfg.Variants = append(cfg.Variants, parsed)
 	}
 	if err := runWithManifest(cfg, *manifest); err != nil {
 		fmt.Fprintln(os.Stderr, "profilematrix:", err)
 		os.Exit(1)
 	}
+}
+
+// parseVariant reads a NAME=ARGS of -variant. ARGS begin at the first "=" that an option or the end
+// of s follows, so that a name may say what the variant sets (guards=off).
+func parseVariant(s string) (variant, error) {
+	for i := range len(s) {
+		if s[i] != '=' {
+			continue
+		}
+		name, args := s[:i], strings.Fields(s[i+1:])
+		if len(args) > 0 && !strings.HasPrefix(args[0], "-") {
+			continue
+		}
+		if name == "" || strings.ContainsAny(name, " \t\n") {
+			break // the output separates its fields by spaces
+		}
+		return variant{Name: name, Args: args}, nil
+	}
+	return variant{}, fmt.Errorf("-variant %q: want NAME=ARGS, a name without spaces and options that start with -", s)
 }
 
 // runWithManifest runs the matrix with the workload manifest of dir, or with the checkout's
