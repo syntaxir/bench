@@ -257,12 +257,12 @@ checkout against each profile: for every setting of the checkout's workload mani
 the generated Go parsers, `cmd/profilematrix` generates every row with the flag set against the
 profile (off where the profile turns it on, on otherwise) and times it against the profile's own
 parsers and their A/A control. A variant has the name of what it sets: `guards=off` where it turns
-off a flag that the profile turns on, and the flag alone where it turns the flag on. Each profile's run is saved as `results/settings/STAMP-PROFILE.txt`
-with its provenance, and `SETTINGS.md` shows, for each profile and flag, the run that last covered
-it. It runs at each milestone review and before a release, over every setting, and for a proposed
-state change of a flag, over that flag (`-settings`, and `-profiles` for some profiles). A capture
-keeps only the runs that some flag still takes its last timing from, and a rejected or invalid run
-newer than those.
+off a flag that the profile turns on, and the flag alone where it turns the flag on. Each profile's
+run is saved as `results/settings/STAMP-PROFILE.txt` with its provenance, and `SETTINGS.md` shows,
+for each profile and flag, the run that last covered it. It runs at each milestone review and before
+a release, over every setting, and for a proposed state change of a flag, over that flag
+(`-settings`, and `-profiles` for some profiles). A capture keeps only the runs that some flag still
+takes its last timing from, and a rejected or invalid run newer than those.
 
 ```bash
 go run ./cmd/timed -main ../syntaxir -parts settings -rounds 20               # every setting

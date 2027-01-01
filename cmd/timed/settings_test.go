@@ -151,6 +151,51 @@ func TestSettingVariant(t *testing.T) {
 	}
 }
 
+// captureSettings passes cmd/profilematrix the profile's own parser as the baseline and the variant of
+// every setting, by the name of what it sets. A go command that records its arguments takes the place
+// of the run.
+func TestCaptureSettingsNamesTheVariants(t *testing.T) {
+	bin, work := t.TempDir(), t.TempDir()
+	record := filepath.Join(work, "args")
+	t.Setenv("RECORD_ARGS", record)
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	script := `#!/bin/sh
+printf '%s\n' "$@" > "$RECORD_ARGS"
+while [ $# -gt 0 ]; do
+	if [ "$1" = -builds ]; then : > "$2"; fi
+	shift
+done
+echo measured
+`
+	if err := os.WriteFile(filepath.Join(bin, "go"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	settings := []workloads.Setting{
+		{Profile: "size", Flag: "guards", Args: []string{"-optimize", "size", "-no-opt", "guards"}},
+		{Profile: "size", Flag: "trial", Value: 1, Args: []string{"-optimize", "size", "-opt", "trial=1"}},
+	}
+	c := &timedConfig{harness: t.TempDir(), root: t.TempDir(), work: work, rounds: 1, benchtime: "1x"}
+	out, err := captureSettings(c, &workloads.Manifest{Dir: t.TempDir()}, "size", settings, &provenance{})
+	if err != nil || string(out) != "measured\n" {
+		t.Fatalf("captureSettings = %q, %v", out, err)
+	}
+	data, err := os.ReadFile(record)
+	if err != nil {
+		t.Fatal(err)
+	}
+	args := strings.Split(strings.TrimSuffix(string(data), "\n"), "\n")
+	var variants []string
+	for i, a := range args[:len(args)-1] {
+		if a == "-variant" {
+			variants = append(variants, args[i+1])
+		}
+	}
+	want := []string{"head=-optimize size", "guards=off=-optimize size -no-opt guards", "trial=-optimize size -opt trial=1"}
+	if !slices.Equal(variants, want) || !slices.Contains(args, "-control") {
+		t.Errorf("cmd/profilematrix gets %q, want the variants %q and -control", args, want)
+	}
+}
+
 // A file that names the variant that turns a flag off by the flag alone renders the same table as one
 // that names it by what it sets.
 func TestSettingsRunWithFlagNames(t *testing.T) {
