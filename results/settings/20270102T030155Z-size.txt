@@ -1,0 +1,1135 @@
+# date: 2027-01-02
+# commit: a2c6abe8bc
+# source: ssh://git@github.com/syntaxir/syntaxir, the working tree
+# harness: 98abe11
+# commit-sha: a2c6abe8bc78cc4998f512005d119939a5049d5d
+# harness-sha: 98abe114174ef404c8a8b33ce42ca0817de1a773
+# go: go1.27.4
+# goflags: -trimpath
+# cores: 18
+# memory: 68719476736
+# started: 2027-01-02T11:37:04+09:00
+# ended: 2027-01-02T12:01:55+09:00
+# load: 2.10 2.01 2.02
+# load-after: 3.84 3.18 2.78
+# os: macOS 27.2.1 (26B131)
+# hw: Apple M5 Max
+# gomaxprocs: 14
+# gogc: 100 (default)
+# gomemlimit: off (default)
+# goexperiment: none
+# power: AC Power, lowpowermode 0
+# power-start: source=ac charge=- probe=pmset
+# power-end: source=ac charge=- probe=pmset
+# power-check: ok
+# thermal: No thermal warning level has been recorded; No performance warning level has been recorded
+# benchtime: 1s
+# rounds: 20
+# arms: head, control
+# lock: exclusive typed-size-timed 44198; window 20270102T103154-85638 until 2027-01-02T12:11:54+09:00 (day14-timed run-parts-edits-r6 typed-size-timed)
+# profile: size
+# setting: typed-lowering 0 adopted
+# layouts: a function order per variant and round (probe.LayoutSeed)
+# build: json [head, typed-lowering=off, control] go1.27.4 -buildmode=exe -compiler=gc -trimpath=true CGO_ENABLED=1 GOARCH=arm64 GOARM64=v8.0 GOOS=darwin -pgo=off
+# build: csv [head, typed-lowering=off, control] go1.27.4 -buildmode=exe -compiler=gc -trimpath=true CGO_ENABLED=1 GOARCH=arm64 GOARM64=v8.0 GOOS=darwin -pgo=off
+# build: xml [head, typed-lowering=off, control] go1.27.4 -buildmode=exe -compiler=gc -trimpath=true CGO_ENABLED=1 GOARCH=arm64 GOARM64=v8.0 GOOS=darwin -pgo=off
+# build: yaml [head, typed-lowering=off, control] go1.27.4 -buildmode=exe -compiler=gc -trimpath=true CGO_ENABLED=1 GOARCH=arm64 GOARM64=v8.0 GOOS=darwin -pgo=off
+# build: cel [head, typed-lowering=off, control] go1.27.4 -buildmode=exe -compiler=gc -trimpath=true CGO_ENABLED=1 GOARCH=arm64 GOARM64=v8.0 GOOS=darwin -pgo=off
+# build: cue [head, typed-lowering=off, control] go1.27.4 -buildmode=exe -compiler=gc -trimpath=true CGO_ENABLED=1 GOARCH=arm64 GOARM64=v8.0 GOOS=darwin -pgo=off
+# build: golang [head, typed-lowering=off, control] go1.27.4 -buildmode=exe -compiler=gc -trimpath=true CGO_ENABLED=1 GOARCH=arm64 GOARM64=v8.0 GOOS=darwin -pgo=off
+# build: python [head, typed-lowering=off, control] go1.27.4 -buildmode=exe -compiler=gc -trimpath=true CGO_ENABLED=1 GOARCH=arm64 GOARM64=v8.0 GOOS=darwin -pgo=off
+# build: typescript [head, typed-lowering=off, control] go1.27.4 -buildmode=exe -compiler=gc -trimpath=true CGO_ENABLED=1 GOARCH=arm64 GOARM64=v8.0 GOOS=darwin -pgo=off
+# build: duckdb [head, typed-lowering=off, control] go1.27.4 -buildmode=exe -compiler=gc -trimpath=true CGO_ENABLED=1 GOARCH=arm64 GOARM64=v8.0 GOOS=darwin -pgo=off
+# build: csv-incremental [head, typed-lowering=off, control] go1.27.4 -buildmode=exe -compiler=gc -trimpath=true CGO_ENABLED=1 GOARCH=arm64 GOARM64=v8.0 GOOS=darwin -pgo=off
+# build: csv-stream [head, typed-lowering=off, control] go1.27.4 -buildmode=exe -compiler=gc -trimpath=true CGO_ENABLED=1 GOARCH=arm64 GOARM64=v8.0 GOOS=darwin -pgo=off
+# aa-geomean: 0.9992 (-0.08%, limit ±1.5%, accepted)
+# aa-noisy: 0 of 12 rows with the control (12 rows)
+cell json head ns_op 2.08264e+06
+cell json head b_op 1812870
+cell json head allocs_op 232
+cell json head retained 1808840
+cell json head rss 14106624
+cell json head gc_share 0.0192828
+cell json head src_bytes 73668
+cell json head bin_bytes 2703090
+cell json head compile_ms 294
+cell json typed-lowering=off ns_op 2.94989e+06
+cell json typed-lowering=off b_op 1897530
+cell json typed-lowering=off allocs_op 233
+cell json typed-lowering=off retained 1808840
+cell json typed-lowering=off rss 22118400
+cell json typed-lowering=off gc_share 0.0159231
+cell json typed-lowering=off src_bytes 68574
+cell json typed-lowering=off bin_bytes 2719666
+cell json typed-lowering=off compile_ms 240
+cell json control ns_op 2.08769e+06
+cell json control b_op 1812870
+cell json control allocs_op 232
+cell json control retained 1808840
+cell json control rss 13811712
+cell json control gc_share 0.019182
+cell json control src_bytes 73668
+cell json control bin_bytes 2703090
+cell json control compile_ms 249
+cell csv head ns_op 1.23658e+06
+cell csv head b_op 1298365
+cell csv head allocs_op 167
+cell csv head retained 1295496
+cell csv head rss 14188544
+cell csv head gc_share 0.0118964
+cell csv head src_bytes 38332
+cell csv head bin_bytes 2652626
+cell csv head compile_ms 321
+cell csv typed-lowering=off ns_op 1.91033e+06
+cell csv typed-lowering=off b_op 1379925
+cell csv typed-lowering=off allocs_op 167
+cell csv typed-lowering=off retained 1295496
+cell csv typed-lowering=off rss 19824640
+cell csv typed-lowering=off gc_share 0.0211949
+cell csv typed-lowering=off src_bytes 35705
+cell csv typed-lowering=off bin_bytes 2669314
+cell csv typed-lowering=off compile_ms 310
+cell csv control ns_op 1.23465e+06
+cell csv control b_op 1298367
+cell csv control allocs_op 167
+cell csv control retained 1295496
+cell csv control rss 14270464
+cell csv control gc_share 0.0118993
+cell csv control src_bytes 38332
+cell csv control bin_bytes 2652626
+cell csv control compile_ms 311
+cell xml head ns_op 2.20273e+06
+cell xml head b_op 2115590
+cell xml head allocs_op 265
+cell xml head retained 2106576
+cell xml head rss 25018368
+cell xml head gc_share 0.0103412
+cell xml head src_bytes 367532
+cell xml head bin_bytes 3324034
+cell xml head compile_ms 494
+cell xml typed-lowering=off ns_op 3.22264e+06
+cell xml typed-lowering=off b_op 2171852
+cell xml typed-lowering=off allocs_op 267
+cell xml typed-lowering=off retained 2106560
+cell xml typed-lowering=off rss 33374208
+cell xml typed-lowering=off gc_share 0.010919
+cell xml typed-lowering=off src_bytes 340682
+cell xml typed-lowering=off bin_bytes 3291426
+cell xml typed-lowering=off compile_ms 466
+cell xml control ns_op 2.20992e+06
+cell xml control b_op 2115591
+cell xml control allocs_op 265
+cell xml control retained 2106560
+cell xml control rss 24854528
+cell xml control gc_share 0.0103325
+cell xml control src_bytes 367532
+cell xml control bin_bytes 3324034
+cell xml control compile_ms 474
+cell yaml head ns_op 66244.4
+cell yaml head b_op 40677
+cell yaml head allocs_op 576
+cell yaml head retained 12568
+cell yaml head rss 15958016
+cell yaml head gc_share 0.00581041
+cell yaml head src_bytes 643254
+cell yaml head bin_bytes 3850834
+cell yaml head compile_ms 664
+cell yaml typed-lowering=off ns_op 67648.9
+cell yaml typed-lowering=off b_op 41516
+cell yaml typed-lowering=off allocs_op 640
+cell yaml typed-lowering=off retained 12568
+cell yaml typed-lowering=off rss 15958016
+cell yaml typed-lowering=off gc_share 0.0057395
+cell yaml typed-lowering=off src_bytes 630150
+cell yaml typed-lowering=off bin_bytes 3834706
+cell yaml typed-lowering=off compile_ms 649
+cell yaml control ns_op 66203.4
+cell yaml control b_op 40677
+cell yaml control allocs_op 576
+cell yaml control retained 12568
+cell yaml control rss 16072704
+cell yaml control gc_share 0.00583223
+cell yaml control src_bytes 643254
+cell yaml control bin_bytes 3850834
+cell yaml control compile_ms 658
+cell cel head ns_op 36414.8
+cell cel head b_op 21913
+cell cel head allocs_op 132
+cell cel head retained 11208
+cell cel head rss 14827520
+cell cel head gc_share 0.00386452
+cell cel head src_bytes 157028
+cell cel head bin_bytes 2806626
+cell cel head compile_ms 291
+cell cel typed-lowering=off ns_op 37428.4
+cell cel typed-lowering=off b_op 20888
+cell cel typed-lowering=off allocs_op 132
+cell cel typed-lowering=off retained 11208
+cell cel typed-lowering=off rss 14729216
+cell cel typed-lowering=off gc_share 0.00374371
+cell cel typed-lowering=off src_bytes 144531
+cell cel typed-lowering=off bin_bytes 2790354
+cell cel typed-lowering=off compile_ms 277
+cell cel control ns_op 36372.8
+cell cel control b_op 21913
+cell cel control allocs_op 132
+cell cel control retained 11208
+cell cel control rss 15007744
+cell cel control gc_share 0.00381335
+cell cel control src_bytes 157028
+cell cel control bin_bytes 2806626
+cell cel control compile_ms 285
+cell cue head ns_op 62124.5
+cell cue head b_op 24874
+cell cue head allocs_op 134
+cell cue head retained 15128
+cell cue head rss 15925248
+cell cue head gc_share 0.00478873
+cell cue head src_bytes 504164
+cell cue head bin_bytes 3343058
+cell cue head compile_ms 551
+cell cue typed-lowering=off ns_op 62514.4
+cell cue typed-lowering=off b_op 24730
+cell cue typed-lowering=off allocs_op 149
+cell cue typed-lowering=off retained 15128
+cell cue typed-lowering=off rss 15581184
+cell cue typed-lowering=off gc_share 0.00476776
+cell cue typed-lowering=off src_bytes 478269
+cell cue typed-lowering=off bin_bytes 3310642
+cell cue typed-lowering=off compile_ms 516
+cell cue control ns_op 61942.2
+cell cue control b_op 24874
+cell cue control allocs_op 134
+cell cue control retained 15128
+cell cue control rss 15728640
+cell cue control gc_share 0.00472446
+cell cue control src_bytes 504164
+cell cue control bin_bytes 3343058
+cell cue control compile_ms 538
+cell golang head ns_op 66415.5
+cell golang head b_op 41219
+cell golang head allocs_op 157
+cell golang head retained 19640
+cell golang head rss 16498688
+cell golang head gc_share 0.00983902
+cell golang head src_bytes 714953
+cell golang head bin_bytes 3715058
+cell golang head compile_ms 657
+cell golang typed-lowering=off ns_op 66965
+cell golang typed-lowering=off b_op 40202
+cell golang typed-lowering=off allocs_op 165
+cell golang typed-lowering=off retained 19640
+cell golang typed-lowering=off rss 16154624
+cell golang typed-lowering=off gc_share 0.00937048
+cell golang typed-lowering=off src_bytes 677016
+cell golang typed-lowering=off bin_bytes 3683298
+cell golang typed-lowering=off compile_ms 620
+cell golang control ns_op 66357.8
+cell golang control b_op 41219
+cell golang control allocs_op 157
+cell golang control retained 19640
+cell golang control rss 16318464
+cell golang control gc_share 0.00966405
+cell golang control src_bytes 714953
+cell golang control bin_bytes 3715058
+cell golang control compile_ms 649
+cell python head ns_op 203673
+cell python head b_op 72605
+cell python head allocs_op 1204
+cell python head retained 28112
+cell python head rss 16891904
+cell python head gc_share 0.00660909
+cell python head src_bytes 807755
+cell python head bin_bytes 4005154
+cell python head compile_ms 705
+cell python typed-lowering=off ns_op 204532
+cell python typed-lowering=off b_op 74511
+cell python typed-lowering=off allocs_op 1320
+cell python typed-lowering=off retained 28144
+cell python typed-lowering=off rss 16990208
+cell python typed-lowering=off gc_share 0.0068455
+cell python typed-lowering=off src_bytes 773008
+cell python typed-lowering=off bin_bytes 3973762
+cell python typed-lowering=off compile_ms 683
+cell python control ns_op 202819
+cell python control b_op 72652
+cell python control allocs_op 1204
+cell python control retained 28112
+cell python control rss 17006592
+cell python control gc_share 0.0066681
+cell python control src_bytes 807755
+cell python control bin_bytes 4005154
+cell python control compile_ms 695
+cell typescript head ns_op 120174
+cell typescript head b_op 48881
+cell typescript head allocs_op 329
+cell typescript head retained 23424
+cell typescript head rss 17465344
+cell typescript head gc_share 0.0116906
+cell typescript head src_bytes 1268078
+cell typescript head bin_bytes 4974962
+cell typescript head compile_ms 988
+cell typescript typed-lowering=off ns_op 120908
+cell typescript typed-lowering=off b_op 48124
+cell typescript typed-lowering=off allocs_op 330
+cell typescript typed-lowering=off retained 23424
+cell typescript typed-lowering=off rss 17760256
+cell typescript typed-lowering=off gc_share 0.0116024
+cell typescript typed-lowering=off src_bytes 1166312
+cell typescript typed-lowering=off bin_bytes 4912514
+cell typescript typed-lowering=off compile_ms 916
+cell typescript control ns_op 120556
+cell typescript control b_op 48879
+cell typescript control allocs_op 329
+cell typescript control retained 23424
+cell typescript control rss 17481728
+cell typescript control gc_share 0.0118576
+cell typescript control src_bytes 1268078
+cell typescript control bin_bytes 4974962
+cell typescript control compile_ms 948
+cell duckdb head ns_op 170510
+cell duckdb head b_op 54064
+cell duckdb head allocs_op 181
+cell duckdb head retained 23800
+cell duckdb head rss 21872640
+cell duckdb head gc_share 0.00942864
+cell duckdb head src_bytes 1967959
+cell duckdb head bin_bytes 6058498
+cell duckdb head compile_ms 1266
+cell duckdb typed-lowering=off ns_op 171018
+cell duckdb typed-lowering=off b_op 54424
+cell duckdb typed-lowering=off allocs_op 199
+cell duckdb typed-lowering=off retained 23800
+cell duckdb typed-lowering=off rss 21921792
+cell duckdb typed-lowering=off gc_share 0.00937757
+cell duckdb typed-lowering=off src_bytes 1862002
+cell duckdb typed-lowering=off bin_bytes 6012722
+cell duckdb typed-lowering=off compile_ms 1223
+cell duckdb control ns_op 169564
+cell duckdb control b_op 54100
+cell duckdb control allocs_op 181
+cell duckdb control retained 23800
+cell duckdb control rss 22118400
+cell duckdb control gc_share 0.00949522
+cell duckdb control src_bytes 1967959
+cell duckdb control bin_bytes 6058498
+cell duckdb control compile_ms 1262
+cell csv-incremental head ns_op 671801
+cell csv-incremental head b_op 794624
+cell csv-incremental head allocs_op 11454
+cell csv-incremental head retained 0
+cell csv-incremental head rss 112148480
+cell csv-incremental head gc_share 0.0265665
+cell csv-incremental head src_bytes 54438
+cell csv-incremental head bin_bytes 2685954
+cell csv-incremental head compile_ms 329
+cell csv-incremental typed-lowering=off ns_op 673011
+cell csv-incremental typed-lowering=off b_op 794624
+cell csv-incremental typed-lowering=off allocs_op 11454
+cell csv-incremental typed-lowering=off retained 0
+cell csv-incremental typed-lowering=off rss 112476160
+cell csv-incremental typed-lowering=off gc_share 0.0269819
+cell csv-incremental typed-lowering=off src_bytes 51795
+cell csv-incremental typed-lowering=off bin_bytes 2702626
+cell csv-incremental typed-lowering=off compile_ms 329
+cell csv-incremental control ns_op 674359
+cell csv-incremental control b_op 794626
+cell csv-incremental control allocs_op 11454
+cell csv-incremental control retained 0
+cell csv-incremental control rss 112607232
+cell csv-incremental control gc_share 0.0270185
+cell csv-incremental control src_bytes 54438
+cell csv-incremental control bin_bytes 2685954
+cell csv-incremental control compile_ms 333
+cell csv-stream head ns_op 6.58934e+07
+cell csv-stream head b_op 100662917
+cell csv-stream head allocs_op 808958
+cell csv-stream head retained 0
+cell csv-stream head rss 15089664
+cell csv-stream head gc_share 0.00955344
+cell csv-stream head src_bytes 47518
+cell csv-stream head bin_bytes 2702482
+cell csv-stream head compile_ms 329
+cell csv-stream typed-lowering=off ns_op 6.62466e+07
+cell csv-stream typed-lowering=off b_op 100662808
+cell csv-stream typed-lowering=off allocs_op 808957
+cell csv-stream typed-lowering=off retained 0
+cell csv-stream typed-lowering=off rss 15319040
+cell csv-stream typed-lowering=off gc_share 0.00957183
+cell csv-stream typed-lowering=off src_bytes 44891
+cell csv-stream typed-lowering=off bin_bytes 2719154
+cell csv-stream typed-lowering=off compile_ms 317
+cell csv-stream control ns_op 6.55751e+07
+cell csv-stream control b_op 100662871
+cell csv-stream control allocs_op 808958
+cell csv-stream control retained 0
+cell csv-stream control rss 15253504
+cell csv-stream control gc_share 0.00965309
+cell csv-stream control src_bytes 47518
+cell csv-stream control bin_bytes 2702482
+cell csv-stream control compile_ms 323
+sample json head 1 ns_op 2.09168e+06
+sample json typed-lowering=off 1 ns_op 2.91797e+06
+sample json control 1 ns_op 2.11288e+06
+sample csv head 1 ns_op 1.22428e+06
+sample csv typed-lowering=off 1 ns_op 1.91479e+06
+sample csv control 1 ns_op 1.26505e+06
+sample xml head 1 ns_op 2.22622e+06
+sample xml typed-lowering=off 1 ns_op 3.21235e+06
+sample xml control 1 ns_op 2.21999e+06
+sample yaml head 1 ns_op 65239.9
+sample yaml typed-lowering=off 1 ns_op 67522.9
+sample yaml control 1 ns_op 66898
+sample cel head 1 ns_op 36148.8
+sample cel typed-lowering=off 1 ns_op 37687.2
+sample cel control 1 ns_op 36293.5
+sample cue head 1 ns_op 61116
+sample cue typed-lowering=off 1 ns_op 62962.9
+sample cue control 1 ns_op 61784.4
+sample golang head 1 ns_op 65890.3
+sample golang typed-lowering=off 1 ns_op 67491.1
+sample golang control 1 ns_op 66006.1
+sample python head 1 ns_op 204645
+sample python typed-lowering=off 1 ns_op 203346
+sample python control 1 ns_op 201117
+sample typescript head 1 ns_op 120826
+sample typescript typed-lowering=off 1 ns_op 119632
+sample typescript control 1 ns_op 120453
+sample duckdb head 1 ns_op 171453
+sample duckdb typed-lowering=off 1 ns_op 173105
+sample duckdb control 1 ns_op 171214
+sample csv-incremental head 1 ns_op 680605
+sample csv-incremental typed-lowering=off 1 ns_op 672204
+sample csv-incremental control 1 ns_op 678495
+sample csv-stream head 1 ns_op 6.46541e+07
+sample csv-stream typed-lowering=off 1 ns_op 6.68218e+07
+sample csv-stream control 1 ns_op 6.56632e+07
+sample json typed-lowering=off 2 ns_op 2.89824e+06
+sample json control 2 ns_op 2.1098e+06
+sample json head 2 ns_op 2.08126e+06
+sample csv typed-lowering=off 2 ns_op 1.92957e+06
+sample csv control 2 ns_op 1.22999e+06
+sample csv head 2 ns_op 1.24788e+06
+sample xml typed-lowering=off 2 ns_op 3.20678e+06
+sample xml control 2 ns_op 2.21577e+06
+sample xml head 2 ns_op 2.19589e+06
+sample yaml typed-lowering=off 2 ns_op 67717.7
+sample yaml control 2 ns_op 66684.4
+sample yaml head 2 ns_op 66094.1
+sample cel typed-lowering=off 2 ns_op 36857.3
+sample cel control 2 ns_op 36153.6
+sample cel head 2 ns_op 36333
+sample cue typed-lowering=off 2 ns_op 63109.9
+sample cue control 2 ns_op 61626.2
+sample cue head 2 ns_op 61543.7
+sample golang typed-lowering=off 2 ns_op 68423.7
+sample golang control 2 ns_op 65907
+sample golang head 2 ns_op 65904.2
+sample python typed-lowering=off 2 ns_op 204506
+sample python control 2 ns_op 203124
+sample python head 2 ns_op 201921
+sample typescript typed-lowering=off 2 ns_op 122461
+sample typescript control 2 ns_op 120745
+sample typescript head 2 ns_op 120077
+sample duckdb typed-lowering=off 2 ns_op 171388
+sample duckdb control 2 ns_op 171659
+sample duckdb head 2 ns_op 169827
+sample csv-incremental typed-lowering=off 2 ns_op 681776
+sample csv-incremental control 2 ns_op 672426
+sample csv-incremental head 2 ns_op 681937
+sample csv-stream typed-lowering=off 2 ns_op 6.61183e+07
+sample csv-stream control 2 ns_op 6.64014e+07
+sample csv-stream head 2 ns_op 6.58071e+07
+sample json control 3 ns_op 2.0758e+06
+sample json head 3 ns_op 2.10841e+06
+sample json typed-lowering=off 3 ns_op 2.91639e+06
+sample csv control 3 ns_op 1.24255e+06
+sample csv head 3 ns_op 1.22145e+06
+sample csv typed-lowering=off 3 ns_op 1.9021e+06
+sample xml control 3 ns_op 2.19857e+06
+sample xml head 3 ns_op 2.21418e+06
+sample xml typed-lowering=off 3 ns_op 3.24295e+06
+sample yaml control 3 ns_op 66004.1
+sample yaml head 3 ns_op 66235.4
+sample yaml typed-lowering=off 3 ns_op 66671.8
+sample cel control 3 ns_op 36616.2
+sample cel head 3 ns_op 36233.3
+sample cel typed-lowering=off 3 ns_op 37163.5
+sample cue control 3 ns_op 62560.8
+sample cue head 3 ns_op 61367.7
+sample cue typed-lowering=off 3 ns_op 62218.3
+sample golang control 3 ns_op 66610.7
+sample golang head 3 ns_op 66161.6
+sample golang typed-lowering=off 3 ns_op 67147.7
+sample python control 3 ns_op 204459
+sample python head 3 ns_op 201849
+sample python typed-lowering=off 3 ns_op 202060
+sample typescript control 3 ns_op 122579
+sample typescript head 3 ns_op 118522
+sample typescript typed-lowering=off 3 ns_op 119862
+sample duckdb control 3 ns_op 169346
+sample duckdb head 3 ns_op 170474
+sample duckdb typed-lowering=off 3 ns_op 169655
+sample csv-incremental control 3 ns_op 679734
+sample csv-incremental head 3 ns_op 675115
+sample csv-incremental typed-lowering=off 3 ns_op 692791
+sample csv-stream control 3 ns_op 6.65356e+07
+sample csv-stream head 3 ns_op 6.57635e+07
+sample csv-stream typed-lowering=off 3 ns_op 6.49502e+07
+sample json head 4 ns_op 2.10697e+06
+sample json typed-lowering=off 4 ns_op 2.92887e+06
+sample json control 4 ns_op 2.10273e+06
+sample csv head 4 ns_op 1.22895e+06
+sample csv typed-lowering=off 4 ns_op 1.91562e+06
+sample csv control 4 ns_op 1.23707e+06
+sample xml head 4 ns_op 2.22409e+06
+sample xml typed-lowering=off 4 ns_op 3.17824e+06
+sample xml control 4 ns_op 2.215e+06
+sample yaml head 4 ns_op 66381.4
+sample yaml typed-lowering=off 4 ns_op 67090.5
+sample yaml control 4 ns_op 67103.7
+sample cel head 4 ns_op 36580.4
+sample cel typed-lowering=off 4 ns_op 37779.6
+sample cel control 4 ns_op 35843.7
+sample cue head 4 ns_op 62031.5
+sample cue typed-lowering=off 4 ns_op 62805.7
+sample cue control 4 ns_op 61603.8
+sample golang head 4 ns_op 66523
+sample golang typed-lowering=off 4 ns_op 66710.2
+sample golang control 4 ns_op 66047.8
+sample python head 4 ns_op 202569
+sample python typed-lowering=off 4 ns_op 207894
+sample python control 4 ns_op 204193
+sample typescript head 4 ns_op 120845
+sample typescript typed-lowering=off 4 ns_op 120560
+sample typescript control 4 ns_op 120570
+sample duckdb head 4 ns_op 171611
+sample duckdb typed-lowering=off 4 ns_op 171199
+sample duckdb control 4 ns_op 169251
+sample csv-incremental head 4 ns_op 667316
+sample csv-incremental typed-lowering=off 4 ns_op 673365
+sample csv-incremental control 4 ns_op 676506
+sample csv-stream head 4 ns_op 6.65631e+07
+sample csv-stream typed-lowering=off 4 ns_op 6.53648e+07
+sample csv-stream control 4 ns_op 6.52194e+07
+sample json typed-lowering=off 5 ns_op 2.95042e+06
+sample json control 5 ns_op 2.08678e+06
+sample json head 5 ns_op 2.06817e+06
+sample csv typed-lowering=off 5 ns_op 1.9131e+06
+sample csv control 5 ns_op 1.22587e+06
+sample csv head 5 ns_op 1.23658e+06
+sample xml typed-lowering=off 5 ns_op 3.21652e+06
+sample xml control 5 ns_op 2.22569e+06
+sample xml head 5 ns_op 2.20399e+06
+sample yaml typed-lowering=off 5 ns_op 68759.2
+sample yaml control 5 ns_op 65963.2
+sample yaml head 5 ns_op 66627.1
+sample cel typed-lowering=off 5 ns_op 37716.3
+sample cel control 5 ns_op 36326.4
+sample cel head 5 ns_op 36345.4
+sample cue typed-lowering=off 5 ns_op 62779.3
+sample cue control 5 ns_op 61586
+sample cue head 5 ns_op 62669.3
+sample golang typed-lowering=off 5 ns_op 67685.1
+sample golang control 5 ns_op 66636
+sample golang head 5 ns_op 67061.7
+sample python typed-lowering=off 5 ns_op 204559
+sample python control 5 ns_op 200332
+sample python head 5 ns_op 206014
+sample typescript typed-lowering=off 5 ns_op 119926
+sample typescript control 5 ns_op 120542
+sample typescript head 5 ns_op 119132
+sample duckdb typed-lowering=off 5 ns_op 171761
+sample duckdb control 5 ns_op 169328
+sample duckdb head 5 ns_op 168648
+sample csv-incremental typed-lowering=off 5 ns_op 669234
+sample csv-incremental control 5 ns_op 668334
+sample csv-incremental head 5 ns_op 667151
+sample csv-stream typed-lowering=off 5 ns_op 6.63016e+07
+sample csv-stream control 5 ns_op 6.45098e+07
+sample csv-stream head 5 ns_op 6.56233e+07
+sample json control 6 ns_op 2.09144e+06
+sample json head 6 ns_op 2.10516e+06
+sample json typed-lowering=off 6 ns_op 2.95545e+06
+sample csv control 6 ns_op 1.22887e+06
+sample csv head 6 ns_op 1.24467e+06
+sample csv typed-lowering=off 6 ns_op 1.91271e+06
+sample xml control 6 ns_op 2.21243e+06
+sample xml head 6 ns_op 2.18455e+06
+sample xml typed-lowering=off 6 ns_op 3.29242e+06
+sample yaml control 6 ns_op 65937.2
+sample yaml head 6 ns_op 65923.3
+sample yaml typed-lowering=off 6 ns_op 67757.9
+sample cel control 6 ns_op 35973.5
+sample cel head 6 ns_op 36746.3
+sample cel typed-lowering=off 6 ns_op 37425.1
+sample cue control 6 ns_op 62025.1
+sample cue head 6 ns_op 63346.2
+sample cue typed-lowering=off 6 ns_op 61932.9
+sample golang control 6 ns_op 66133.3
+sample golang head 6 ns_op 66308
+sample golang typed-lowering=off 6 ns_op 67235.6
+sample python control 6 ns_op 200569
+sample python head 6 ns_op 204138
+sample python typed-lowering=off 6 ns_op 204670
+sample typescript control 6 ns_op 120691
+sample typescript head 6 ns_op 122062
+sample typescript typed-lowering=off 6 ns_op 123337
+sample duckdb control 6 ns_op 170342
+sample duckdb head 6 ns_op 169906
+sample duckdb typed-lowering=off 6 ns_op 169947
+sample csv-incremental control 6 ns_op 673428
+sample csv-incremental head 6 ns_op 671080
+sample csv-incremental typed-lowering=off 6 ns_op 680727
+sample csv-stream control 6 ns_op 6.56313e+07
+sample csv-stream head 6 ns_op 6.59495e+07
+sample csv-stream typed-lowering=off 6 ns_op 6.7027e+07
+sample json head 7 ns_op 2.07383e+06
+sample json typed-lowering=off 7 ns_op 3.00943e+06
+sample json control 7 ns_op 2.08384e+06
+sample csv head 7 ns_op 1.23689e+06
+sample csv typed-lowering=off 7 ns_op 1.90795e+06
+sample csv control 7 ns_op 1.25836e+06
+sample xml head 7 ns_op 2.20725e+06
+sample xml typed-lowering=off 7 ns_op 3.26722e+06
+sample xml control 7 ns_op 2.2004e+06
+sample yaml head 7 ns_op 66116.4
+sample yaml typed-lowering=off 7 ns_op 67655.6
+sample yaml control 7 ns_op 65641.3
+sample cel head 7 ns_op 36761.3
+sample cel typed-lowering=off 7 ns_op 37193.9
+sample cel control 7 ns_op 36873.3
+sample cue head 7 ns_op 63051.1
+sample cue typed-lowering=off 7 ns_op 62379.2
+sample cue control 7 ns_op 62515.9
+sample golang head 7 ns_op 66877.6
+sample golang typed-lowering=off 7 ns_op 66933.9
+sample golang control 7 ns_op 66424.9
+sample python head 7 ns_op 205509
+sample python typed-lowering=off 7 ns_op 202161
+sample python control 7 ns_op 198924
+sample typescript head 7 ns_op 118982
+sample typescript typed-lowering=off 7 ns_op 120769
+sample typescript control 7 ns_op 121510
+sample duckdb head 7 ns_op 168885
+sample duckdb typed-lowering=off 7 ns_op 171348
+sample duckdb control 7 ns_op 170160
+sample csv-incremental head 7 ns_op 673280
+sample csv-incremental typed-lowering=off 7 ns_op 664572
+sample csv-incremental control 7 ns_op 676835
+sample csv-stream head 7 ns_op 6.5474e+07
+sample csv-stream typed-lowering=off 7 ns_op 6.81015e+07
+sample csv-stream control 7 ns_op 66503669
+sample json typed-lowering=off 8 ns_op 2.94935e+06
+sample json control 8 ns_op 2.08755e+06
+sample json head 8 ns_op 2.08738e+06
+sample csv typed-lowering=off 8 ns_op 1.89148e+06
+sample csv control 8 ns_op 1.23149e+06
+sample csv head 8 ns_op 1.23658e+06
+sample xml typed-lowering=off 8 ns_op 3.25863e+06
+sample xml control 8 ns_op 2.22381e+06
+sample xml head 8 ns_op 2.20222e+06
+sample yaml typed-lowering=off 8 ns_op 68046.7
+sample yaml control 8 ns_op 65138.7
+sample yaml head 8 ns_op 66316.8
+sample cel typed-lowering=off 8 ns_op 37431.7
+sample cel control 8 ns_op 36057.1
+sample cel head 8 ns_op 36957
+sample cue typed-lowering=off 8 ns_op 61797.9
+sample cue control 8 ns_op 62139.2
+sample cue head 8 ns_op 62744.5
+sample golang typed-lowering=off 8 ns_op 65697.1
+sample golang control 8 ns_op 66353.3
+sample golang head 8 ns_op 67989.2
+sample python typed-lowering=off 8 ns_op 201842
+sample python control 8 ns_op 202273
+sample python head 8 ns_op 205297
+sample typescript typed-lowering=off 8 ns_op 120757
+sample typescript control 8 ns_op 119275
+sample typescript head 8 ns_op 120051
+sample duckdb typed-lowering=off 8 ns_op 172568
+sample duckdb control 8 ns_op 168657
+sample duckdb head 8 ns_op 170315
+sample csv-incremental typed-lowering=off 8 ns_op 678634
+sample csv-incremental control 8 ns_op 669508
+sample csv-incremental head 8 ns_op 668807
+sample csv-stream typed-lowering=off 8 ns_op 6.50947e+07
+sample csv-stream control 8 ns_op 6.68816e+07
+sample csv-stream head 8 ns_op 6.68108e+07
+sample json control 9 ns_op 2.0627e+06
+sample json head 9 ns_op 2.10027e+06
+sample json typed-lowering=off 9 ns_op 2.90104e+06
+sample csv control 9 ns_op 1.26349e+06
+sample csv head 9 ns_op 1.23384e+06
+sample csv typed-lowering=off 9 ns_op 1.94675e+06
+sample xml control 9 ns_op 2.19659e+06
+sample xml head 9 ns_op 2.23287e+06
+sample xml typed-lowering=off 9 ns_op 3.21943e+06
+sample yaml control 9 ns_op 66372
+sample yaml head 9 ns_op 66947.3
+sample yaml typed-lowering=off 9 ns_op 66787.6
+sample cel control 9 ns_op 36398.6
+sample cel head 9 ns_op 36351.6
+sample cel typed-lowering=off 9 ns_op 37319.4
+sample cue control 9 ns_op 62333.1
+sample cue head 9 ns_op 62200.3
+sample cue typed-lowering=off 9 ns_op 62175.5
+sample golang control 9 ns_op 66362.4
+sample golang head 9 ns_op 66947.9
+sample golang typed-lowering=off 9 ns_op 66387.1
+sample python control 9 ns_op 201464
+sample python head 9 ns_op 201509
+sample python typed-lowering=off 9 ns_op 204645
+sample typescript control 9 ns_op 120245
+sample typescript head 9 ns_op 120365
+sample typescript typed-lowering=off 9 ns_op 121661
+sample duckdb control 9 ns_op 169634
+sample duckdb head 9 ns_op 169148
+sample duckdb typed-lowering=off 9 ns_op 171041
+sample csv-incremental control 9 ns_op 667932
+sample csv-incremental head 9 ns_op 669986
+sample csv-incremental typed-lowering=off 9 ns_op 668213
+sample csv-stream control 9 ns_op 6.53804e+07
+sample csv-stream head 9 ns_op 6.71916e+07
+sample csv-stream typed-lowering=off 9 ns_op 6.61917e+07
+sample json head 10 ns_op 2.08562e+06
+sample json typed-lowering=off 10 ns_op 2.94319e+06
+sample json control 10 ns_op 2.08782e+06
+sample csv head 10 ns_op 1.2409e+06
+sample csv typed-lowering=off 10 ns_op 1.88548e+06
+sample csv control 10 ns_op 1.2577e+06
+sample xml head 10 ns_op 2.19926e+06
+sample xml typed-lowering=off 10 ns_op 3.28097e+06
+sample xml control 10 ns_op 2.18789e+06
+sample yaml head 10 ns_op 66290.1
+sample yaml typed-lowering=off 10 ns_op 68287.5
+sample yaml control 10 ns_op 66142.2
+sample cel head 10 ns_op 36345.7
+sample cel typed-lowering=off 10 ns_op 36904.9
+sample cel control 10 ns_op 36580.6
+sample cue head 10 ns_op 61962.6
+sample cue typed-lowering=off 10 ns_op 62201.4
+sample cue control 10 ns_op 63306.5
+sample golang head 10 ns_op 66272.7
+sample golang typed-lowering=off 10 ns_op 66265.7
+sample golang control 10 ns_op 67028.7
+sample python head 10 ns_op 203997
+sample python typed-lowering=off 10 ns_op 204250
+sample python control 10 ns_op 202206
+sample typescript head 10 ns_op 121690
+sample typescript typed-lowering=off 10 ns_op 123279
+sample typescript control 10 ns_op 119605
+sample duckdb head 10 ns_op 170546
+sample duckdb typed-lowering=off 10 ns_op 170585
+sample duckdb control 10 ns_op 170904
+sample csv-incremental head 10 ns_op 677625
+sample csv-incremental typed-lowering=off 10 ns_op 689076
+sample csv-incremental control 10 ns_op 669762
+sample csv-stream head 10 ns_op 6.52915e+07
+sample csv-stream typed-lowering=off 10 ns_op 6.72402e+07
+sample csv-stream control 10 ns_op 6.55188e+07
+sample json typed-lowering=off 11 ns_op 3.00415e+06
+sample json control 11 ns_op 2.07901e+06
+sample json head 11 ns_op 2.0802e+06
+sample csv typed-lowering=off 11 ns_op 1.89055e+06
+sample csv control 11 ns_op 1.24762e+06
+sample csv head 11 ns_op 1.22578e+06
+sample xml typed-lowering=off 11 ns_op 3.22585e+06
+sample xml control 11 ns_op 2.2002e+06
+sample xml head 11 ns_op 2.19766e+06
+sample yaml typed-lowering=off 11 ns_op 67442.3
+sample yaml control 11 ns_op 65529.8
+sample yaml head 11 ns_op 66865.5
+sample cel typed-lowering=off 11 ns_op 37598.9
+sample cel control 11 ns_op 36508.1
+sample cel head 11 ns_op 36781
+sample cue typed-lowering=off 11 ns_op 62698.8
+sample cue control 11 ns_op 61833.6
+sample cue head 11 ns_op 63023.9
+sample golang typed-lowering=off 11 ns_op 65809.4
+sample golang control 11 ns_op 65232.6
+sample golang head 11 ns_op 67572.9
+sample python typed-lowering=off 11 ns_op 203482
+sample python control 11 ns_op 203992
+sample python head 11 ns_op 205281
+sample typescript typed-lowering=off 11 ns_op 120435
+sample typescript control 11 ns_op 122988
+sample typescript head 11 ns_op 119285
+sample duckdb typed-lowering=off 11 ns_op 171914
+sample duckdb control 11 ns_op 171197
+sample duckdb head 11 ns_op 171588
+sample csv-incremental typed-lowering=off 11 ns_op 669997
+sample csv-incremental control 11 ns_op 676542
+sample csv-incremental head 11 ns_op 671464
+sample csv-stream typed-lowering=off 11 ns_op 6.70757e+07
+sample csv-stream control 11 ns_op 6.71568e+07
+sample csv-stream head 11 ns_op 6.46722e+07
+sample json control 12 ns_op 2.11872e+06
+sample json head 12 ns_op 2.07268e+06
+sample json typed-lowering=off 12 ns_op 2.99591e+06
+sample csv control 12 ns_op 1.22569e+06
+sample csv head 12 ns_op 1.24843e+06
+sample csv typed-lowering=off 12 ns_op 1.914e+06
+sample xml control 12 ns_op 2.20367e+06
+sample xml head 12 ns_op 2.23353e+06
+sample xml typed-lowering=off 12 ns_op 3.21141e+06
+sample yaml control 12 ns_op 66963.3
+sample yaml head 12 ns_op 65800.3
+sample yaml typed-lowering=off 12 ns_op 67349.8
+sample cel control 12 ns_op 36344.2
+sample cel head 12 ns_op 36399.8
+sample cel typed-lowering=off 12 ns_op 37898.7
+sample cue control 12 ns_op 62494.7
+sample cue head 12 ns_op 62286.3
+sample cue typed-lowering=off 12 ns_op 63292.2
+sample golang control 12 ns_op 66602.7
+sample golang head 12 ns_op 65890.3
+sample golang typed-lowering=off 12 ns_op 67531.3
+sample python control 12 ns_op 203712
+sample python head 12 ns_op 208045
+sample python typed-lowering=off 12 ns_op 205156
+sample typescript control 12 ns_op 119888
+sample typescript head 12 ns_op 120270
+sample typescript typed-lowering=off 12 ns_op 121254
+sample duckdb control 12 ns_op 170793
+sample duckdb head 12 ns_op 172221
+sample duckdb typed-lowering=off 12 ns_op 170494
+sample csv-incremental control 12 ns_op 675179
+sample csv-incremental head 12 ns_op 682046
+sample csv-incremental typed-lowering=off 12 ns_op 675433
+sample csv-stream control 12 ns_op 6.53269e+07
+sample csv-stream head 12 ns_op 6.58374e+07
+sample csv-stream typed-lowering=off 12 ns_op 6.68668e+07
+sample json head 13 ns_op 2.09914e+06
+sample json typed-lowering=off 13 ns_op 2.89983e+06
+sample json control 13 ns_op 2.11018e+06
+sample csv head 13 ns_op 1.2276e+06
+sample csv typed-lowering=off 13 ns_op 1.94125e+06
+sample csv control 13 ns_op 1.23024e+06
+sample xml head 13 ns_op 2.21459e+06
+sample xml typed-lowering=off 13 ns_op 3.2143e+06
+sample xml control 13 ns_op 2.21539e+06
+sample yaml head 13 ns_op 65344.7
+sample yaml typed-lowering=off 13 ns_op 67642.3
+sample yaml control 13 ns_op 66945.2
+sample cel head 13 ns_op 36191.9
+sample cel typed-lowering=off 13 ns_op 37689.6
+sample cel control 13 ns_op 36347
+sample cue head 13 ns_op 62002.3
+sample cue typed-lowering=off 13 ns_op 62649.7
+sample cue control 13 ns_op 61894.2
+sample golang head 13 ns_op 65699.4
+sample golang typed-lowering=off 13 ns_op 69507.9
+sample golang control 13 ns_op 66302
+sample python head 13 ns_op 202136
+sample python typed-lowering=off 13 ns_op 206461
+sample python control 13 ns_op 204450
+sample typescript head 13 ns_op 119836
+sample typescript typed-lowering=off 13 ns_op 121801
+sample typescript control 13 ns_op 121875
+sample duckdb head 13 ns_op 168616
+sample duckdb typed-lowering=off 13 ns_op 170862
+sample duckdb control 13 ns_op 168984
+sample csv-incremental head 13 ns_op 675653
+sample csv-incremental typed-lowering=off 13 ns_op 675851
+sample csv-incremental control 13 ns_op 671878
+sample csv-stream head 13 ns_op 6.48233e+07
+sample csv-stream typed-lowering=off 13 ns_op 6.54761e+07
+sample csv-stream control 13 ns_op 6.48005e+07
+sample json typed-lowering=off 14 ns_op 2.95571e+06
+sample json control 14 ns_op 2.06694e+06
+sample json head 14 ns_op 2.07462e+06
+sample csv typed-lowering=off 14 ns_op 1.89997e+06
+sample csv control 14 ns_op 1.22831e+06
+sample csv head 14 ns_op 1.22567e+06
+sample xml typed-lowering=off 14 ns_op 3.19279e+06
+sample xml control 14 ns_op 2.19745e+06
+sample xml head 14 ns_op 2.20324e+06
+sample yaml typed-lowering=off 14 ns_op 67303.3
+sample yaml control 14 ns_op 67307.1
+sample yaml head 14 ns_op 66081.5
+sample cel typed-lowering=off 14 ns_op 37630.2
+sample cel control 14 ns_op 36467.8
+sample cel head 14 ns_op 36244.8
+sample cue typed-lowering=off 14 ns_op 62285.5
+sample cue control 14 ns_op 62026.2
+sample cue head 14 ns_op 62470.8
+sample golang typed-lowering=off 14 ns_op 66650.6
+sample golang control 14 ns_op 66384.3
+sample golang head 14 ns_op 66194.8
+sample python typed-lowering=off 14 ns_op 203906
+sample python control 14 ns_op 203779
+sample python head 14 ns_op 201232
+sample typescript typed-lowering=off 14 ns_op 122319
+sample typescript control 14 ns_op 121471
+sample typescript head 14 ns_op 119539
+sample duckdb typed-lowering=off 14 ns_op 169891
+sample duckdb control 14 ns_op 168442
+sample duckdb head 14 ns_op 170997
+sample csv-incremental typed-lowering=off 14 ns_op 666543
+sample csv-incremental control 14 ns_op 679205
+sample csv-incremental head 14 ns_op 665748
+sample csv-stream typed-lowering=off 14 ns_op 6.68228e+07
+sample csv-stream control 14 ns_op 6.43496e+07
+sample csv-stream head 14 ns_op 6.67151e+07
+sample json control 15 ns_op 2.07777e+06
+sample json head 15 ns_op 2.08403e+06
+sample json typed-lowering=off 15 ns_op 2.95688e+06
+sample csv control 15 ns_op 1.23046e+06
+sample csv head 15 ns_op 1.23953e+06
+sample csv typed-lowering=off 15 ns_op 1.9002e+06
+sample xml control 15 ns_op 2.22249e+06
+sample xml head 15 ns_op 2.19161e+06
+sample xml typed-lowering=off 15 ns_op 3.25752e+06
+sample yaml control 15 ns_op 66399.8
+sample yaml head 15 ns_op 66253.4
+sample yaml typed-lowering=off 15 ns_op 67726
+sample cel control 15 ns_op 36760.3
+sample cel head 15 ns_op 36429.7
+sample cel typed-lowering=off 15 ns_op 37131.8
+sample cue control 15 ns_op 61573.1
+sample cue head 15 ns_op 61940.7
+sample cue typed-lowering=off 15 ns_op 61789.9
+sample golang control 15 ns_op 66400.6
+sample golang head 15 ns_op 66691.3
+sample golang typed-lowering=off 15 ns_op 66414.3
+sample python control 15 ns_op 202353
+sample python head 15 ns_op 202240
+sample python typed-lowering=off 15 ns_op 204626
+sample typescript control 15 ns_op 119923
+sample typescript head 15 ns_op 121695
+sample typescript typed-lowering=off 15 ns_op 122970
+sample duckdb control 15 ns_op 170725
+sample duckdb head 15 ns_op 172271
+sample duckdb typed-lowering=off 15 ns_op 170995
+sample csv-incremental control 15 ns_op 674602
+sample csv-incremental head 15 ns_op 667583
+sample csv-incremental typed-lowering=off 15 ns_op 678401
+sample csv-stream control 15 ns_op 6.5243e+07
+sample csv-stream head 15 ns_op 6.62424e+07
+sample csv-stream typed-lowering=off 15 ns_op 6.69769e+07
+sample json head 16 ns_op 2.06503e+06
+sample json typed-lowering=off 16 ns_op 2.95857e+06
+sample json control 16 ns_op 2.08169e+06
+sample csv head 16 ns_op 1.25455e+06
+sample csv typed-lowering=off 16 ns_op 1.86588e+06
+sample csv control 16 ns_op 1.24254e+06
+sample xml head 16 ns_op 2.19729e+06
+sample xml typed-lowering=off 16 ns_op 3.24489e+06
+sample xml control 16 ns_op 2.18595e+06
+sample yaml head 16 ns_op 66704.6
+sample yaml typed-lowering=off 16 ns_op 68883.3
+sample yaml control 16 ns_op 65486
+sample cel head 16 ns_op 36666.3
+sample cel typed-lowering=off 16 ns_op 37189.3
+sample cel control 16 ns_op 36792.3
+sample cue head 16 ns_op 62596.7
+sample cue typed-lowering=off 16 ns_op 62753.4
+sample cue control 16 ns_op 62497.5
+sample golang head 16 ns_op 66870.5
+sample golang typed-lowering=off 16 ns_op 68904.5
+sample golang control 16 ns_op 65917.7
+sample python head 16 ns_op 205291
+sample python typed-lowering=off 16 ns_op 202588
+sample python control 16 ns_op 202983
+sample typescript head 16 ns_op 120962
+sample typescript typed-lowering=off 16 ns_op 120828
+sample typescript control 16 ns_op 120586
+sample duckdb head 16 ns_op 169421
+sample duckdb typed-lowering=off 16 ns_op 172156
+sample duckdb control 16 ns_op 168189
+sample csv-incremental head 16 ns_op 685145
+sample csv-incremental typed-lowering=off 16 ns_op 665517
+sample csv-incremental control 16 ns_op 680723
+sample csv-stream head 16 ns_op 6.60561e+07
+sample csv-stream typed-lowering=off 16 ns_op 6.47866e+07
+sample csv-stream control 16 ns_op 6.56649e+07
+sample json typed-lowering=off 17 ns_op 2.91926e+06
+sample json control 17 ns_op 2.09953e+06
+sample json head 17 ns_op 2.05674e+06
+sample csv typed-lowering=off 17 ns_op 1.91884e+06
+sample csv control 17 ns_op 1.23727e+06
+sample csv head 17 ns_op 1.24341e+06
+sample xml typed-lowering=off 17 ns_op 3.24355e+06
+sample xml control 17 ns_op 2.20741e+06
+sample xml head 17 ns_op 2.2103e+06
+sample yaml typed-lowering=off 17 ns_op 67962.8
+sample yaml control 17 ns_op 65551
+sample yaml head 17 ns_op 65251.3
+sample cel typed-lowering=off 17 ns_op 37040.2
+sample cel control 17 ns_op 36247.7
+sample cel head 17 ns_op 36525.4
+sample cue typed-lowering=off 17 ns_op 62951.5
+sample cue control 17 ns_op 61702.4
+sample cue head 17 ns_op 61632.3
+sample golang typed-lowering=off 17 ns_op 67370.9
+sample golang control 17 ns_op 65674.2
+sample golang head 17 ns_op 65487
+sample python typed-lowering=off 17 ns_op 203815
+sample python control 17 ns_op 206233
+sample python head 17 ns_op 202505
+sample typescript typed-lowering=off 17 ns_op 121172
+sample typescript control 17 ns_op 120875
+sample typescript head 17 ns_op 118846
+sample duckdb typed-lowering=off 17 ns_op 172253
+sample duckdb control 17 ns_op 169473
+sample duckdb head 17 ns_op 173113
+sample csv-incremental typed-lowering=off 17 ns_op 672656
+sample csv-incremental control 17 ns_op 680276
+sample csv-incremental head 17 ns_op 672139
+sample csv-stream typed-lowering=off 17 ns_op 6.56177e+07
+sample csv-stream control 17 ns_op 6.57106e+07
+sample csv-stream head 17 ns_op 6.69062e+07
+sample json control 18 ns_op 2.09136e+06
+sample json head 18 ns_op 2.09518e+06
+sample json typed-lowering=off 18 ns_op 2.9448e+06
+sample csv control 18 ns_op 1.22346e+06
+sample csv head 18 ns_op 1.23451e+06
+sample csv typed-lowering=off 18 ns_op 1.89411e+06
+sample xml control 18 ns_op 2.22193e+06
+sample xml head 18 ns_op 2.19506e+06
+sample xml typed-lowering=off 18 ns_op 3.21417e+06
+sample yaml control 18 ns_op 67108.8
+sample yaml head 18 ns_op 65899
+sample yaml typed-lowering=off 18 ns_op 67044.1
+sample cel control 18 ns_op 36664.6
+sample cel head 18 ns_op 36294.9
+sample cel typed-lowering=off 18 ns_op 37686.8
+sample cue control 18 ns_op 61273.3
+sample cue head 18 ns_op 63310.7
+sample cue typed-lowering=off 18 ns_op 63395.2
+sample golang control 18 ns_op 66114.9
+sample golang head 18 ns_op 66601.9
+sample golang typed-lowering=off 18 ns_op 66996
+sample python control 18 ns_op 199521
+sample python head 18 ns_op 205691
+sample python typed-lowering=off 18 ns_op 204667
+sample typescript control 18 ns_op 118884
+sample typescript head 18 ns_op 120855
+sample typescript typed-lowering=off 18 ns_op 120946
+sample duckdb control 18 ns_op 168448
+sample duckdb head 18 ns_op 171424
+sample duckdb typed-lowering=off 18 ns_op 170730
+sample csv-incremental control 18 ns_op 674117
+sample csv-incremental head 18 ns_op 712217
+sample csv-incremental typed-lowering=off 18 ns_op 668411
+sample csv-stream control 18 ns_op 6.43029e+07
+sample csv-stream head 18 ns_op 6.66255e+07
+sample csv-stream typed-lowering=off 18 ns_op 6.63048e+07
+sample json head 19 ns_op 2.0765e+06
+sample json typed-lowering=off 19 ns_op 2.95708e+06
+sample json control 19 ns_op 2.08379e+06
+sample csv head 19 ns_op 1.2527e+06
+sample csv typed-lowering=off 19 ns_op 1.9023e+06
+sample csv control 19 ns_op 1.25237e+06
+sample xml head 19 ns_op 2.185e+06
+sample xml typed-lowering=off 19 ns_op 3.23616e+06
+sample xml control 19 ns_op 2.17807e+06
+sample yaml head 19 ns_op 66446.9
+sample yaml typed-lowering=off 19 ns_op 68108.5
+sample yaml control 19 ns_op 65631.6
+sample cel head 19 ns_op 36523.6
+sample cel typed-lowering=off 19 ns_op 37173.9
+sample cel control 19 ns_op 36523.7
+sample cue head 19 ns_op 61218.5
+sample cue typed-lowering=off 19 ns_op 62303
+sample cue control 19 ns_op 61990.1
+sample golang head 19 ns_op 66305.5
+sample golang typed-lowering=off 19 ns_op 66498.6
+sample golang control 19 ns_op 66571.9
+sample python head 19 ns_op 202946
+sample python typed-lowering=off 19 ns_op 205091
+sample python control 19 ns_op 202903
+sample typescript head 19 ns_op 119504
+sample typescript typed-lowering=off 19 ns_op 120871
+sample typescript control 19 ns_op 118290
+sample duckdb head 19 ns_op 173031
+sample duckdb typed-lowering=off 19 ns_op 169820
+sample duckdb control 19 ns_op 174490
+sample csv-incremental head 19 ns_op 670555
+sample csv-incremental typed-lowering=off 19 ns_op 689473
+sample csv-incremental control 19 ns_op 666672
+sample csv-stream head 19 ns_op 6.60614e+07
+sample csv-stream typed-lowering=off 19 ns_op 6.54035e+07
+sample csv-stream control 19 ns_op 6.39284e+07
+sample json typed-lowering=off 20 ns_op 3.01402e+06
+sample json control 20 ns_op 2.08954e+06
+sample json head 20 ns_op 2.06723e+06
+sample csv typed-lowering=off 20 ns_op 1.91493e+06
+sample csv control 20 ns_op 1.23223e+06
+sample csv head 20 ns_op 1.22427e+06
+sample xml typed-lowering=off 20 ns_op 3.20151e+06
+sample xml control 20 ns_op 2.21762e+06
+sample xml head 20 ns_op 2.19107e+06
+sample yaml typed-lowering=off 20 ns_op 67191.9
+sample yaml control 20 ns_op 66264.6
+sample yaml head 20 ns_op 67177.4
+sample cel typed-lowering=off 20 ns_op 37562.4
+sample cel control 20 ns_op 36210.9
+sample cel head 20 ns_op 36514.2
+sample cue typed-lowering=off 20 ns_op 61777
+sample cue control 20 ns_op 61311.3
+sample cue head 20 ns_op 62048.7
+sample golang typed-lowering=off 20 ns_op 65885.4
+sample golang control 20 ns_op 66745
+sample golang head 20 ns_op 66936.3
+sample python typed-lowering=off 20 ns_op 209068
+sample python control 20 ns_op 202736
+sample python head 20 ns_op 203348
+sample typescript typed-lowering=off 20 ns_op 119797
+sample typescript control 20 ns_op 119976
+sample typescript head 20 ns_op 120538
+sample duckdb typed-lowering=off 20 ns_op 170881
+sample duckdb control 20 ns_op 169493
+sample duckdb head 20 ns_op 168118
+sample csv-incremental typed-lowering=off 20 ns_op 671768
+sample csv-incremental control 20 ns_op 670034
+sample csv-incremental head 20 ns_op 671342
+sample csv-stream typed-lowering=off 20 ns_op 6.5291e+07
+sample csv-stream control 20 ns_op 6.59802e+07
+sample csv-stream head 20 ns_op 6.57633e+07
+
+ratio to head: ns_op (ns per pass over the inputs, the median of the rounds)
+variant             json   csv    xml    yaml   cel    cue    golang  python  typescript  duckdb  csv-incremental  csv-stream  geomean  worst
+typed-lowering=off  1.416  1.545  1.463  1.021  1.028  1.006  1.008   1.004   1.006       1.003   1.002            1.005       1.109    1.545
+control             1.002  0.998  1.003  0.999  0.999  0.997  0.999   0.996   1.003       0.994   1.004            0.995       0.999    1.004
+
+ratio to head: b_op (bytes allocated per pass)
+variant             json   csv    xml    yaml   cel    cue    golang  python  typescript  duckdb  csv-incremental  csv-stream  geomean  worst
+typed-lowering=off  1.047  1.063  1.027  1.021  0.953  0.994  0.975   1.026   0.985       1.007   1.000            1.000       1.008    1.063
+control             1.000  1.000  1.000  1.000  1.000  1.000  1.000   1.001   1.000       1.001   1.000            1.000       1.000    1.001
+
+ratio to head: allocs_op (allocations per pass)
+variant             json   csv    xml    yaml   cel    cue    golang  python  typescript  duckdb  csv-incremental  csv-stream  geomean  worst
+typed-lowering=off  1.004  1.000  1.008  1.111  1.000  1.112  1.051   1.096   1.003       1.099   1.000            1.000       1.039    1.112
+control             1.000  1.000  1.000  1.000  1.000  1.000  1.000   1.000   1.000       1.000   1.000            1.000       1.000    1.000
+
+ratio to head: retained (live heap held by the results of a pass, after three collections, in bytes)
+variant             json   csv    xml    yaml   cel    cue    golang  python  typescript  duckdb  csv-incremental  csv-stream  geomean  worst
+typed-lowering=off  1.000  1.000  1.000  1.000  1.000  1.000  1.000   1.001   1.000       1.000   -                -           1.000    1.001
+control             1.000  1.000  1.000  1.000  1.000  1.000  1.000   1.000   1.000       1.000   -                -           1.000    1.000
+
+ratio to head: rss (peak resident set size of the measuring process, in bytes)
+variant             json   csv    xml    yaml   cel    cue    golang  python  typescript  duckdb  csv-incremental  csv-stream  geomean  worst
+typed-lowering=off  1.568  1.397  1.334  1.000  0.993  0.978  0.979   1.006   1.017       1.002   1.003            1.015       1.093    1.568
+control             0.979  1.006  0.993  1.007  1.012  0.988  0.989   1.007   1.001       1.011   1.004            1.011       1.001    1.012
+
+ratio to head: gc_share (share of the CPU time that went to garbage collection)
+variant             json   csv    xml    yaml   cel    cue    golang  python  typescript  duckdb  csv-incremental  csv-stream  geomean  worst
+typed-lowering=off  0.826  1.782  1.056  0.988  0.969  0.996  0.952   1.036   0.992       0.995   1.016            1.002       1.032    1.782
+control             0.995  1.000  0.999  1.004  0.987  0.987  0.982   1.009   1.014       1.007   1.017            1.010       1.001    1.017
+
+ratio to head: src_bytes (size of the generated parser.go)
+variant             json   csv    xml    yaml   cel    cue    golang  python  typescript  duckdb  csv-incremental  csv-stream  geomean  worst
+typed-lowering=off  0.931  0.931  0.927  0.980  0.920  0.949  0.947   0.957   0.920       0.946   0.951            0.945       0.942    0.980
+control             1.000  1.000  1.000  1.000  1.000  1.000  1.000   1.000   1.000       1.000   1.000            1.000       1.000    1.000
+
+ratio to head: bin_bytes (size of a stripped program that calls ParseValue)
+variant             json   csv    xml    yaml   cel    cue    golang  python  typescript  duckdb  csv-incremental  csv-stream  geomean  worst
+typed-lowering=off  1.006  1.006  0.990  0.996  0.994  0.990  0.991   0.992   0.987       0.992   1.006            1.006       0.997    1.006
+control             1.000  1.000  1.000  1.000  1.000  1.000  1.000   1.000   1.000       1.000   1.000            1.000       1.000    1.000
+
+ratio to head: compile_ms (wall time of compiling and linking that program with the parser package not cached)
+variant             json   csv    xml    yaml   cel    cue    golang  python  typescript  duckdb  csv-incremental  csv-stream  geomean  worst
+typed-lowering=off  0.816  0.966  0.943  0.977  0.952  0.936  0.944   0.969   0.927       0.966   1.000            0.964       0.946    1.000
+control             0.847  0.969  0.960  0.991  0.979  0.976  0.988   0.986   0.960       0.997   1.012            0.982       0.970    1.012

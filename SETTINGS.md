@@ -28,4 +28,8 @@ the settings part of SyntaxIR's `bench/metrics`, which any commit reproduces wit
 `go run ./cmd/timed stale -main ../syntaxir -since DATE` lists the adopted and opt-in flags whose last
 window is older than DATE, the start of the current milestone, or that no window has timed.
 
-No measurement window has timed the settings yet.
+## Profile size
+
+| Variant | Value | State | Rows | Time | Claims | Bytes | Allocs | Window | Commit |
+|:--|--:|:--|--:|--:|:--|--:|--:|:--|:--|
+| `typed-lowering=off` | 0 | adopted | 12 of 12 | 1.110 | 0 faster, 6 slower, 6 none | 1.008 | 1.039 | 2027-01-02 20270102T103154-85638 (A/A 0.9992) | a2c6abe8bc |
